@@ -70,7 +70,7 @@ function offsetYmd(ymd: string, offsetDays: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
-export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitted }) => {
+export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitted, initialRequestType }) => {
   const { currentUser, impersonation } = useAuth();
   const activeUser = impersonation?.student || currentUser;
   const isSuspended = activeUser?.accountStatus === 'Suspended';
@@ -88,8 +88,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const [transferDate, setTransferDate] = useState<string>('');
   const [content, setContent] = useState('');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
-  const [recentCheckoutReq, setRecentCheckoutReq] = useState<{ id: number; requestCode: string; createdTime: string } | null>(null);
-  const [cancellingCheckout, setCancellingCheckout] = useState(false);
+  const [, setRecentCheckoutReq] = useState<{ id: number; requestCode: string; createdTime: string } | null>(null);
   const [fileError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
