@@ -31,6 +31,7 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
   const [filterCanAppeal, setFilterCanAppeal] = useState<'all' | 'can' | 'expired'>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedNotice, setSelectedNotice] = useState<ViolationItem | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   const loadNotices = async (showLoadingIndicator = true) => {
@@ -63,7 +64,7 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
   // Tự động polling cập nhật thông báo vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
   useIdleAwarePolling(() => {
     void loadNotices(false);
-  }, 5000, { immediate: false });
+  }, 15000, { immediate: false });
 
   const handleOpenNotice = (notice: ViolationItem) => {
     setSelectedNotice(notice);
@@ -422,10 +423,7 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
               <div><strong>Hành vi vi phạm:</strong> <span style={{ color: '#B91C1C', fontWeight: 600 }}>{selectedNotice.violationTypeName}</span></div>
               <div><strong>Thời điểm vi phạm:</strong> {formatDateTime(selectedNotice.occurrenceTime)}</div>
               <div><strong>Vị trí:</strong> Phòng {selectedNotice.roomNumber} ({selectedNotice.blockName})</div>
-              <div><strong>Mức độ ban đầu:</strong> <span style={{ color: '#EA580C', fontWeight: 700 }}>{selectedNotice.initialLevel || 'Chưa định mức'}</span></div>
-              {selectedNotice.finalLevel && (
-                <div><strong>Mức độ chính thức:</strong> <span style={{ color: '#DC2626', fontWeight: 700 }}>{selectedNotice.finalLevel}</span></div>
-              )}
+              <div><strong>Kết luận chính thức:</strong> <span style={{ color: '#DC2626', fontWeight: 700 }}>{selectedNotice.finalLevel || 'Chờ kết luận'}</span></div>
               {selectedNotice.requestDeadline && selectedNotice.status === 'Recorded' && (
                 <div><strong>Hạn gửi khiếu nại (24h):</strong> <span style={{ color: '#B45309', fontWeight: 600 }}>{formatDateTime(selectedNotice.requestDeadline)}</span></div>
               )}
@@ -447,9 +445,15 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
                     const safeUrl = toSafeHref(ev.fileUrl);
                     if (!safeUrl) return null;
                     return (
-                      <a key={i} href={safeUrl} target="_blank" rel="noopener noreferrer">
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPreviewImageUrl(safeUrl)}
+                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                        title="Bấm để phóng to ảnh"
+                      >
                         <img src={safeUrl} alt="evidence" style={{ width: '100%', height: '65px', objectFit: 'cover', borderRadius: '6px' }} />
-                      </a>
+                      </button>
                     );
                   })}
                 </div>
@@ -503,6 +507,49 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
           </div>
         )}
       </div>
+
+      {previewImageUrl && (
+        <div
+          onClick={() => setPreviewImageUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: 20,
+          }}
+        >
+          <div onClick={e => e.stopPropagation()} style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
+            <button
+              type="button"
+              onClick={() => setPreviewImageUrl(null)}
+              style={{
+                position: 'absolute',
+                top: -12,
+                right: -12,
+                width: 32,
+                height: 32,
+                borderRadius: '50%',
+                border: 'none',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+            <img
+              src={previewImageUrl}
+              alt="Xem ảnh minh chứng"
+              style={{ maxWidth: '90vw', maxHeight: '85vh', borderRadius: '8px', objectFit: 'contain', display: 'block' }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

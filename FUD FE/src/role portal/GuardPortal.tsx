@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { requestApi } from '../services/api';
+import { useIdleAwarePolling } from '../utils/useIdleAwarePolling';
 import { RecordViolationPage } from '../pages/Violations/RecordViolationPage';
 import { ViolationListPage } from '../pages/Violations/ViolationListPage';
 import { GuardCheckinPage } from '../pages/Checkin/GuardCheckinPage';
@@ -30,14 +32,37 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
       setInternalTab(tab);
     }
   };
+  const [pendingTransferCount, setPendingTransferCount] = useState<number>(0);
+
+  const checkGuardBadges = useCallback(async () => {
+    try {
+      const tasks = await requestApi.getGuardTransferTasks().catch(() => []);
+      const pending = Array.isArray(tasks) ? tasks.filter((t: any) => !t.isCompleted && t.status !== 'Completed').length : 0;
+      setPendingTransferCount(pending);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    void checkGuardBadges();
+  }, [currentUser?.id, activeTab, checkGuardBadges]);
+
+  useEffect(() => {
+    const onBadgesUpdated = () => { void checkGuardBadges(); };
+    window.addEventListener('fud:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
+  }, [checkGuardBadges]);
 
   const guardSections: SidebarSection[] = [
     {
       label: 'BÀN GIAO PHÒNG',
+      badgeCount: pendingTransferCount,
       items: [
         { id: 'checkin', name: 'Nhận phòng', counter: 'Lập biên bản bàn giao' },
         { id: 'checkin-list', name: 'Biên bản đã nhận phòng', counter: 'Tra cứu & In biên bản' },
-        { id: 'bed-transfer', name: 'Trả phòng', counter: 'Chốt thiết bị & điện nước' },
+        { id: 'bed-transfer', name: 'Trả phòng', counter: 'Chốt thiết bị & điện nước', badgeCount: pendingTransferCount },
         { id: 'bed-transfer-list', name: 'Biên bản đã trả phòng', counter: 'Tra cứu biên bản đã lập' },
       ],
     },

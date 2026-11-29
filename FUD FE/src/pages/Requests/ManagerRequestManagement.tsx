@@ -74,7 +74,7 @@ export const ManagerRequestManagement: React.FC = () => {
 
   useIdleAwarePolling(() => {
     void loadRequests(false);
-  }, 5000);
+  }, 15000);
 
   const handleOpenProcess = async (req: RequestItemDto) => {
     setSelectedRequest(req);
@@ -155,7 +155,7 @@ export const ManagerRequestManagement: React.FC = () => {
       await requestApi.process(selectedRequest.id, {
         decision,
         note: resolutionNote.trim() || undefined,
-        adjustedLevel: (selectedRequest.requestType === 'Complaint' && decision === 'Approved') ? adjustedLevel : undefined,
+        adjustedLevel: selectedRequest.requestType === 'Complaint' ? adjustedLevel : undefined,
         assignedGuardId: (selectedRequest.requestType === 'BedTransfer' && decision === 'Approved') ? Number(assignedGuardId) : undefined,
         transferDate: (selectedRequest.requestType === 'BedTransfer' && decision === 'Approved' && transferDateInput) ? transferDateInput : undefined,
       });
@@ -692,14 +692,6 @@ export const ManagerRequestManagement: React.FC = () => {
                   Chi tiết biên bản bị khiếu nại: {selectedRequest.complaint.violationCode}
                 </div>
                 <div><strong>Lỗi vi phạm:</strong> {selectedRequest.complaint.violationTypeName}</div>
-                {selectedRequest.complaint.initialLevel && (
-                  <div>
-                    <strong>Mức độ ban đầu:</strong>{' '}
-                    <span style={{ color: '#EA580C', fontWeight: 700, padding: '2px 8px', backgroundColor: '#FFEDD5', borderRadius: '4px' }}>
-                      {selectedRequest.complaint.initialLevel}
-                    </span>
-                  </div>
-                )}
                 {selectedRequest.complaint.finalLevel && (
                   <div style={{ marginTop: 4 }}>
                     <strong>Mức độ sau khi xử lý (Chính thức):</strong>{' '}
@@ -716,9 +708,15 @@ export const ManagerRequestManagement: React.FC = () => {
                         const safeUrl = toSafeHref(url);
                         if (!safeUrl) return null;
                         return (
-                          <a key={idx} href={safeUrl} target="_blank" rel="noopener noreferrer">
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setMeterLightbox({ url: safeUrl, title: 'Minh chứng sinh viên đính kèm' })}
+                            style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                            title="Bấm để phóng to ảnh"
+                          >
                             <img src={safeUrl} alt="complaint-evidence" style={{ width: '60px', height: '60px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #CBD5E1' }} />
-                          </a>
+                          </button>
                         );
                       })}
                     </div>
@@ -1009,41 +1007,23 @@ export const ManagerRequestManagement: React.FC = () => {
                   </div>
                 )}
 
-                {/* Cảnh báo rõ ràng cho Manager khi Reject đơn khiếu nại mà mức phạt là Đình chỉ */}
-                {selectedRequest.requestType === 'Complaint' && decision === 'Rejected' && (
-                  <div style={{ marginBottom: 14, padding: '10px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#991B1B', fontSize: '13px' }}>
-                    <strong>Lưu ý:</strong> Khi từ chối đơn khiếu nại (Reject), mức kết luận chính thức sẽ giữ nguyên mức ban đầu.
-                    Nếu mức ban đầu là <strong>Đình chỉ nội trú</strong>, hệ thống sẽ <strong>ngay lập tức Khóa quyền Book phòng & Giữ phòng</strong> của sinh viên (hoặc tự động khóa sau 24h nếu không có khiếu nại khác).
-                  </div>
-                )}
-
-                {/* Nếu chấp thuận khiếu nại vi phạm: Chọn mức phạt mới điều chỉnh (loại bỏ mức ban đầu và chỉ cho chọn mức nhẹ hơn) */}
-                {selectedRequest.requestType === 'Complaint' && decision === 'Approved' && (() => {
-                  const initial = selectedRequest.complaint?.initialLevel;
+                {/* Chọn mức độ xử lý cho đơn khiếu nại (áp dụng cho cả Chấp thuận và Từ chối, không phụ thuộc mức ban đầu) */}
+                {selectedRequest.requestType === 'Complaint' && (() => {
                   const allLevels = ['Nhắc nhở', 'Khiển trách', 'Cảnh cáo', 'Đình chỉ nội trú'];
-                  const initialIndex = initial ? allLevels.findIndex(l => l.toLowerCase() === initial.toLowerCase() || initial.toLowerCase().includes(l.toLowerCase())) : -1;
-                  // Lấy các mức nhẹ hơn mức ban đầu
-                  const availableLevels = initialIndex > 0 ? allLevels.slice(0, initialIndex) : allLevels.filter(l => !initial || !l.toLowerCase().includes(initial.toLowerCase()));
-
                   return (
                     <div style={{ marginBottom: 14 }}>
                       <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
-                        Mức độ xử lý sau khi chấp thuận khiếu nại (Chọn mức nhẹ hơn mức ban đầu):
+                        Mức độ xử lý:
                       </label>
                       <select
                         value={adjustedLevel}
                         onChange={e => setAdjustedLevel(e.target.value)}
                         style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', backgroundColor: '#FFF' }}
                       >
-                        {availableLevels.map(lvl => (
+                        {allLevels.map(lvl => (
                           <option key={lvl} value={lvl}>{lvl}</option>
                         ))}
                       </select>
-                      {initial && (
-                        <div style={{ fontSize: '11px', color: '#64748B', marginTop: 4 }}>
-                          * Mức ban đầu là <strong>{initial}</strong> đã bị ẩn theo quy định giảm nhẹ hình thức xử lý.
-                        </div>
-                      )}
                     </div>
                   );
                 })()}
@@ -1095,16 +1075,16 @@ export const ManagerRequestManagement: React.FC = () => {
                       fontWeight: 600,
                       cursor:
                         submitting ||
-                        (selectedRequest.requestType === 'BedTransfer' &&
-                          decision === 'Approved' &&
-                          (loadingGuards || !assignedGuardId))
+                          (selectedRequest.requestType === 'BedTransfer' &&
+                            decision === 'Approved' &&
+                            (loadingGuards || !assignedGuardId))
                           ? 'not-allowed'
                           : 'pointer',
                       opacity:
                         submitting ||
-                        (selectedRequest.requestType === 'BedTransfer' &&
-                          decision === 'Approved' &&
-                          (loadingGuards || !assignedGuardId))
+                          (selectedRequest.requestType === 'BedTransfer' &&
+                            decision === 'Approved' &&
+                            (loadingGuards || !assignedGuardId))
                           ? 0.6
                           : 1,
                     }}

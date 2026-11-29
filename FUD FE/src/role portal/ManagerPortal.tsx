@@ -61,9 +61,9 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   const [locationOptions, setLocationOptions] = useState<{ roomId: number; bedId?: number | null; label: string }[]>([]);
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [hasPendingViolations, setHasPendingViolations] = useState(false);
-  const [hasPendingRequests, setHasPendingRequests] = useState(false);
-  const [hasPendingBookings, setHasPendingBookings] = useState(false);
+  const [pendingViolationsCount, setPendingViolationsCount] = useState(0);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
 
   const currentUserId = currentUser?.id;
 
@@ -85,7 +85,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
         const time = new Date(v.occurrenceTime || 0).getTime();
         return !lastSeenViolationsTime || time > lastSeenViolationsTime;
       });
-      setHasPendingViolations(unhandledViols.length > 0);
+      setPendingViolationsCount(unhandledViols.length);
 
       // Có đơn yêu cầu đang chờ duyệt VÀ mới hơn lần xem cuối
       const pendingReqs = Array.isArray(reqs) ? reqs.filter((r: any) => {
@@ -93,7 +93,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
         const time = new Date(r.createdTime || 0).getTime();
         return !lastSeenRequestsTime || time > lastSeenRequestsTime;
       }) : [];
-      setHasPendingRequests(pendingReqs.length > 0);
+      setPendingRequestsCount(pendingReqs.length);
 
       // Có đơn đặt phòng đang chờ duyệt VÀ mới hơn lần xem cuối
       const pendingBookings = Array.isArray(bookings) ? bookings.filter((b: any) => {
@@ -101,111 +101,100 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
         const time = new Date(b.CreatedTime || 0).getTime();
         return !lastSeenBookingsTime || time > lastSeenBookingsTime;
       }) : [];
-      setHasPendingBookings(pendingBookings.length > 0);
+      setPendingBookingsCount(pendingBookings.length);
     } catch (err) {
       console.error('Lỗi khi kiểm tra thông báo vi phạm/đơn từ/đặt phòng:', err);
     }
   }, [currentUserId]);
 
-  useIdleAwarePolling(checkPendingManagement, 5000, {
-    enabled: Boolean(currentUser?.id),
-    immediate: true,
-  });
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    void checkPendingManagement();
+  }, [currentUser?.id, activeTab, checkPendingManagement]);
+
+  useEffect(() => {
+    const onBadgesUpdated = () => { void checkPendingManagement(); };
+    window.addEventListener('fud:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
+  }, [checkPendingManagement]);
 
   const handleSelectTab = (id: string) => {
     setActiveTab(id as any);
     if (id === 'violations') {
-      setHasPendingViolations(false);
+      setPendingViolationsCount(0);
       localStorage.setItem(`lastSeenManagerViols_${currentUser?.id || 'mgr'}`, Date.now().toString());
     } else if (id === 'requests') {
-      setHasPendingRequests(false);
+      setPendingRequestsCount(0);
       localStorage.setItem(`lastSeenManagerReqs_${currentUser?.id || 'mgr'}`, Date.now().toString());
     } else if (id === 'bookings') {
-      setHasPendingBookings(false);
+      setPendingBookingsCount(0);
       localStorage.setItem(`lastSeenManagerBookings_${currentUser?.id || 'mgr'}`, Date.now().toString());
     }
   };
 
-  // Fetch data from database via backend
+  // Fetch data from database via backend – run all in parallel
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      // 1. Load equipments from DB
-      try {
-        const eqData = await equipmentApi.getAll({ pageSize: 10000 });
-        if (eqData && eqData.items) {
-          const mappedEquip: EquipmentRecord[] = eqData.items.map((e: any) => ({
-            id: e.id,
-            assetCode: e.assetCode,
-            name: e.name,
-            category: e.category,
-            location: e.location || `Phòng ${e.roomId}`,
-            condition: e.condition as 'Good' | 'Under repair' | 'Broken',
-            isHidden: Boolean(e.isHidden),
-            hasOpenTicket: e.hasOpenTicket,
-          }));
-          setEquipmentList(mappedEquip);
-        }
-      } catch (err) {
-        console.error('Lỗi khi tải danh sách thiết bị từ database:', err);
+      const [eqData, cats, locs, nData] = await Promise.allSettled([
+        equipmentApi.getAll({ pageSize: 10000 }),
+        equipmentApi.getCatalogs(),
+        equipmentApi.getLocations(),
+        newsApi.getAll({ pageSize: 50 }),
+      ]);
+
+      if (eqData.status === 'fulfilled' && eqData.value?.items) {
+        const mappedEquip: EquipmentRecord[] = eqData.value.items.map((e: any) => ({
+          id: e.id,
+          assetCode: e.assetCode,
+          name: e.name,
+          category: e.category,
+          location: e.location || `Phòng ${e.roomId}`,
+          condition: e.condition as 'Good' | 'Under repair' | 'Broken',
+          isHidden: Boolean(e.isHidden),
+          hasOpenTicket: e.hasOpenTicket,
+        }));
+        setEquipmentList(mappedEquip);
       }
 
-      // 2. Load catalogs from DB
-      try {
-        const cats = await equipmentApi.getCatalogs();
-        if (cats) {
-          setCatalogList(
-            cats.map((c: any) => ({
-              id: c.id,
-              category: c.category,
-              name: c.name,
-              inUseCount: c.inUseCount || 0,
-            }))
-          );
-        }
-      } catch (err) {
-        console.error('Lỗi khi tải danh mục thiết bị từ database:', err);
+      if (cats.status === 'fulfilled' && cats.value) {
+        setCatalogList(
+          cats.value.map((c: any) => ({
+            id: c.id,
+            category: c.category,
+            name: c.name,
+            inUseCount: c.inUseCount || 0,
+          }))
+        );
       }
 
-      // 3. Load locations (Rooms/Beds) from DB
-      try {
-        const locs = await equipmentApi.getLocations();
-        if (locs && locs.length > 0) {
-          setLocationOptions(locs);
-          setLocationList(locs.map((l: any) => l.label));
-        }
-      } catch (err) {
-        console.error('Lỗi khi tải danh sách vị trí từ database:', err);
+      if (locs.status === 'fulfilled' && locs.value?.length > 0) {
+        setLocationOptions(locs.value);
+        setLocationList(locs.value.map((l: any) => l.label));
       }
 
-      // 4. Load news from DB
-      try {
-        const nData = await newsApi.getAll({ pageSize: 50 });
-        if (nData && nData.items) {
-          const mappedNews: NewsItem[] = nData.items.map((n: any) => ({
-            id: n.id,
-            title: n.title,
-            content: n.content,
-            status: n.status === 'Published' ? 'Published' : 'Draft',
-            publishedDate: n.publishedTime
-              ? new Date(n.publishedTime).toLocaleDateString('vi-VN')
-              : null,
-            createdDate: n.createdAt
-              ? new Date(n.createdAt).toLocaleDateString('vi-VN')
-              : (n.publishedTime ? new Date(n.publishedTime).toLocaleDateString('vi-VN') : null),
-            hiddenDate: n.hiddenAt
-              ? new Date(n.hiddenAt).toLocaleDateString('vi-VN')
-              : null,
-            attachments: n.attachments?.map((a: any) => ({
-              name: a.fileName || 'Tài liệu đính kèm',
-              size: a.fileSize || '1.0 MB',
-              type: a.fileType || 'pdf',
-            })) || [],
-          }));
-          setNewsList(mappedNews);
-        }
-      } catch (err) {
-        console.error('Lỗi khi tải danh sách tin tức từ database:', err);
+      if (nData.status === 'fulfilled' && nData.value?.items) {
+        const mappedNews: NewsItem[] = nData.value.items.map((n: any) => ({
+          id: n.id,
+          title: n.title,
+          content: n.content,
+          status: n.status === 'Published' ? 'Published' : 'Draft',
+          publishedDate: n.publishedTime
+            ? new Date(n.publishedTime).toLocaleDateString('vi-VN')
+            : null,
+          createdDate: n.createdAt
+            ? new Date(n.createdAt).toLocaleDateString('vi-VN')
+            : (n.publishedTime ? new Date(n.publishedTime).toLocaleDateString('vi-VN') : null),
+          hiddenDate: n.hiddenAt
+            ? new Date(n.hiddenAt).toLocaleDateString('vi-VN')
+            : null,
+          attachments: n.attachments?.map((a: any) => ({
+            name: a.fileName || 'Tài liệu đính kèm',
+            size: a.fileSize || '1.0 MB',
+            type: a.fileType || 'pdf',
+          })) || [],
+        }));
+        setNewsList(mappedNews);
       }
     } finally {
       setIsLoading(false);
@@ -391,19 +380,19 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
     },
     {
       label: 'QUẢN TRỊ VI PHẠM & ĐƠN TỪ',
-      showBadgeDot: hasPendingViolations || hasPendingRequests || hasPendingBookings,
+      badgeCount: pendingViolationsCount + pendingRequestsCount + pendingBookingsCount,
       items: [
         {
           id: 'bookings',
           name: 'Duyệt đặt phòng',
           counter: 'Đăng ký phòng mới',
-          showBadgeDot: hasPendingBookings,
+          badgeCount: pendingBookingsCount,
         },
         {
           id: 'keeping',
           name: 'Duyệt giữ phòng',
           counter: 'Giữ chỗ kỳ kế tiếp',
-          showBadgeDot: hasPendingBookings,
+          badgeCount: pendingBookingsCount,
         },
         {
           id: 'checkins',
@@ -414,13 +403,13 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           id: 'violations',
           name: 'Quản lý vi phạm',
           counter: 'Thẩm định & Xử lý biên bản',
-          showBadgeDot: hasPendingViolations,
+          badgeCount: pendingViolationsCount,
         },
         {
           id: 'requests',
           name: 'Xử lý đơn yêu cầu',
           counter: 'Kháng cáo, đổi phòng, trả phòng',
-          showBadgeDot: hasPendingRequests,
+          badgeCount: pendingRequestsCount,
         },
       ],
     },

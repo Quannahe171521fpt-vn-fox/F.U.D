@@ -35,20 +35,6 @@ export const SupportAndFeedbackSection: React.FC = () => {
               <span><strong>Email hỗ trợ:</strong> ktx.fpt@fe.edu.vn</span>
             </li>
           </ul>
-
-          <div className="office-notice-box">
-            <div className="notice-icon-mini">
-              <WrenchIcon size={18} />
-            </div>
-            <div className="notice-mini-text">
-              <strong>Hướng dẫn báo sự cố thiết bị:</strong>
-              <p>
-                Khi phát hiện sự cố cơ sở vật chất trong phòng (điều hòa, bóng đèn, điện nước, khóa cửa...),
-                sinh viên vui lòng báo trực tiếp tại Bàn trực Quản lý tầng 1 của từng Dom hoặc liên hệ hotline Đội Kỹ thuật.
-                Tổ kỹ thuật sẽ tiếp nhận và xử lý trong vòng 2 - 4 giờ làm việc.
-              </p>
-            </div>
-          </div>
         </div>
 
         {/* Right Column: 24/7 Emergency Hotlines */}
