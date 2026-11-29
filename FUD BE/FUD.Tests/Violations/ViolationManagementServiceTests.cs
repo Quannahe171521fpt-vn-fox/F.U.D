@@ -76,7 +76,12 @@ public class ViolationManagementServiceTests
         vExpired.Status.Should().Be("Finalized");
         vExpired.FinalLevel.Should().Be("Đình chỉ nội trú");
         vExpired.FinalizedTime.Should().NotBeNull();
-        _violationRepoMock.Verify(r => r.UpdateViolationAsync(vExpired), Times.Once);
+        _violationRepoMock.Verify(
+            r => r.BatchFinalizeViolationsAsync(
+                It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { vExpired.Id })),
+                "Đình chỉ nội trú",
+                It.IsAny<DateTime>()),
+            Times.Once);
 
         // Student should be suspended because punishment contains "Đình chỉ"
         studentUser.AccountStatus.Should().Be("Suspended");

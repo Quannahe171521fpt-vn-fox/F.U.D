@@ -18,7 +18,6 @@ import { SharedSidebar, type SidebarSection } from './SharedSidebar';
 import type { NewsItem, EquipmentRecord, EquipmentCatalogItem } from '../types/management';
 import { equipmentApi, newsApi, violationApi, requestApi, bookingApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { useIdleAwarePolling } from '../utils/useIdleAwarePolling';
 import type { ManagerTab } from '../utils/notificationRouting';
 
 interface ManagerPortalProps {
