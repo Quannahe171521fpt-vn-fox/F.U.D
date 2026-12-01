@@ -18,9 +18,12 @@ namespace FUD.Repositories.Interfaces.Violations
         Task<Violation?> GetViolationByIdAsync(int id);
         Task<Violation?> GetViolationByCodeAsync(string code);
         Task UpdateViolationAsync(Violation violation);
+        Task BatchFinalizeViolationsAsync(IEnumerable<int> violationIds, string finalLevel, DateTime finalizedTime);
         Task<User?> GetUserByIdAsync(int userId);
         Task UpdateUserAsync(User user);
         Task<int> GetStudentPriorViolationsCountAsync(int studentId, int currentViolationId);
         Task<List<BlockForViolationDto>> GetBlocksByGuardDormAsync(int guardUserId);
+        Task<List<string>> GetManagerEmailsAsync();
+        Task<Dictionary<int, string>> GetStudentEmailsByIdsAsync(IEnumerable<int> studentIds);
     }
 }

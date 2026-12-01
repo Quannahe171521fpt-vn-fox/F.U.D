@@ -28,6 +28,7 @@ import {
 
 import './styles/dormitory.css';
 import './styles/management.css';
+import './styles/responsive.css';
 
 function getDefaultViewForRole(role: UserInfo['primaryRole']): AppView {
   if (role === 'Admin') return 'admin';
@@ -41,7 +42,7 @@ function getDefaultPortalTabs(): { guard: GuardTab; management: ManagerTab; stud
   return {
     guard: 'checkin',
     management: savedManagerTab && isManagerTab(savedManagerTab) ? savedManagerTab : 'terms',
-    student: 'profile',
+    student: 'announcements',
   };
 }
 
@@ -76,7 +77,7 @@ export function App() {
     setPortalTabs({
       guard: 'checkin',
       management: 'terms',
-      student: 'profile',
+      student: 'announcements',
     });
   };
 
@@ -364,14 +365,14 @@ export function App() {
       {!isRestoringSession &&
         (effectiveView === 'student' ||
           (isImpersonating && effectiveView !== 'notifications' && effectiveView !== 'announcements')) && (
-        <StudentPortal
-          onLogout={isImpersonating ? handleExitImpersonation : handleLogout}
-          impersonatedUser={isImpersonating ? impersonation?.student : null}
-          onOpenAnnouncements={() => setCurrentView('announcements')}
-          activeTab={portalTabs.student}
-          onTabChange={(tab) => setPortalTabs((prev) => ({ ...prev, student: tab }))}
-        />
-      )}
+          <StudentPortal
+            onLogout={isImpersonating ? handleExitImpersonation : handleLogout}
+            impersonatedUser={isImpersonating ? impersonation?.student : null}
+            onOpenAnnouncements={() => setCurrentView('announcements')}
+            activeTab={portalTabs.student}
+            onTabChange={(tab) => setPortalTabs((prev) => ({ ...prev, student: tab }))}
+          />
+        )}
 
       {/* VIEW 1.8: All Notifications Page (Student, Manager, Guard) */}
       {!isRestoringSession &&

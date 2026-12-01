@@ -5,6 +5,7 @@ export interface SidebarItem {
   name: string;
   counter?: string;
   showBadgeDot?: boolean;
+  badgeCount?: number;
   pill?: {
     count: number | string;
     label: string;
@@ -16,6 +17,7 @@ export interface SidebarSection {
   label: string;
   items: SidebarItem[];
   showBadgeDot?: boolean;
+  badgeCount?: number;
 }
 
 interface SharedSidebarProps {
@@ -81,7 +83,27 @@ export const SharedSidebar: React.FC<SharedSidebarProps> = ({
             {sec.label && (
               <div className="sidebar-nav-section-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span>{sec.label}</span>
-                {sec.showBadgeDot && (
+                {(sec.badgeCount && sec.badgeCount > 0) ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minWidth: '18px',
+                      height: '18px',
+                      padding: '0 5px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#EF4444',
+                      color: '#FFFFFF',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      lineHeight: 1,
+                    }}
+                    title={`${sec.badgeCount} mục cần xử lý`}
+                  >
+                    {sec.badgeCount}
+                  </span>
+                ) : sec.showBadgeDot && (
                   <span
                     style={{
                       display: 'inline-block',
@@ -113,7 +135,27 @@ export const SharedSidebar: React.FC<SharedSidebarProps> = ({
                     <div className="nav-item-content">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span className="nav-item-name">{item.name}</span>
-                        {item.showBadgeDot && (
+                        {(item.badgeCount && item.badgeCount > 0) ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              minWidth: '18px',
+                              height: '18px',
+                              padding: '0 5px',
+                              borderRadius: '9999px',
+                              backgroundColor: '#EF4444',
+                              color: '#FFFFFF',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              lineHeight: 1,
+                            }}
+                            title={`${item.badgeCount} thông báo/mục mới`}
+                          >
+                            {item.badgeCount}
+                          </span>
+                        ) : item.showBadgeDot && (
                           <span
                             style={{
                               display: 'inline-block',

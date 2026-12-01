@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { requestApi, navigateToStudentPayment, type RequestItemDto } from '../../services/api';
 import { REQUEST_STATUS_LABELS, REQUEST_STATUS_COLORS, REQUEST_TYPE_LABELS, type DBRequestStatus } from './SubmitRequestPage';
 import { Pagination } from '../../components/Pagination';
+import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { INVOICE_STATUS_META, INVOICE_TYPE_META } from '../Payment/ChoosePaidItemPage';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
@@ -24,6 +25,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedRequest, setSelectedRequest] = useState<RequestItemDto | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const loadMyRequests = async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) {
@@ -54,7 +56,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
 
   useIdleAwarePolling(() => {
     void loadMyRequests(false);
-  }, 5000);
+  }, 15000);
 
   const filteredRequests = requests.filter(r => {
     if (filterType && r.requestType !== filterType) return false;
@@ -781,9 +783,15 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                     const safeUrl = toSafeHref(url);
                     if (!safeUrl) return null;
                     return (
-                      <a key={i} href={safeUrl} target="_blank" rel="noopener noreferrer">
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPreviewImageUrl(safeUrl)}
+                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                        title="Bấm để phóng to ảnh"
+                      >
                         <img src={safeUrl} alt="evidence" style={{ width: '100%', height: '65px', objectFit: 'cover', borderRadius: '6px' }} />
-                      </a>
+                      </button>
                     );
                   })}
                 </div>
@@ -809,6 +817,12 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
           </div>
         )}
       </div>
+
+      <ImageLightboxModal
+        imageUrl={previewImageUrl}
+        title="Minh chứng đính kèm"
+        onClose={() => setPreviewImageUrl(null)}
+      />
     </div>
   );
 };

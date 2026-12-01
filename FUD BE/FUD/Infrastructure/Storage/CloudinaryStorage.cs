@@ -185,13 +185,9 @@ namespace FUD.Infrastructure.Storage
                 throw new ArgumentException("Tối đa 5 ảnh minh chứng cho mỗi lần tải lên.");
             }
 
-            var urls = new List<string>();
-            foreach (var file in list)
-            {
-                var url = await UploadImageAsync(file, folder);
-                urls.Add(url);
-            }
-            return urls;
+            var uploadTasks = list.Select(file => UploadImageAsync(file, folder));
+            var urls = await Task.WhenAll(uploadTasks);
+            return urls.ToList();
         }
     }
 }

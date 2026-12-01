@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { violationApi, type ViolationItem } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
+import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
@@ -26,6 +27,7 @@ export const ViolationListPage: React.FC = () => {
   const [dateTo, setDateTo] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedViolation, setSelectedViolation] = useState<ViolationItem | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   const loadViolations = async (showLoadingIndicator = true) => {
@@ -51,7 +53,7 @@ export const ViolationListPage: React.FC = () => {
   // Tự động polling cập nhật danh sách vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
   useIdleAwarePolling(() => {
     void loadViolations(false);
-  }, 5000, { immediate: false });
+  }, 15000, { immediate: false });
 
   const filteredViolations = violations
     .filter(v => {
@@ -380,9 +382,15 @@ export const ViolationListPage: React.FC = () => {
                           const safeUrl = toSafeHref(e.fileUrl);
                           if (!safeUrl) return null;
                           return (
-                            <a key={e.id || idx} href={safeUrl} target="_blank" rel="noopener noreferrer" title="Xem ảnh">
+                            <button
+                              key={e.id || idx}
+                              type="button"
+                              onClick={() => setPreviewImageUrl(safeUrl)}
+                              style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                              title="Bấm để phóng to ảnh"
+                            >
                               <img src={safeUrl} alt="MC" style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4, border: '1px solid #cbd5e1' }} />
-                            </a>
+                            </button>
                           );
                         })}
                       </div>
@@ -437,7 +445,6 @@ export const ViolationListPage: React.FC = () => {
               <div><strong>Vị trí:</strong> Phòng {selectedViolation.roomNumber} ({selectedViolation.blockName})</div>
               <div><strong>Loại vi phạm:</strong> <span style={{ color: '#b91c1c', fontWeight: 600 }}>{selectedViolation.violationTypeName}</span></div>
               <div><strong>Thời gian xảy ra:</strong> {formatDateTime(selectedViolation.occurrenceTime)}</div>
-              <div><strong>Mức độ ban đầu:</strong> {selectedViolation.initialLevel || 'Chưa định mức'}</div>
               <div><strong>Mức độ chính thức:</strong> <span style={{ color: '#dc2626', fontWeight: 700 }}>{selectedViolation.finalLevel || 'Chưa có kết luận'}</span></div>
               <div><strong>Trạng thái:</strong> {VIOLATION_STATUS_VI[selectedViolation.status] || selectedViolation.status}</div>
               <div><strong>Người lập biên bản:</strong> {selectedViolation.recordedByName || 'Bảo vệ ca trực'}</div>
@@ -461,9 +468,15 @@ export const ViolationListPage: React.FC = () => {
                     const safeUrl = toSafeHref(ev.fileUrl);
                     if (!safeUrl) return null;
                     return (
-                      <a key={i} href={safeUrl} target="_blank" rel="noopener noreferrer">
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPreviewImageUrl(safeUrl)}
+                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                        title="Bấm để phóng to ảnh"
+                      >
                         <img src={safeUrl} alt="evidence" style={{ width: '100%', height: '70px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
-                      </a>
+                      </button>
                     );
                   })}
                 </div>
@@ -480,7 +493,7 @@ export const ViolationListPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedViolation(null)}
-                style={{ padding: '8px 18px', background: '#000000ff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#1e293b' }}
+                style={{ padding: '8px 18px', background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#334155' }}
               >
                 Đóng
               </button>
@@ -488,6 +501,12 @@ export const ViolationListPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ImageLightboxModal
+        imageUrl={previewImageUrl}
+        title="Ảnh minh chứng vi phạm"
+        onClose={() => setPreviewImageUrl(null)}
+      />
     </div>
   );
 };

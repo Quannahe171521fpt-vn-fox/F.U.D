@@ -176,6 +176,19 @@ namespace FUD.Repositories.Violations
                 );
         }
 
+        public async Task BatchFinalizeViolationsAsync(IEnumerable<int> violationIds, string finalLevel, DateTime finalizedTime)
+        {
+            var ids = violationIds.ToList();
+            if (ids.Count == 0) return;
+            await _context.Violations
+                .Where(v => ids.Contains(v.Id))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(v => v.Status, "Finalized")
+                    .SetProperty(v => v.FinalLevel, finalLevel)
+                    .SetProperty(v => v.FinalizedTime, finalizedTime)
+                );
+        }
+
         public async Task<User?> GetUserByIdAsync(int userId)
         {
             return await _context.Users.FirstOrDefaultAsync(u => u.Id == userId);
@@ -213,6 +226,25 @@ namespace FUD.Repositories.Violations
                     DormId = guard.DormId,
                     DormName = guard.Dorm.Name
                 }).ToList();
+        }
+        public async Task<List<string>> GetManagerEmailsAsync()
+        {
+            return await _context.Managers
+                .AsNoTracking()
+                .Where(m => m.User != null && !string.IsNullOrWhiteSpace(m.User.Email))
+                .Select(m => m.User!.Email!)
+                .Distinct()
+                .ToListAsync();
+        }
+
+        public async Task<Dictionary<int, string>> GetStudentEmailsByIdsAsync(IEnumerable<int> studentIds)
+        {
+            var ids = studentIds.ToList();
+            return await _context.Students
+                .AsNoTracking()
+                .Include(s => s.User)
+                .Where(s => ids.Contains(s.UserId) && s.User != null && !string.IsNullOrWhiteSpace(s.User.Email))
+                .ToDictionaryAsync(s => s.UserId, s => s.User!.Email!);
         }
     }
 }

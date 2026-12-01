@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { violationApi, type ViolationItem } from '../../services/api';
+import { violationApi, requestApi, type ViolationItem, type RequestItemDto } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
+import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
@@ -34,6 +35,40 @@ export const StudentViolationHistoryPage: React.FC = () => {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedRecord, setSelectedRecord] = useState<ViolationItem | null>(null);
+  const [linkedRequest, setLinkedRequest] = useState<RequestItemDto | null>(null);
+  const [loadingRequest, setLoadingRequest] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedRecord) {
+      setLinkedRequest(null);
+      return;
+    }
+
+    let cancelled = false;
+    const fetchLinkedRequest = async () => {
+      setLoadingRequest(true);
+      try {
+        const requests = await requestApi.getMyRequests();
+        if (cancelled) return;
+        const found = requests.find(
+          r =>
+            (selectedRecord.linkedRequestId && r.id === selectedRecord.linkedRequestId) ||
+            r.complaint?.violationId === selectedRecord.id
+        );
+        setLinkedRequest(found || null);
+      } catch {
+        if (!cancelled) setLinkedRequest(null);
+      } finally {
+        if (!cancelled) setLoadingRequest(false);
+      }
+    };
+
+    void fetchLinkedRequest();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRecord]);
 
   const loadHistory = async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) {
@@ -447,13 +482,13 @@ export const StudentViolationHistoryPage: React.FC = () => {
                     <td>
                       <span
                         className="cell-text-1line"
-                        title={item.finalLevel || item.initialLevel || 'Chưa định mức'}
+                        title={item.finalLevel || 'Chưa kết luận'}
                         style={{
                           fontWeight: 600,
-                          color: item.finalLevel ? '#DC2626' : item.initialLevel ? '#EA580C' : '#94A3B8',
+                          color: item.finalLevel ? '#DC2626' : '#94A3B8',
                         }}
                       >
-                        {item.finalLevel || item.initialLevel || '—'}
+                        {item.finalLevel || '—'}
                       </span>
                     </td>
 
@@ -560,7 +595,6 @@ export const StudentViolationHistoryPage: React.FC = () => {
               <div><strong>Thời điểm vi phạm:</strong> {formatDateTime(selectedRecord.occurrenceTime)}</div>
               <div><strong>Học kỳ:</strong> {selectedRecord.termName || 'Học kỳ hiện tại'}</div>
               <div><strong>Vị trí:</strong> Phòng {selectedRecord.roomNumber} ({selectedRecord.blockName})</div>
-              <div><strong>Mức độ ban đầu:</strong> {selectedRecord.initialLevel || 'Chưa định mức'}</div>
               <div><strong>Mức độ chính thức:</strong> <span style={{ color: '#DC2626', fontWeight: 700 }}>{selectedRecord.finalLevel || 'Đang cập nhật'}</span></div>
               <div><strong>Trạng thái:</strong> {VIOLATION_STATUS_VI[selectedRecord.status] || selectedRecord.status}</div>
             </div>
@@ -571,6 +605,101 @@ export const StudentViolationHistoryPage: React.FC = () => {
                 {selectedRecord.description || 'Không có mô tả chi tiết'}
               </div>
             </div>
+
+            {selectedRecord.evidences && selectedRecord.evidences.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: 6 }}>
+                  Ảnh minh chứng vi phạm ({selectedRecord.evidences.length}):
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {selectedRecord.evidences.map((ev, idx) => (
+                    <img
+                      key={ev.id || idx}
+                      src={ev.fileUrl}
+                      alt={`Minh chứng vi phạm ${idx + 1}`}
+                      onClick={() => setPreviewImageUrl(ev.fileUrl)}
+                      style={{
+                        width: 84,
+                        height: 84,
+                        objectFit: 'cover',
+                        borderRadius: 8,
+                        border: '1px solid #CBD5E1',
+                        cursor: 'pointer',
+                      }}
+                      title="Bấm để phóng to ảnh"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {loadingRequest ? (
+              <div style={{ fontSize: '12px', color: '#64748B', marginBottom: 14 }}>
+                Đang tải thông tin đơn xử lý / khiếu nại...
+              </div>
+            ) : linkedRequest ? (
+              <div style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '12px', marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <strong style={{ color: '#1E40AF', fontSize: '12px' }}>
+                    Đơn yêu cầu xử lý ({linkedRequest.requestCode})
+                  </strong>
+                  <span style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '9999px',
+                    backgroundColor: linkedRequest.status === 'Approved' ? '#DCFCE7' : linkedRequest.status === 'Rejected' ? '#FEE2E2' : '#FEF3C7',
+                    color: linkedRequest.status === 'Approved' ? '#166534' : linkedRequest.status === 'Rejected' ? '#991B1B' : '#92400E',
+                  }}>
+                    {linkedRequest.status === 'Approved' ? 'Đã chấp thuận' : linkedRequest.status === 'Rejected' ? 'Đã từ chối' : 'Đang chờ xử lý'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '13px', color: '#1E3A8A', marginBottom: 6 }}>
+                  <strong>Nội dung khiếu nại:</strong>{' '}
+                  <span style={{ whiteSpace: 'pre-line' }}>
+                    {linkedRequest.complaint?.content || linkedRequest.reason || 'Không có nội dung'}
+                  </span>
+                </div>
+                {(linkedRequest.complaint?.resolutionNote || linkedRequest.rejectReason) && (
+                  <div style={{ fontSize: '13px', color: '#1E3A8A', marginBottom: 6 }}>
+                    <strong>Kết quả xử lý:</strong>{' '}
+                    <span style={{ whiteSpace: 'pre-line' }}>
+                      {linkedRequest.complaint?.resolutionNote || linkedRequest.rejectReason}
+                    </span>
+                  </div>
+                )}
+                <div style={{ fontSize: '11px', color: '#3B82F6' }}>
+                  Ngày gửi: {formatDateTime(linkedRequest.createdTime)}
+                  {linkedRequest.processedTime ? ` · Xử lý lúc: ${formatDateTime(linkedRequest.processedTime)}` : ''}
+                </div>
+                {linkedRequest.complaint?.evidences && linkedRequest.complaint.evidences.length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#1E40AF', marginBottom: 4 }}>
+                      Ảnh minh chứng đính kèm đơn ({linkedRequest.complaint.evidences.length}):
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {linkedRequest.complaint.evidences.map((url, idx) => (
+                        <img
+                          key={idx}
+                          src={url}
+                          alt={`Minh chứng đơn ${idx + 1}`}
+                          onClick={() => setPreviewImageUrl(url)}
+                          style={{
+                            width: 76,
+                            height: 76,
+                            objectFit: 'cover',
+                            borderRadius: 6,
+                            border: '1px solid #93C5FD',
+                            cursor: 'pointer',
+                          }}
+                          title="Bấm để phóng to ảnh"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
 
             {selectedRecord.managerNote && (
               <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: '8px', padding: '12px', marginBottom: 14 }}>
@@ -598,6 +727,12 @@ export const StudentViolationHistoryPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ImageLightboxModal
+        imageUrl={previewImageUrl}
+        title="Ảnh minh chứng"
+        onClose={() => setPreviewImageUrl(null)}
+      />
     </div>
   );
 };
