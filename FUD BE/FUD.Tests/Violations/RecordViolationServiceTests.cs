@@ -10,6 +10,7 @@ using FUD.Infrastructure.Email;
 using FUD.Infrastructure.Storage;
 using FUD.Models;
 using FUD.Repositories.Interfaces.Violations;
+using FUD.Services.Interfaces;
 using FUD.Services.Violations;
 using Microsoft.AspNetCore.Http;
 using Moq;
@@ -384,5 +385,60 @@ public class RecordViolationServiceTests
             f => f.UploadImagesAsync(It.IsAny<IEnumerable<IFormFile>>(), It.IsAny<string>()),
             Times.Never);
         _violationRepoMock.Verify(r => r.AddViolationsAsync(It.IsAny<IEnumerable<Violation>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RecordViolationsAsync_WhenInAppServiceProvided_PassesSkipEmailTrueForManagerAndStudent()
+    {
+        var inAppMock = new Mock<IInAppNotificationService>();
+        var sut = new ViolationService(
+            _violationRepoMock.Object,
+            _fileStorageMock.Object,
+            _emailSenderMock.Object,
+            inAppMock.Object);
+
+        var evidence = CreateMockFormFile("ev.jpg");
+        var request = new CreateViolationRequestDto
+        {
+            RoomId = 10,
+            StudentIds = new List<int> { 101 },
+            ViolationTypeId = 1,
+            OccurrenceTime = DateTime.UtcNow,
+            Description = "Hút thuốc",
+            Evidences = new List<IFormFile> { evidence }
+        };
+
+        _violationRepoMock.Setup(r => r.RoomExistsAsync(10)).ReturnsAsync(true);
+        _violationRepoMock.Setup(r => r.GetGuardDormIdAsync(5)).ReturnsAsync(1);
+        _violationRepoMock.Setup(r => r.GetRoomDormIdAsync(10)).ReturnsAsync(1);
+        _fileStorageMock.Setup(f => f.UploadImagesAsync(request.Evidences, "violations"))
+            .ReturnsAsync(new List<string> { "https://cdn/ev.jpg" });
+        _violationRepoMock.Setup(r => r.GetCurrentResidencyByStudentIdAsync(101))
+            .ReturnsAsync(new Residency { Id = 1001, StudentId = 101 });
+        _violationRepoMock.Setup(r => r.GenerateViolationCodeAsync()).ReturnsAsync("VIO-2026-0099");
+        _violationRepoMock.Setup(r => r.AddViolationsAsync(It.IsAny<IEnumerable<Violation>>()))
+            .Returns(Task.CompletedTask);
+        _violationRepoMock.Setup(r => r.GetManagerEmailsAsync())
+            .ReturnsAsync(new List<string> { "mgr@fpt.edu.vn" });
+        _violationRepoMock.Setup(r => r.GetStudentEmailsByIdsAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new Dictionary<int, string> { { 101, "sv101@fpt.edu.vn" } });
+
+        await sut.RecordViolationsAsync(request, guardUserId: 5);
+
+        inAppMock.Verify(n => n.NotifyRolesAsync(
+            It.Is<IEnumerable<string>>(roles => roles.Contains("Manager")),
+            "Biên bản vi phạm mới",
+            It.IsAny<string?>(),
+            "Violation",
+            It.IsAny<string?>(),
+            true), Times.Once);
+
+        inAppMock.Verify(n => n.NotifyUserAsync(
+            101,
+            It.Is<string>(t => t.Contains("VIO-2026-0099")),
+            It.IsAny<string?>(),
+            "Violation",
+            It.IsAny<string?>(),
+            true), Times.Once);
     }
 }

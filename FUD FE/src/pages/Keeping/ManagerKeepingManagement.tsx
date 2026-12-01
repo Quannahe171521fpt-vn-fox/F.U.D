@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { keepingManagerApi, type KeepingRequestManagerDto } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { formatDate } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
 import '../../styles/booking.css';
@@ -49,9 +49,9 @@ export const ManagerKeepingManagement: React.FC = () => {
     void loadRequests(true);
   }, [loadRequests]);
 
-  useIdleAwarePolling(() => {
-    void loadRequests(false);
-  }, 5000);
+  useRealtimeRefresh(['Keeping', 'Invoice'], () => loadRequests(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleApprove = async (item: KeepingRequestManagerDto) => {
     const ok = await showConfirm(
@@ -68,6 +68,7 @@ export const ManagerKeepingManagement: React.FC = () => {
       await keepingManagerApi.approve(item.requestId);
       setSuccessMsg(`Đã phê duyệt yêu cầu giữ phòng #${item.requestId} thành công!`);
       await loadRequests(false);
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi phê duyệt yêu cầu giữ phòng');
     } finally {
@@ -96,6 +97,7 @@ export const ManagerKeepingManagement: React.FC = () => {
       setSuccessMsg(`Đã từ chối yêu cầu giữ phòng #${rejectModalTarget.requestId}!`);
       setRejectModalTarget(null);
       await loadRequests(false);
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi từ chối yêu cầu giữ phòng');
     } finally {

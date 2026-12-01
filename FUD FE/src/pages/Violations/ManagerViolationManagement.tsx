@@ -4,7 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -92,10 +92,9 @@ export const ManagerViolationManagement: React.FC = () => {
     loadViolations(true);
   }, [filterStatus]);
 
-  // Tự động polling cập nhật danh sách vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadViolations(false);
-  }, 15000, { immediate: false });
+  useRealtimeRefresh(['Violation', 'Request'], () => loadViolations(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleOpenEvaluate = (v: ViolationItem) => {
     setSelectedViolation(v);
@@ -153,6 +152,7 @@ export const ManagerViolationManagement: React.FC = () => {
       setSuccessMsg(`Đã ban hành mức phạt "${initialLevel}" và thông báo tới sinh viên thành công.`);
       handleCloseModal();
       await loadViolations();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi định mức vi phạm');
     } finally {

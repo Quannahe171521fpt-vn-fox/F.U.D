@@ -11,6 +11,7 @@ import {
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePopup } from '../../components/PopupDialog';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/booking.css';
 
 interface BookingPageProps {
@@ -46,30 +47,42 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
 
   // 1. Check eligibility on mount
   useEffect(() => {
-    loadEligibility();
+    void loadEligibility(true);
   }, []);
 
-  const loadEligibility = async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadEligibility = async (showLoadingIndicator = true) => {
+    if (showLoadingIndicator) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const data = await bookingApi.getEligibility();
       setEligibility(data);
 
-      if (data.eligible) {
+      if (data.eligible && (showLoadingIndicator || dorms.length === 0)) {
         // Load dorms
         const dormList = await bookingApi.getAvailableDorms();
         setDorms(dormList);
         if (dormList.length > 0) {
-          setSelectedDormId(dormList[0].dormId);
+          setSelectedDormId((prev) => prev ?? dormList[0].dormId);
         }
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Không thể kiểm tra điều kiện đặt phòng.');
+      if (showLoadingIndicator) {
+        setErrorMsg(err.message || 'Không thể kiểm tra điều kiện đặt phòng.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
+
+  useRealtimeRefresh(['Booking', 'Invoice'], () => {
+    if (!submitting) {
+      void loadEligibility(false);
+    }
+  });
 
   // 2. Load blocks when selectedDormId changes
   useEffect(() => {

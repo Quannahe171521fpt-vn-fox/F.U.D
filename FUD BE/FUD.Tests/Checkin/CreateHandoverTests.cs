@@ -430,6 +430,16 @@ public class CreateHandoverTests
                 result.Id.ToString(),
                 false),
             Times.Once);
+
+        notiMock.Verify(
+            n => n.NotifyRolesAsync(
+                It.Is<IEnumerable<string>>(roles => roles.Contains(AccountConstants.Roles.Manager)),
+                It.Is<string>(t => t.Contains("Check-in")),
+                It.IsAny<string?>(),
+                "Checkin",
+                result.Id.ToString(),
+                true),
+            Times.Once);
     }
 
     // ==================== SERVICE: Troubleshooting, GuardConfirm & ManagerCheck ====================
@@ -553,7 +563,8 @@ public class CreateHandoverTests
         });
         await context.SaveChangesAsync();
 
-        var sut = new CheckinService(context);
+        var notiMock = new Mock<IInAppNotificationService>();
+        var sut = new CheckinService(context, notiMock.Object);
         var result = await sut.GuardConfirmCheckinAsync(guardUserId: 50, handoverId: 302);
 
         result.Status.Should().Be("Completed");
@@ -563,6 +574,16 @@ public class CreateHandoverTests
         (await context.Residencies.FindAsync(500))!.Status.Should().Be("Active");
         (await context.Beds.FindAsync(1000))!.Status.Should().Be("Occupied");
         (await context.BookingRequests.FindAsync(200))!.Status.Should().Be("Completed");
+
+        notiMock.Verify(
+            n => n.NotifyRolesAsync(
+                It.Is<IEnumerable<string>>(roles => roles.Contains(AccountConstants.Roles.Manager)),
+                It.Is<string>(t => t.Contains("Check-in")),
+                It.IsAny<string?>(),
+                "Checkin",
+                "302",
+                true),
+            Times.Once);
     }
 
     [Fact]

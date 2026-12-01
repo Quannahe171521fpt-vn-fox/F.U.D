@@ -6,6 +6,7 @@ import {
   type RoomItem,
   type CheckinHandoverDetail,
 } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/checkin.css';
 import '../../styles/violation.css';
 
@@ -60,9 +61,11 @@ export const ManagerCheckinManagement: React.FC = () => {
       });
   }, [selectedBlockId]);
 
-  const loadData = async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const loadData = async (showLoadingIndicator = true) => {
+    if (showLoadingIndicator) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const bId = selectedBlockId ? parseInt(selectedBlockId, 10) : undefined;
       const rId = selectedRoomId ? parseInt(selectedRoomId, 10) : undefined;
@@ -70,15 +73,23 @@ export const ManagerCheckinManagement: React.FC = () => {
       const data = await checkinApi.getHistory({ blockId: bId, roomId: rId, search: kw });
       setList(data || []);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Không thể tải danh sách biên bản Check-in.');
+      if (showLoadingIndicator) {
+        setErrorMsg(err?.message || 'Không thể tải danh sách biên bản Check-in.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadData();
+    void loadData(true);
   }, [selectedBlockId, selectedRoomId]);
+
+  useRealtimeRefresh(['Checkin'], () => {
+    void loadData(false);
+  });
 
   const handleTroubleshoot = async (handover: CheckinHandoverDetail) => {
     try {
@@ -97,6 +108,7 @@ export const ManagerCheckinManagement: React.FC = () => {
       setSuccessMsg(
         `Đã hoàn tất Troubleshooting cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName}). Biên bản đã chuyển cho Bảo vệ xác nhận hoàn tất Check-in!`
       );
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi xử lý sự cố thiết bị (Troubleshooting).');
     } finally {
@@ -120,6 +132,7 @@ export const ManagerCheckinManagement: React.FC = () => {
       setSuccessMsg(
         `Đã hoàn tất kiểm tra hồ sơ (Check record -> End) cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName})!`
       );
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi kiểm tra chốt hồ sơ biên bản (Check record).');
     } finally {
@@ -244,7 +257,7 @@ export const ManagerCheckinManagement: React.FC = () => {
             />
           </div>
 
-          <button type="button" className="btn-secondary" onClick={loadData}>
+          <button type="button" className="btn-secondary" onClick={() => void loadData(true)}>
             {loading ? 'Đang tải...' : 'Tìm kiếm'}
           </button>
         </div>
