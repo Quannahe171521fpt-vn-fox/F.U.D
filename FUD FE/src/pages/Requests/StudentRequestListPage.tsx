@@ -674,6 +674,22 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                     );
                     return (
                       <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '10px 12px', fontSize: 12 }}>
+                        {payableInvoices.length > 0 && (
+                          <div
+                            style={{
+                              backgroundColor: '#FFF7ED',
+                              border: '1px solid #FDBA74',
+                              borderRadius: '6px',
+                              padding: '8px 10px',
+                              marginBottom: '8px',
+                              color: '#9A3412',
+                              fontSize: '11.5px',
+                              lineHeight: 1.5,
+                            }}
+                          >
+                            ⚠️ <strong>Nhắc nhở:</strong> Vui lòng hoàn tất thanh toán hóa đơn trả phòng trước khi sang học kỳ mới — nếu còn nợ chưa thanh toán, bạn sẽ không thể đăng ký <strong>Đặt phòng (Booking)</strong> ở kỳ tiếp theo.
+                          </div>
+                        )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                           <div>
                             <strong style={{ color: '#0F172A' }}>Hóa đơn phát sinh trả phòng ({co.invoices.length}):</strong>
@@ -683,7 +699,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                               </div>
                             )}
                           </div>
-                          {payableInvoices.length > 1 && co.handover && (
+                          {payableInvoices.length > 0 && co.handover && (
                             <button
                               type="button"
                               onClick={() =>
@@ -704,7 +720,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              💳 Thanh toán tất cả ({payableInvoices.length})
+                              💳 Thanh toán ({payableInvoices.length})
                             </button>
                           )}
                         </div>

@@ -55,6 +55,19 @@ public class BookingRepository : IBookingRepository
             .FirstOrDefaultAsync();
     }
 
+    public async Task<List<Invoice>> GetOutstandingDebtInvoicesAsync(int studentId, int targetTermId)
+    {
+        return await _context.Invoices
+            .AsNoTracking()
+            .Where(i => i.StudentId == studentId
+                     && i.DeletedAt == null
+                     && (i.Status == "Unpaid" || i.Status == "Overdue" || i.Status == "Processing")
+                     && !(i.InvoiceType == "RoomFee" && i.TermId == targetTermId))
+            .OrderByDescending(i => i.Status == "Overdue")
+            .ThenBy(i => i.DueDate)
+            .ToListAsync();
+    }
+
     public async Task<Bed?> GetBedByIdAsync(int bedId)
     {
         return await _context.Beds

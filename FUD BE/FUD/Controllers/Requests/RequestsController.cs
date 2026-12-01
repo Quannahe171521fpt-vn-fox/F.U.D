@@ -15,7 +15,7 @@ namespace FUD.Controllers.Requests
     {
         private readonly IRequestService _requestService;
 
-        public RequestsController(IRequestService requestService)
+            public RequestsController(IRequestService requestService)
         {
             _requestService = requestService;
         }
@@ -259,10 +259,107 @@ namespace FUD.Controllers.Requests
         }
 
         /// <summary>
+        /// Sinh viên chủ động hủy đơn trả phòng khi Bảo vệ chưa lập biên bản kiểm tra
+        /// </summary>
+        [HttpPost("{id}/cancel")]
+        [Authorize(Roles = "Student")]
+        public async Task<IActionResult> CancelCheckout(int id, [FromBody] ProcessRequestDto? dto = null)
+        {
+            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userIdStr) || !int.TryParse(userIdStr, out var studentId))
+            {
+                return Unauthorized(new { message = "Không xác định được danh tính người dùng." });
+            }
+
+            try
+            {
+                var result = await _requestService.CancelCheckoutRequestAsync(id, studentId, dto?.Note);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." });
+            }
+        }
+
+        /// <summary>
+        /// Lấy bảng quyết toán Check-out theo kỳ (Pooled + Prorate ngày lẻ + danh sách hư hỏng) — chỉ đọc, không đổi trạng thái Pending
+        /// </summary>
+        [HttpGet("{id}/checkout-settlement")]
+        [Authorize(Roles = "Manager,Admin,Student")]
+        public async Task<IActionResult> GetCheckoutSettlement(int id, [FromQuery] DateOnly? actualCheckOutDate = null)
+        {
+            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userIdStr) || !int.TryParse(userIdStr, out var userId))
+            {
+                return Unauthorized(new { message = "Không xác định được danh tính người dùng." });
+            }
+
+            var isManagerOrAdmin = User.IsInRole("Manager") || User.IsInRole("Admin");
+
+            try
+            {
+                var result = await _requestService.GetCheckoutSettlementAsync(id, userId, isManagerOrAdmin, actualCheckOutDate);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." });
+            }
+        }
+
+        /// <summary>
+        /// Tải ảnh minh chứng hư hỏng thiết bị trên màn Quyết toán Check-out
+        /// </summary>
+        [HttpPost("checkout/damage-photo")]
+        [Authorize(Roles = "Manager,Admin,Guard")]
+        [RequestSizeLimit(10 * 1024 * 1024)]
+        public async Task<IActionResult> UploadCheckoutDamagePhoto(Microsoft.AspNetCore.Http.IFormFile photo)
+        {
+            try
+            {
+                var url = await _requestService.UploadCheckoutDamagePhotoAsync(photo);
+                return Ok(new { url });
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Không thể tải ảnh minh chứng lên hệ thống." });
+            }
+        }
+
+        /// <summary>
         /// Quản lý (Manager) xử lý phê duyệt hoặc từ chối đơn yêu cầu
         /// </summary>
         [HttpPost("{id}/process")]
-        [Authorize(Roles = "Manager,Admin")]
+        [Authorize(Roles = "Manager")]
         public async Task<IActionResult> Process(int id, [FromBody] ProcessRequestDto dto)
         {
             var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub")?.Value;

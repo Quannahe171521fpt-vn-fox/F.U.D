@@ -103,6 +103,27 @@ public class BookingService : IBookingService
             };
         }
 
+        // Chặn đặt phòng học kỳ mới nếu sinh viên còn nợ hóa đơn trả phòng (Check-out), điện nước, bồi thường hoặc phí kỳ trước chưa thanh toán
+        var debtInvoices = await _bookingRepo.GetOutstandingDebtInvoicesAsync(studentId, term.Id) ?? new List<Invoice>();
+        if (debtInvoices.Count > 0)
+        {
+            var totalDebt = debtInvoices.Sum(i => i.Amount);
+            var sampleCodes = string.Join(", ", debtInvoices.Take(3).Select(i => i.InvoiceNumber));
+            if (debtInvoices.Count > 3) sampleCodes += ", ...";
+
+            return new BookingEligibilityResponseDto
+            {
+                Eligible = false,
+                IneligibleReason = $"Bạn đang có {debtInvoices.Count} hóa đơn công nợ chưa thanh toán ({sampleCodes} — tổng {totalDebt:N0} đ). Theo quy định KTX, vui lòng hoàn tất thanh toán toàn bộ hóa đơn quyết toán trả phòng (Check-out), điện nước và bồi thường trước khi đăng ký đặt phòng cho học kỳ mới.",
+                IsBookingPeriodOpen = true,
+                PeriodStart = period.StartDate,
+                PeriodEnd = period.EndDate,
+                NextTermId = term.Id,
+                NextTermName = term.Name,
+                StudentGender = user.Gender
+            };
+        }
+
         return new BookingEligibilityResponseDto
         {
             Eligible = true,
@@ -189,6 +210,14 @@ public class BookingService : IBookingService
         if (existingBooking != null)
         {
             throw new InvalidOperationException("Bạn đã có đơn đặt phòng cho học kỳ này.");
+        }
+
+        var debtInvoices = await _bookingRepo.GetOutstandingDebtInvoicesAsync(studentId, term.Id) ?? new List<Invoice>();
+        if (debtInvoices.Count > 0)
+        {
+            var totalDebt = debtInvoices.Sum(i => i.Amount);
+            throw new InvalidOperationException(
+                $"Bạn đang còn {debtInvoices.Count} hóa đơn công nợ chưa thanh toán (tổng {totalDebt:N0} đ). Vui lòng hoàn tất thanh toán hóa đơn trả phòng / điện nước / bồi thường trước khi đặt phòng học kỳ mới.");
         }
 
         // Check Bed validity and gender match

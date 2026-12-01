@@ -40,7 +40,8 @@ namespace FUD.Repositories.Requests
                 .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
                 .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
                 .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
-                .Include(r => r.Handover).ThenInclude(h => h!.Invoices)
+                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                .Include(r => r.Handover).ThenInclude(h => h!.Invoices).ThenInclude(inv => inv.InvoiceItems)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(requestType))
@@ -79,7 +80,8 @@ namespace FUD.Repositories.Requests
                 .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
                 .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
                 .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
-                .Include(r => r.Handover).ThenInclude(h => h!.Invoices)
+                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                .Include(r => r.Handover).ThenInclude(h => h!.Invoices).ThenInclude(inv => inv.InvoiceItems)
                 .Where(r => r.StudentId == studentId)
                 .OrderByDescending(r => r.CreatedTime)
                 .ToListAsync();
@@ -108,7 +110,8 @@ namespace FUD.Repositories.Requests
                 .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
                 .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
                 .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
-                .Include(r => r.Handover).ThenInclude(h => h!.Invoices)
+                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                .Include(r => r.Handover).ThenInclude(h => h!.Invoices).ThenInclude(inv => inv.InvoiceItems)
                 .FirstOrDefaultAsync(r => r.Id == id);
         }
 
@@ -670,6 +673,23 @@ namespace FUD.Repositories.Requests
             }
         }
 
+        public async Task CancelCheckoutRequestAsync(Request request, RequestLog log)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                MarkModifiedIfDetached(request);
+                await _context.RequestLogs.AddAsync(log);
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+
         public async Task ApproveCheckoutStep1Async(
             Request request,
             CheckoutRequest checkoutRequest,
@@ -720,6 +740,12 @@ namespace FUD.Repositories.Requests
 
         public async Task<List<Request>> GetCheckoutInspectionTasksForGuardAsync(int guardUserId)
         {
+            var guard = await _context.Guards
+                .AsNoTracking()
+                .FirstOrDefaultAsync(g => g.UserId == guardUserId);
+
+            var guardDormId = guard?.DormId ?? 0;
+
             return await _context.Requests
                 .AsSplitQuery()
                 .Include(r => r.Term).ThenInclude(t => t.UtilityPrices)
@@ -730,10 +756,12 @@ namespace FUD.Repositories.Requests
                 .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
                 .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
                 .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
+                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
                 .Where(r => r.RequestType == "Checkout"
-                         && (r.Status == "Approved" || r.Status == "Completed")
+                         && (r.Status == "Pending" || r.Status == "Approved" || r.Status == "Completed")
                          && r.CheckoutRequest != null
-                         && r.CheckoutRequest.AssignedGuardId == guardUserId)
+                         && (r.CheckoutRequest.AssignedGuardId == guardUserId
+                             || (guardDormId > 0 && r.CheckoutRequest.AssignedGuardId == null && r.CheckoutRequest.Residency.Bed.Room.Block.DormId == guardDormId)))
                 .OrderBy(r => r.Handover != null ? 1 : 0)
                 .ThenBy(r => r.CheckoutRequest!.ExpectedCheckOutDate)
                 .ThenByDescending(r => r.CreatedTime)
@@ -752,7 +780,55 @@ namespace FUD.Repositories.Requests
             return SubmitTransferInspectionAsync(request, handover, items, meterReadings, equipmentUpdates, log, notifications);
         }
 
-        public async Task CompleteCheckoutAsync(
+        public async Task<List<MeterReading>> GetRoomTermReadingsForSettlementAsync(int roomId, int termId, int checkoutRequestId)
+        {
+            return await _context.MeterReadings
+                .AsNoTracking()
+                .Include(m => m.BillingPeriod)
+                .Include(m => m.CheckoutRequest).ThenInclude(co => co!.Residency)
+                .Include(m => m.CheckoutRequest).ThenInclude(co => co!.Request)
+                .Include(m => m.TransferRequest).ThenInclude(bt => bt!.FromResidency)
+                .Include(m => m.TransferRequest).ThenInclude(bt => bt!.Request)
+                .Where(m => m.RoomId == roomId
+                         && (m.CheckoutRequestId == checkoutRequestId
+                             || ((m.Status == "Recorded" || m.Status == "Resolved")
+                                 && ((m.BillingPeriod != null && m.BillingPeriod.TermId == termId)
+                                     || (m.CheckoutRequest != null && m.CheckoutRequest.Request.TermId == termId)
+                                     || (m.TransferRequest != null && m.TransferRequest.Request.TermId == termId)))))
+                .OrderBy(m => m.RecordedTime)
+                .ThenBy(m => m.Id)
+                .ToListAsync();
+        }
+
+        public async Task<List<Residency>> GetRoomTermResidenciesAsync(int roomId, int termId)
+        {
+            return await _context.Residencies
+                .AsNoTracking()
+                .Include(r => r.Bed)
+                .Include(r => r.Student).ThenInclude(s => s.User)
+                .Where(r => r.TermId == termId
+                         && r.Bed.RoomId == roomId
+                         && r.CheckInDate != null
+                         && (r.Status == "Active" || r.Status == "Ended" || r.Status == "Completed"))
+                .ToListAsync();
+        }
+
+        public async Task<decimal> GetStudentPriorTermUtilityBilledAmountAsync(int studentId, int termId, int? excludeHandoverId)
+        {
+            // Chỉ khấu trừ các hóa đơn điện nước ĐÃ THANH TOÁN (Paid) trong kỳ;
+            // các hóa đơn điện nước định kỳ đang Unpaid/Overdue sẽ được hủy và gộp sang hóa đơn quyết toán trả phòng (INV-CO-UTL).
+            return await _context.Invoices
+                .AsNoTracking()
+                .Where(i => i.StudentId == studentId
+                         && i.TermId == termId
+                         && i.InvoiceType == "Utility"
+                         && i.Status == "Paid"
+                         && i.DeletedAt == null
+                         && (!excludeHandoverId.HasValue || i.HandoverId != excludeHandoverId.Value))
+                .SumAsync(i => (decimal?)i.Amount) ?? 0m;
+        }
+
+        public Task CompleteCheckoutAsync(
             Request request,
             CheckoutRequest checkoutRequest,
             int residencyId,
@@ -766,10 +842,71 @@ namespace FUD.Repositories.Requests
             Notification studentNotification,
             List<Notification>? invoiceNotifications = null)
         {
+            return CompleteCheckoutAsync(
+                request,
+                checkoutRequest,
+                residencyId,
+                bedId,
+                actualCheckOutDate,
+                invoices,
+                handoverId,
+                managerId,
+                managerNote,
+                log,
+                studentNotification,
+                invoiceNotifications,
+                null,
+                null,
+                null);
+        }
+
+        public async Task CompleteCheckoutAsync(
+            Request request,
+            CheckoutRequest checkoutRequest,
+            int residencyId,
+            int bedId,
+            DateOnly actualCheckOutDate,
+            List<Invoice> invoices,
+            int? handoverId,
+            int managerId,
+            string? managerNote,
+            RequestLog log,
+            Notification studentNotification,
+            List<Notification>? invoiceNotifications,
+            List<HandoverItem>? handoverCompUpdates,
+            List<HandoverItem>? newDamageItems,
+            List<int>? removedHandoverItemIds)
+        {
             await EnsureManagerExistsAsync(managerId);
             await using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
+                // 0. Đọc trực tiếp trạng thái thật dưới CSDL (AsNoTracking) để không bị ảnh hưởng bởi EF ChangeTracker trong bộ nhớ
+                var dbCurrentStatus = await _context.Requests
+                    .AsNoTracking()
+                    .Where(r => r.Id == request.Id)
+                    .Select(r => r.Status)
+                    .FirstOrDefaultAsync()
+                    ?? throw new System.Collections.Generic.KeyNotFoundException("Không tìm thấy đơn trả phòng.");
+
+                if (dbCurrentStatus != "Pending" && dbCurrentStatus != "Approved")
+                {
+                    throw new System.InvalidOperationException($"Đơn trả phòng đã ở trạng thái '{dbCurrentStatus}', không thể tạo thanh toán trùng lặp.");
+                }
+
+                var trackedRequest = await _context.Requests.FirstOrDefaultAsync(r => r.Id == request.Id)
+                    ?? throw new System.Collections.Generic.KeyNotFoundException("Không tìm thấy đơn trả phòng.");
+
+                if (handoverId.HasValue)
+                {
+                    var alreadyHasCheckoutInvoices = await _context.Invoices
+                        .AnyAsync(i => i.HandoverId == handoverId.Value && i.Status != "Cancelled" && i.DeletedAt == null);
+                    if (alreadyHasCheckoutInvoices)
+                    {
+                        throw new System.InvalidOperationException("Phiếu thanh toán cho biên bản trả phòng này đã được phát hành trước đó.");
+                    }
+                }
+
                 var residency = await _context.Residencies.FirstOrDefaultAsync(r => r.Id == residencyId)
                     ?? throw new System.InvalidOperationException("Không tìm thấy đợt lưu trú hiện tại của sinh viên.");
                 var bed = await _context.Beds.FirstOrDefaultAsync(b => b.Id == bedId)
@@ -787,9 +924,146 @@ namespace FUD.Repositories.Requests
                     : actualCheckOutDate;
                 bed.Status = "Free";
 
-                MarkModifiedIfDetached(checkoutRequest);
+                var trackedCo = await _context.CheckoutRequests.FirstOrDefaultAsync(c => c.RequestId == request.Id);
+                if (trackedCo != null)
+                {
+                    trackedCo.ReviewedById = managerId;
+                    trackedCo.ReviewedTime = checkoutRequest.ReviewedTime ?? System.DateTime.UtcNow;
+                }
 
-                // 2. Tạo hóa đơn (Unpaid) và gắn đúng Invoice.Id cho thông báo
+                // 2. Cập nhật / thêm / xóa hạng mục hư hỏng, ảnh minh chứng và tổng bồi thường trên Handover
+                if (handoverId.HasValue)
+                {
+                    var trackedHandover = await _context.Handovers
+                        .Include(h => h.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                        .FirstOrDefaultAsync(h => h.Id == handoverId.Value);
+                    if (trackedHandover != null)
+                    {
+                        if (removedHandoverItemIds != null && removedHandoverItemIds.Count > 0)
+                        {
+                            var toRemove = trackedHandover.HandoverItems
+                                .Where(hi => removedHandoverItemIds.Contains(hi.Id))
+                                .ToList();
+                            if (toRemove.Count > 0)
+                            {
+                                var resetEquipIds = toRemove.Select(x => x.EquipmentId).Distinct().ToList();
+                                var resetEquips = await _context.Equipments.Where(e => resetEquipIds.Contains(e.Id)).ToListAsync();
+                                foreach (var eq in resetEquips)
+                                {
+                                    eq.Condition = "Good";
+                                }
+                                foreach (var rem in toRemove)
+                                {
+                                    if (rem.HandoverPhotos.Count > 0)
+                                    {
+                                        _context.HandoverPhotos.RemoveRange(rem.HandoverPhotos);
+                                    }
+                                    trackedHandover.HandoverItems.Remove(rem);
+                                    _context.HandoverItems.Remove(rem);
+                                }
+                            }
+                        }
+
+                        if (handoverCompUpdates != null && handoverCompUpdates.Count > 0)
+                        {
+                            var updMap = handoverCompUpdates.ToDictionary(x => x.Id);
+                            foreach (var hi in trackedHandover.HandoverItems)
+                            {
+                                if (updMap.TryGetValue(hi.Id, out var upd))
+                                {
+                                    hi.ItemCondition = string.IsNullOrWhiteSpace(upd.ItemCondition) ? hi.ItemCondition : upd.ItemCondition;
+                                    hi.Note = upd.Note;
+                                    hi.CompensationAmount = hi.ItemCondition == "Good" ? 0m : upd.CompensationAmount;
+
+                                    if (upd.HandoverPhotos != null)
+                                    {
+                                        if (hi.HandoverPhotos.Count > 0)
+                                        {
+                                            _context.HandoverPhotos.RemoveRange(hi.HandoverPhotos);
+                                            hi.HandoverPhotos.Clear();
+                                        }
+                                        foreach (var ph in upd.HandoverPhotos)
+                                        {
+                                            hi.HandoverPhotos.Add(new HandoverPhoto
+                                            {
+                                                HandoverItemId = hi.Id,
+                                                FileUrl = ph.FileUrl
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (newDamageItems != null && newDamageItems.Count > 0)
+                        {
+                            var existingByEquip = trackedHandover.HandoverItems.ToDictionary(x => x.EquipmentId);
+                            var brokenEquipIds = new List<int>();
+                            foreach (var newItem in newDamageItems)
+                            {
+                                brokenEquipIds.Add(newItem.EquipmentId);
+                                if (existingByEquip.TryGetValue(newItem.EquipmentId, out var existingItem))
+                                {
+                                    existingItem.ItemCondition = newItem.ItemCondition;
+                                    existingItem.Note = newItem.Note;
+                                    existingItem.CompensationAmount = newItem.CompensationAmount;
+                                    if (newItem.HandoverPhotos != null && newItem.HandoverPhotos.Count > 0)
+                                    {
+                                        foreach (var ph in newItem.HandoverPhotos)
+                                        {
+                                            existingItem.HandoverPhotos.Add(new HandoverPhoto
+                                            {
+                                                HandoverItemId = existingItem.Id,
+                                                FileUrl = ph.FileUrl
+                                            });
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    newItem.HandoverId = trackedHandover.Id;
+                                    trackedHandover.HandoverItems.Add(newItem);
+                                }
+                            }
+
+                            var equipsToBreak = await _context.Equipments.Where(e => brokenEquipIds.Contains(e.Id)).ToListAsync();
+                            foreach (var eq in equipsToBreak)
+                            {
+                                eq.Condition = "Broken";
+                            }
+                        }
+
+                        trackedHandover.HasDamageOrMissingFlag = trackedHandover.HandoverItems.Any(i => i.ItemCondition != "Good");
+                        trackedHandover.TotalCompensation = trackedHandover.HandoverItems.Sum(i => i.ItemCondition == "Good" ? 0m : i.CompensationAmount);
+                        trackedHandover.ManagerReviewedById = managerId;
+                        trackedHandover.ManagerReviewedTime = System.DateTime.UtcNow;
+                        if (!string.IsNullOrWhiteSpace(managerNote))
+                        {
+                            trackedHandover.ManagerNote = managerNote;
+                        }
+                    }
+                }
+
+                // 2b. Hủy các hóa đơn điện nước định kỳ (UtilityBillId != null) chưa thanh toán trong cùng học kỳ của SV này
+                //     để chuyển toàn bộ nghĩa vụ sang hóa đơn quyết toán trả phòng (INV-CO-UTL), tránh bị thu trùng hoặc lệch số tiền.
+                var openPeriodicUtilityInvoices = await _context.Invoices
+                    .Where(i => i.StudentId == trackedRequest.StudentId
+                             && i.TermId == trackedRequest.TermId
+                             && i.InvoiceType == "Utility"
+                             && i.UtilityBillId != null
+                             && i.HandoverId == null
+                             && i.TransferRequestId == null
+                             && i.DeletedAt == null
+                             && (i.Status == "Unpaid" || i.Status == "Overdue"))
+                    .ToListAsync();
+
+                foreach (var oldUtilInv in openPeriodicUtilityInvoices)
+                {
+                    oldUtilInv.Status = "Cancelled";
+                    oldUtilInv.CancelReason = $"Đã chốt gộp sang hóa đơn quyết toán trả phòng REQ-{trackedRequest.Id:D6}.";
+                }
+
+                // 3. Tạo hóa đơn (Unpaid) và gắn đúng Invoice.Id cho thông báo
                 if (invoices.Count > 0)
                 {
                     await _context.Invoices.AddRangeAsync(invoices);
@@ -804,23 +1078,12 @@ namespace FUD.Repositories.Requests
                     }
                 }
 
-                // 3. Cập nhật thông tin review của Manager trên Handover
-                if (handoverId.HasValue)
-                {
-                    var trackedHandover = await _context.Handovers.FirstOrDefaultAsync(h => h.Id == handoverId.Value);
-                    if (trackedHandover != null)
-                    {
-                        trackedHandover.ManagerReviewedById = managerId;
-                        trackedHandover.ManagerReviewedTime = System.DateTime.UtcNow;
-                        if (!string.IsNullOrWhiteSpace(managerNote))
-                        {
-                            trackedHandover.ManagerNote = managerNote;
-                        }
-                    }
-                }
-
                 // 4. Hoàn tất Request, ghi Log & Notification
-                MarkModifiedIfDetached(request);
+                var finalProcessedTime = System.DateTime.UtcNow;
+                trackedRequest.Status = "Completed";
+                trackedRequest.ProcessedById = managerId;
+                trackedRequest.ProcessedTime = finalProcessedTime;
+
                 await _context.RequestLogs.AddAsync(log);
                 await _context.Notifications.AddAsync(studentNotification);
 
