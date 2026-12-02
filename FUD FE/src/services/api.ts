@@ -3386,6 +3386,7 @@ export interface PaymentNavigationParams {
   sourceId?: number;
   tabFilter?: InvoiceType;
   autoOpenQr?: boolean;
+  initialTransaction?: PaymentTransactionDto;
 }
 
 /**
