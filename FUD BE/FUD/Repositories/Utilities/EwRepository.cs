@@ -23,30 +23,17 @@ namespace FUD.Repositories.Utilities
             }
 
             var query = from mr in _ctx.MeterReadings
+                        where mr.BillingPeriodId != null
+                           && mr.CheckoutRequestId == null
+                           && mr.TransferRequestId == null
                         join r in _ctx.Rooms on mr.RoomId equals r.Id
                         join b in _ctx.Blocks on r.BlockId equals b.Id
                         join d in _ctx.Dorms on b.DormId equals d.Id into dGroup
                         from d in dGroup.DefaultIfEmpty()
-                        join bp in _ctx.BillingPeriods on mr.BillingPeriodId equals bp.Id into bpGroup
-                        from bp in bpGroup.DefaultIfEmpty()
-                        join co in _ctx.CheckoutRequests on mr.CheckoutRequestId equals co.RequestId into coGroup
-                        from co in coGroup.DefaultIfEmpty()
-                        join coReq in _ctx.Requests on co.RequestId equals coReq.Id into coReqGroup
-                        from coReq in coReqGroup.DefaultIfEmpty()
-                        join coUser in _ctx.Users on coReq.StudentId equals coUser.Id into coUserGroup
-                        from coUser in coUserGroup.DefaultIfEmpty()
-                        join bt in _ctx.BedTransferRequests on mr.TransferRequestId equals bt.RequestId into btGroup
-                        from bt in btGroup.DefaultIfEmpty()
-                        join btReq in _ctx.Requests on bt.RequestId equals btReq.Id into btReqGroup
-                        from btReq in btReqGroup.DefaultIfEmpty()
-                        join btUser in _ctx.Users on btReq.StudentId equals btUser.Id into btUserGroup
-                        from btUser in btUserGroup.DefaultIfEmpty()
-                        let resolvedTermId = bp != null ? bp.TermId : (coReq != null ? coReq.TermId : (btReq != null ? btReq.TermId : 0))
-                        join t in _ctx.Terms on resolvedTermId equals t.Id into tGroup
-                        from t in tGroup.DefaultIfEmpty()
+                        join bp in _ctx.BillingPeriods on mr.BillingPeriodId equals bp.Id
+                        join t in _ctx.Terms on bp.TermId equals t.Id
                         join u in _ctx.Users on mr.RecordedById equals u.Id into uGroup
                         from u in uGroup.DefaultIfEmpty()
-                        where t != null
                         select new {
                             mr.Id,
                             mr.RoomId,
@@ -59,11 +46,11 @@ namespace FUD.Repositories.Utilities
                             mr.Note,
                             mr.EvidenceImageUrl,
                             mr.RecordedTime,
-                            mr.CheckoutRequestId,
-                            mr.TransferRequestId,
-                            ReadingKind = mr.CheckoutRequestId != null ? "Checkout" : (mr.TransferRequestId != null ? "BedTransfer" : "Monthly"),
-                            RelatedStudentName = coUser != null ? coUser.FullName : (btUser != null ? btUser.FullName : null),
-                            RelatedStudentCode = coUser != null ? coUser.Code : (btUser != null ? btUser.Code : null),
+                            CheckoutRequestId = (int?)null,
+                            TransferRequestId = (int?)null,
+                            ReadingKind = "Monthly",
+                            RelatedStudentName = (string?)null,
+                            RelatedStudentCode = (string?)null,
                             RecordedByName = u != null ? u.FullName : "Bảo vệ",
                             r.RoomNumber,
                             r.FloorLevel,
@@ -76,9 +63,9 @@ namespace FUD.Repositories.Utilities
                             TermId = t.Id,
                             TermStartDate = t.StartDate,
                             BillingPeriodId = (int?)mr.BillingPeriodId,
-                            PeriodStatus = bp != null ? bp.Status : "Open",
-                            TargetMonth = bp != null ? bp.TargetMonth : mr.RecordedTime.AddHours(7).Month,
-                            TargetYear = bp != null ? bp.TargetYear : mr.RecordedTime.AddHours(7).Year,
+                            PeriodStatus = bp.Status,
+                            TargetMonth = bp.TargetMonth,
+                            TargetYear = bp.TargetYear,
                             TermName = t.Name + " - " + t.AcademicYear
                         };
 
@@ -171,10 +158,16 @@ namespace FUD.Repositories.Utilities
                         .ThenBy(x => x.Id)
                         .ToList();
 
-                    // Nếu tháng mới nhất chỉ có bản ghi chốt định kỳ tháng trước, vẫn lấy bản ghi mới nhất từng phòng L/R để hiển thị công tơ hiện tại
+                    // Chỉ lấy đúng 1 bản ghi định kỳ mới nhất cho từng phòng (L/R), luôn cho phép chỉnh sửa kể cả khi phòng có SV đã Check-out
                     var latestByRoom = g
                         .GroupBy(x => x.RoomId)
-                        .Select(rg => rg.OrderByDescending(r => r.RecordedTime).ThenByDescending(r => r.Id).First())
+                        .Select(rg => rg
+                            .OrderByDescending(r => r.TargetYear)
+                            .ThenByDescending(r => r.TargetMonth)
+                            .ThenByDescending(r => r.RecordedTime)
+                            .ThenByDescending(r => r.Id)
+                            .First())
+                        .OrderBy(x => x.RoomNumber)
                         .ToList();
 
                     var roomL = latestByRoom.FirstOrDefault(r => (r.RoomNumber ?? "").EndsWith("L", StringComparison.OrdinalIgnoreCase)) ?? latestByRoom.FirstOrDefault();
@@ -197,19 +190,7 @@ namespace FUD.Repositories.Utilities
                     var totalCons = g.Sum(x => x.Consumption ?? (x.CurrentValue - x.PreviousValue));
                     var currentMonthCons = monthReadings.Sum(x => x.Consumption ?? (x.CurrentValue - x.PreviousValue));
 
-                    // Gộp cả bản ghi mới nhất của từng phòng L/R (nếu khác tháng) + toàn bộ các mốc chốt trong tháng mới nhất (Check-out giữa tháng + Chốt định kỳ cuối tháng)
-                    var displayReadings = latestByRoom
-                        .Concat(monthReadings)
-                        .GroupBy(x => x.Id)
-                        .Select(rg => rg.First())
-                        .OrderBy(x => x.RoomNumber)
-                        .ThenBy(x => x.RecordedTime)
-                        .ThenBy(x => x.Id)
-                        .ToList();
-
-                    var latestEditableIds = latestByRoom.Select(x => x.Id).ToHashSet();
-
-                    var latestReadingsDto = displayReadings.Select(x => new {
+                    var latestReadingsDto = latestByRoom.Select(x => new {
                         ReadingId = x.Id,
                         RoomId = x.RoomId,
                         RoomNumber = x.RoomNumber,
@@ -219,12 +200,12 @@ namespace FUD.Repositories.Utilities
                         CurrentValue = x.CurrentValue,
                         Consumption = x.Consumption ?? (x.CurrentValue - x.PreviousValue),
                         Source = x.Source,
-                        ReadingKind = x.ReadingKind,
-                        RelatedStudentName = x.RelatedStudentName,
-                        RelatedStudentCode = x.RelatedStudentCode,
-                        CheckoutRequestId = x.CheckoutRequestId,
-                        TransferRequestId = x.TransferRequestId,
-                        IsLatestRoomReading = latestEditableIds.Contains(x.Id) && x.ReadingKind == "Monthly",
+                        ReadingKind = "Monthly",
+                        RelatedStudentName = (string?)null,
+                        RelatedStudentCode = (string?)null,
+                        CheckoutRequestId = (int?)null,
+                        TransferRequestId = (int?)null,
+                        IsLatestRoomReading = true,
                         Status = x.Status,
                         Note = x.Note,
                         EvidenceImageUrl = x.EvidenceImageUrl,

@@ -13,6 +13,8 @@ public class RequestsControllerAuthTests
     [Theory]
     [InlineData(nameof(RequestsController.GetAll), "Manager,Admin")]
     [InlineData(nameof(RequestsController.GetGuards), "Manager,Admin")]
+    [InlineData(nameof(RequestsController.GetExpiredStayCheckouts), "Manager,Admin")]
+    [InlineData(nameof(RequestsController.BulkCreateExpiredCheckouts), "Manager,Admin")]
     [InlineData(nameof(RequestsController.Process), "Manager")]
     [InlineData(nameof(RequestsController.GetGuardTransferTasks), "Guard")]
     [InlineData(nameof(RequestsController.SubmitTransferInspection), "Guard")]

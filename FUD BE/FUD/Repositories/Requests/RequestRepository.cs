@@ -669,19 +669,35 @@ namespace FUD.Repositories.Requests
                 ["Water"] = 0m
             };
 
+            var roomReadings = await _context.MeterReadings
+                .AsNoTracking()
+                .Where(m => m.RoomId == roomId && (m.MeterType == "Electricity" || m.MeterType == "Water"))
+                .Select(m => new
+                {
+                    m.Id,
+                    m.MeterType,
+                    m.CurrentValue,
+                    m.RecordedTime,
+                    TargetYear = m.BillingPeriod != null ? (int?)m.BillingPeriod.TargetYear : null,
+                    TargetMonth = m.BillingPeriod != null ? (int?)m.BillingPeriod.TargetMonth : null
+                })
+                .ToListAsync();
+
             foreach (var meterType in new[] { "Electricity", "Water" })
             {
-                var latest = await _context.MeterReadings
-                    .AsNoTracking()
-                    .Where(m => m.RoomId == roomId && m.MeterType == meterType)
-                    .OrderByDescending(m => m.RecordedTime)
+                var latest = roomReadings
+                    .Where(m => m.MeterType == meterType)
+                    .OrderByDescending(m => m.TargetYear.HasValue && m.TargetMonth.HasValue
+                        ? (m.TargetYear.Value * 100 + m.TargetMonth.Value)
+                        : (m.RecordedTime.AddHours(7).Year * 100 + m.RecordedTime.AddHours(7).Month))
+                    .ThenByDescending(m => m.CurrentValue)
+                    .ThenByDescending(m => m.RecordedTime)
                     .ThenByDescending(m => m.Id)
-                    .Select(m => (decimal?)m.CurrentValue)
-                    .FirstOrDefaultAsync();
+                    .FirstOrDefault();
 
-                if (latest.HasValue)
+                if (latest != null)
                 {
-                    result[meterType] = latest.Value;
+                    result[meterType] = latest.CurrentValue;
                 }
             }
 

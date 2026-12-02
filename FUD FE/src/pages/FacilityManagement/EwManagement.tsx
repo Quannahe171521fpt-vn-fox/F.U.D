@@ -3105,10 +3105,10 @@ export const EwManagement: React.FC = () => {
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0 }}>
-                  Lịch sử chốt công tơ từng phòng (Mốc Check-out giữa tháng &amp; Chốt định kỳ cuối tháng)
+                  Chi tiết chỉ số công tơ từng phòng
                 </h4>
                 <span style={{ fontSize: 12, color: '#64748B' }}>
-                  Hiển thị cả mốc chốt Check-out và lần chốt định kỳ hàng tháng; cho phép <strong>"Sửa"</strong> lần chốt định kỳ mới nhất
+                  Hiển thị chỉ số điện nước của từng phòng; bấm <strong>"Sửa"</strong> để điều chỉnh chỉ số
                 </span>
               </div>
 
@@ -3130,56 +3130,40 @@ export const EwManagement: React.FC = () => {
               )}
 
               {(() => {
-                const rawReadings = detailGroup.rows.flatMap((r) => r.readings || []);
+                const rawReadings = (detailGroup.rows.flatMap((r) => r.readings || [])).filter(
+                  (item) =>
+                    item.readingKind !== 'Checkout' &&
+                    item.readingKind !== 'BedTransfer' &&
+                    item.source !== 'Handover' &&
+                    !item.checkoutRequestId &&
+                    !item.transferRequestId
+                );
+
                 if (rawReadings.length === 0) {
                   return (
                     <div style={{ padding: 16, background: '#F8FAFC', borderRadius: 8, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
-                      Không có bản ghi công tơ chi tiết riêng rẽ cho block này.
+                      Chưa có bản ghi chỉ số định kỳ của phòng trong kỳ này.
                     </div>
                   );
                 }
 
-                // Giữ lại toàn bộ mốc chốt bàn giao (Check-out / Chuyển giường) + chỉ số chốt định kỳ mới nhất của từng phòng
-                const dedupById = new Map<number, EwReadingDetailItem>();
-                for (const item of rawReadings) {
-                  dedupById.set(item.readingId, item);
-                }
-
-                const sorted = Array.from(dedupById.values()).sort((a, b) => {
+                // Mỗi phòng chỉ hiển thị đúng 1 dòng chỉ số mới nhất
+                const sorted = [...rawReadings].sort((a, b) => {
                   const tA = a.recordedTime ? new Date(a.recordedTime).getTime() : 0;
                   const tB = b.recordedTime ? new Date(b.recordedTime).getTime() : 0;
                   if (tA !== tB) return tA - tB;
                   return a.readingId - b.readingId;
                 });
 
-                const roomLatestMonthlyMap = new Map<string, EwReadingDetailItem>();
-                const milestoneReadings: EwReadingDetailItem[] = [];
-
+                const roomLatestMap = new Map<string, EwReadingDetailItem>();
                 for (const item of sorted) {
-                  const isHandoverMilestone =
-                    item.readingKind === 'Checkout' ||
-                    item.readingKind === 'BedTransfer' ||
-                    item.source === 'Handover' ||
-                    Boolean(item.checkoutRequestId) ||
-                    Boolean(item.transferRequestId);
-
-                  if (isHandoverMilestone) {
-                    milestoneReadings.push(item);
-                  } else {
-                    const key = `${item.roomId || item.roomNumber}-${item.meterType}`;
-                    roomLatestMonthlyMap.set(key, item);
-                  }
+                  const key = `${item.roomId || item.roomNumber}-${item.meterType}`;
+                  roomLatestMap.set(key, item);
                 }
 
-                const latestMonthlyIds = new Set(Array.from(roomLatestMonthlyMap.values()).map((x) => x.readingId));
-                const latestReadings = [...milestoneReadings, ...Array.from(roomLatestMonthlyMap.values())].sort((a, b) => {
-                  const cmpRoom = a.roomNumber.localeCompare(b.roomNumber);
-                  if (cmpRoom !== 0) return cmpRoom;
-                  const tA = a.recordedTime ? new Date(a.recordedTime).getTime() : 0;
-                  const tB = b.recordedTime ? new Date(b.recordedTime).getTime() : 0;
-                  if (tA !== tB) return tA - tB;
-                  return a.readingId - b.readingId;
-                });
+                const latestReadings = Array.from(roomLatestMap.values()).sort((a, b) =>
+                  a.roomNumber.localeCompare(b.roomNumber)
+                );
 
                 return (
                   <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto' }}>
@@ -3191,7 +3175,6 @@ export const EwManagement: React.FC = () => {
                           <th style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Chỉ số cũ</th>
                           <th style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0', width: 110 }}>Chỉ số mới</th>
                           <th style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Tiêu thụ</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Nguồn</th>
                           <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Ảnh công tơ</th>
                           <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Trạng thái</th>
                           <th style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Người ghi</th>
@@ -3204,7 +3187,7 @@ export const EwManagement: React.FC = () => {
                           const isEditing = editingReadingId === m.readingId;
 
                           return (
-                            <tr key={idx} style={{ background: idx % 2 === 0 ? '#fff' : '#FAFAFA', borderBottom: '1px solid #F1F5F9' }}>
+                            <tr key={m.readingId || idx} style={{ background: idx % 2 === 0 ? '#fff' : '#FAFAFA', borderBottom: '1px solid #F1F5F9' }}>
                               <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0F172A' }}>{m.roomNumber}</td>
                               <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                 <span
@@ -3265,57 +3248,6 @@ export const EwManagement: React.FC = () => {
                                 {isEditing && !isNaN(parseFloat(editReadingValue))
                                   ? (parseFloat(editReadingValue) - m.previousValue).toFixed(2)
                                   : m.consumption.toFixed(2)}
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                {(() => {
-                                  const isCheckoutRow = m.readingKind === 'Checkout' || Boolean(m.checkoutRequestId);
-                                  const isTransferRow = m.readingKind === 'BedTransfer' || Boolean(m.transferRequestId);
-                                  const studentTag = m.relatedStudentName ? ` (${m.relatedStudentName})` : '';
-                                  const bg = isCheckoutRow
-                                    ? '#FEF3C7'
-                                    : isTransferRow
-                                      ? '#EDE9FE'
-                                      : m.source === 'PhotoOCR'
-                                        ? '#ECFDF5'
-                                        : m.source === 'Import'
-                                          ? '#EFF6FF'
-                                          : '#F1F5F9';
-                                  const fg = isCheckoutRow
-                                    ? '#92400E'
-                                    : isTransferRow
-                                      ? '#5B21B6'
-                                      : m.source === 'PhotoOCR'
-                                        ? '#047857'
-                                        : m.source === 'Import'
-                                          ? '#1D4ED8'
-                                          : '#475569';
-                                  const label = isCheckoutRow
-                                    ? `Check-out${studentTag}`
-                                    : isTransferRow
-                                      ? `Chuyển giường${studentTag}`
-                                      : m.source === 'PhotoOCR'
-                                        ? 'AI Camera (Định kỳ)'
-                                        : m.source === 'Import'
-                                          ? 'Excel (Định kỳ)'
-                                          : m.source === 'Handover'
-                                            ? 'Bàn giao'
-                                            : 'Nhập tay (Định kỳ)';
-                                  return (
-                                    <span
-                                      style={{
-                                        display: 'inline-block',
-                                        padding: '2px 7px',
-                                        borderRadius: 6,
-                                        fontSize: 10,
-                                        fontWeight: 700,
-                                        background: bg,
-                                        color: fg,
-                                      }}
-                                    >
-                                      {label}
-                                    </span>
-                                  );
-                                })()}
                               </td>
                               <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                 {m.evidenceImageUrl ? (
@@ -3404,7 +3336,7 @@ export const EwManagement: React.FC = () => {
                                       Hủy
                                     </button>
                                   </div>
-                                ) : latestMonthlyIds.has(m.readingId) ? (
+                                ) : (
                                   <button
                                     onClick={() => handleStartEdit(m)}
                                     style={{
@@ -3428,8 +3360,6 @@ export const EwManagement: React.FC = () => {
                                   >
                                     Sửa
                                   </button>
-                                ) : (
-                                  <span style={{ fontSize: 11, color: '#94A3B8', fontStyle: 'italic' }}>Mốc bàn giao</span>
                                 )}
                               </td>
                             </tr>
