@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { ewApi, navigateToStudentPayment, type StudentTermOptionDto, type StudentEwReportDto, type StudentEwMonthlyRowDto } from '../../services/api';
-import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/management.css';
 
 export const StudentEwUsagePage: React.FC = () => {
@@ -75,18 +74,6 @@ export const StudentEwUsagePage: React.FC = () => {
       rows,
     }));
   }, [report]);
-
-  const totalElecQuotaDisplay =
-    report?.totalElectricQuota ??
-    (report?.rows
-      ? report.rows.filter((r) => r.rawType === 'Electricity').reduce((s, r) => s + Number(r.quotaMonthly || 0), 0)
-      : 0);
-
-  const totalWaterQuotaDisplay =
-    report?.totalWaterQuota ??
-    (report?.rows
-      ? report.rows.filter((r) => r.rawType === 'Water').reduce((s, r) => s + Number(r.quotaMonthly || 0), 0)
-      : 0);
 
   const grossSurcharge =
     report?.grossTermSurchargeAmount ??

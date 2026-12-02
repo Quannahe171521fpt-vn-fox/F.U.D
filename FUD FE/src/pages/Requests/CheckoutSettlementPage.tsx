@@ -3,11 +3,8 @@ import {
   requestApi,
   type CheckoutSettlementDto,
   type CheckoutUtilitySummaryDto,
-  type CheckoutEquipmentOptionDto,
 } from '../../services/api';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
-import { formatDateTime } from '../../utils/dateUtils';
-import { toSafeHref } from '../../utils/urlUtils';
 
 interface EditableDamageRow {
   rowKey: string;
@@ -40,7 +37,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
 }) => {
   const [settlement, setSettlement] = useState<CheckoutSettlementDto | null>(null);
   const [loading, setLoading] = useState(true);
-  const [recalculatingDate, setRecalculatingDate] = useState(false);
+  const [, setRecalculatingDate] = useState(false);
   const [actualDateInput, setActualDateInput] = useState<string>('');
   const [damageRows, setDamageRows] = useState<EditableDamageRow[]>([]);
   const [managerNote, setManagerNote] = useState<string>('');
@@ -97,42 +94,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
     !settlement ||
     (settlement.status !== 'Pending' && settlement.status !== 'Approved');
 
-  const handleActualDateChange = (newDate: string) => {
-    setActualDateInput(newDate);
-    if (newDate && /^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
-      void loadSettlement(newDate, true);
-    }
-  };
-
   const usedEquipmentIds = new Set(damageRows.map((r) => r.equipmentId));
-  const availableEquipmentsForAdd: CheckoutEquipmentOptionDto[] = (settlement?.roomEquipments || []).filter(
-    (eq) => !usedEquipmentIds.has(eq.equipmentId)
-  );
-
-  const handleAddDamageRow = () => {
-    if (!settlement) return;
-    const candidate = availableEquipmentsForAdd[0] || settlement.roomEquipments[0];
-    if (!candidate) {
-      setErrorMsg('Phòng/giường hiện không còn thiết bị nào trong danh mục để thêm dòng hư hỏng.');
-      return;
-    }
-
-    setDamageRows((prev) => [
-      ...prev,
-      {
-        rowKey: `added-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        handoverItemId: null,
-        equipmentId: candidate.equipmentId,
-        equipmentCode: candidate.assetCode,
-        equipmentName: candidate.equipmentName,
-        category: candidate.category,
-        itemCondition: 'Damaged',
-        description: '',
-        compensationAmount: 0,
-        photoUrls: [],
-      },
-    ]);
-  };
 
   const handleRemoveDamageRow = (rowKey: string) => {
     setDamageRows((prev) => prev.filter((r) => r.rowKey !== rowKey));
@@ -153,37 +115,6 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
               category: eq.category,
             }
           : r
-      )
-    );
-  };
-
-  const handleUploadDamagePhoto = async (rowKey: string, file: File | null) => {
-    if (!file) return;
-    setDamageRows((prev) => prev.map((r) => (r.rowKey === rowKey ? { ...r, uploadingPhoto: true } : r)));
-    setErrorMsg('');
-    try {
-      const uploadedUrl = await requestApi.uploadCheckoutDamagePhoto(file);
-      if (uploadedUrl) {
-        setDamageRows((prev) =>
-          prev.map((r) =>
-            r.rowKey === rowKey
-              ? { ...r, uploadingPhoto: false, photoUrls: [...r.photoUrls, uploadedUrl] }
-              : r
-          )
-        );
-      } else {
-        setDamageRows((prev) => prev.map((r) => (r.rowKey === rowKey ? { ...r, uploadingPhoto: false } : r)));
-      }
-    } catch (err: any) {
-      setDamageRows((prev) => prev.map((r) => (r.rowKey === rowKey ? { ...r, uploadingPhoto: false } : r)));
-      setErrorMsg(err?.message || 'Không thể tải ảnh minh chứng hư hỏng.');
-    }
-  };
-
-  const handleRemoveDamagePhoto = (rowKey: string, urlToRemove: string) => {
-    setDamageRows((prev) =>
-      prev.map((r) =>
-        r.rowKey === rowKey ? { ...r, photoUrls: r.photoUrls.filter((u) => u !== urlToRemove) } : r
       )
     );
   };
