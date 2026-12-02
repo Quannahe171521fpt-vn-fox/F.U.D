@@ -92,6 +92,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const [fileError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -371,9 +372,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setContent('');
         setTransferDate('');
         setFiles([]);
-        loadBedTransferContext();
         if (onSubmitted) {
+          setRedirecting(true);
           setTimeout(() => onSubmitted(), 1200);
+        } else {
+          loadBedTransferContext();
         }
       } catch (err: any) {
         setErrorMsg(err.message || 'Lỗi khi gửi đơn chuyển giường');
@@ -424,9 +427,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setContent('');
         setExpectedCheckOutDate('');
         setFiles([]);
-        loadCheckoutContext();
         if (onSubmitted) {
+          setRedirecting(true);
           setTimeout(() => onSubmitted(), 1200);
+        } else {
+          loadCheckoutContext();
         }
       } catch (err: any) {
         setErrorMsg(err.message || 'Lỗi khi gửi đơn trả phòng');
@@ -921,6 +926,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                 type="submit"
                 disabled={
                   submitting
+                  || redirecting
                   || (requestType === 'Complaint' && violations.length === 0)
                   || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                   || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
@@ -935,12 +941,14 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                   fontSize: '13px',
                   cursor: (
                     submitting
+                    || redirecting
                     || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                     || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 'not-allowed' : 'pointer',
                   opacity: (
                     submitting
+                    || redirecting
                     || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                     || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))

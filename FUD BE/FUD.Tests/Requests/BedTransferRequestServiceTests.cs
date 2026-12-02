@@ -305,7 +305,7 @@ public class BedTransferRequestServiceTests
         });
 
         await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*không được nhỏ hơn ngày hiện tại*");
+            .WithMessage("*phải sau ngày hiện tại*");
     }
 
     [Fact]

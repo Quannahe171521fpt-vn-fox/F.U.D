@@ -94,42 +94,49 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
         <table className="fpt-equip-table">
           <thead>
             <tr>
-              <th style={{ width: 48 }}>TT</th>
+              <th style={{ width: 44 }}>TT</th>
               <th>Loại thiết bị</th>
-              <th style={{ width: 180 }}>Số lượng</th>
-              <th style={{ width: 240 }}>Tình trạng</th>
+              <th style={{ width: 90 }}>Số lượng</th>
+              <th style={{ width: 150 }}>Tình trạng</th>
+              <th style={{ width: 200 }}>Ghi chú</th>
             </tr>
           </thead>
           <tbody>
             {handover.items.length === 0 ? (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', fontStyle: 'italic', padding: '12px' }}>
+                <td colSpan={5} style={{ textAlign: 'center', fontStyle: 'italic', padding: '12px' }}>
                   Chưa có thiết bị nào được ghi nhận cho phòng {handover.roomNumber}
                 </td>
               </tr>
             ) : (
-              handover.items.map((item, idx) => (
-                <tr key={item.id}>
-                  <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                  <td>
-                    <strong>{item.catalogName}</strong>{' '}
-                    <span style={{ color: '#475569', fontSize: '12.5px' }}>
-                      ({item.assetCode}{item.bedCode ? ` · Giường ${item.bedCode}` : ''})
-                    </span>
-                  </td>
-                  <td style={{ textAlign: 'center' }}>{item.quantity}</td>
-                  <td>
-                    {CONDITION_LABELS[item.itemCondition] || item.itemCondition}
-                    {item.note && item.note !== CONDITION_LABELS[item.itemCondition] ? ` - ${item.note}` : ''}
-                  </td>
-                </tr>
-              ))
+              handover.items.map((item, idx) => {
+                const condLabel = CONDITION_LABELS[item.itemCondition] || item.itemCondition;
+                const defaultNotes = new Set(['Bình thường', 'Hư hỏng', 'Thiếu', 'Thiếu / Mất', 'Bình thường / Tốt', 'Tốt / Bình thường']);
+                const cleanNote = item.note && !defaultNotes.has(item.note.trim()) ? item.note : '—';
+                const isIssue = item.itemCondition !== 'Good';
+                return (
+                  <tr key={item.id} style={isIssue ? { backgroundColor: '#FEF2F2' } : undefined}>
+                    <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+                    <td>
+                      <strong>{item.catalogName}</strong>{' '}
+                      <span style={{ color: '#475569', fontSize: '12.5px' }}>
+                        ({item.assetCode}{item.bedCode ? ` · Giường ${item.bedCode}` : ''})
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'center' }}>{item.quantity}</td>
+                    <td style={{ fontWeight: isIssue ? 700 : 500, color: isIssue ? '#DC2626' : '#0F172A' }}>
+                      {condLabel}
+                    </td>
+                    <td style={{ color: '#334155', fontSize: '12.5px' }}>{cleanNote}</td>
+                  </tr>
+                );
+              })
             )}
 
             {/* Dòng cuối: Vật dụng khác */}
             <tr>
               <td style={{ textAlign: 'center' }}>{handover.items.length + 1}</td>
-              <td colSpan={3}>
+              <td colSpan={4}>
                 <div><strong>Vật dụng khác:</strong> {handover.otherItems || 'Không'}</div>
               </td>
             </tr>

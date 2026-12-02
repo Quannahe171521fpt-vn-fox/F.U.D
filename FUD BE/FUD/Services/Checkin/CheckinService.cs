@@ -707,17 +707,23 @@ namespace FUD.Services.Checkin
             var now = DateTime.UtcNow.AddHours(7);
             await EnsureManagerExistsAsync(managerUserId);
 
-            // Nếu Manager chọn sửa chữa/thay thế luôn các thiết bị hỏng/thiếu trước khi bàn giao lại cho SV
+            // Nếu Manager chọn sửa chữa/thay thế thiết bị hỏng/thiếu trước khi bàn giao lại cho SV:
+            // - Cập nhật kho thiết bị (Equipments.Condition -> "Good").
+            // - Giữ nguyên ItemCondition (Damaged / Missing) trên biên bản Check-in để làm nguồn tra cứu đối chiếu sau này.
             if (dto?.RepairDamagedEquipments != false)
             {
                 foreach (var item in handover.HandoverItems)
                 {
                     if (item.ItemCondition != "Good")
                     {
-                        item.Note = string.IsNullOrWhiteSpace(item.Note)
-                            ? "Quản lý đã khắc phục/thay thế thiết bị"
-                            : $"{item.Note} (QL đã khắc phục)";
-                        item.ItemCondition = "Good";
+                        if (string.IsNullOrWhiteSpace(item.Note))
+                        {
+                            item.Note = "Quản lý đã khắc phục/thay thế thiết bị";
+                        }
+                        else if (!item.Note.Contains("QL đã khắc phục", StringComparison.OrdinalIgnoreCase))
+                        {
+                            item.Note = $"{item.Note} (QL đã khắc phục)";
+                        }
                     }
                     if (item.Equipment != null && item.Equipment.Condition != "Good")
                     {
