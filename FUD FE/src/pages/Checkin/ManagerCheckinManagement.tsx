@@ -13,7 +13,7 @@ import '../../styles/violation.css';
 const CONDITION_LABELS: Record<'Good' | 'Damaged' | 'Missing', string> = {
   Good: 'Bình thường / Tốt',
   Damaged: 'Hư hỏng',
-  Missing: 'Thiếu',
+  Missing: 'Thiếu / Mất',
 };
 
 type FilterStage = 'all' | 'troubleshooting' | 'check-record' | 'completed';
@@ -422,16 +422,21 @@ export const ManagerCheckinManagement: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {viewingHandover.items.map((it, idx) => (
-                      <tr key={it.id}>
-                        <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                        <td>
-                          <strong>{it.catalogName}</strong> ({it.assetCode})
-                        </td>
-                        <td>{CONDITION_LABELS[it.itemCondition] || it.itemCondition}</td>
-                        <td>{it.note || 'Bình thường'}</td>
-                      </tr>
-                    ))}
+                    {viewingHandover.items.map((it, idx) => {
+                      const isIssue = it.itemCondition !== 'Good';
+                      return (
+                        <tr key={it.id} style={isIssue ? { backgroundColor: '#FEF2F2' } : undefined}>
+                          <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+                          <td>
+                            <strong>{it.catalogName}</strong> ({it.assetCode})
+                          </td>
+                          <td style={{ fontWeight: isIssue ? 700 : 500, color: isIssue ? '#DC2626' : '#0F172A' }}>
+                            {CONDITION_LABELS[it.itemCondition] || it.itemCondition}
+                          </td>
+                          <td>{it.note || '—'}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
 
@@ -454,7 +459,7 @@ export const ManagerCheckinManagement: React.FC = () => {
                       checked={repairEquips}
                       onChange={e => setRepairEquips(e.target.checked)}
                     />
-                    <span>Đã sửa chữa / thay thế thiết bị hư hỏng về trạng thái Tốt (Good) trước khi bàn giao lại</span>
+                    <span>Đã sửa chữa / thay thế thiết bị hư hỏng (cập nhật kho thiết bị về Tốt; biên bản Check-in vẫn giữ trạng thái hư hỏng ban đầu để đối chiếu)</span>
                   </label>
                 )}
               </div>

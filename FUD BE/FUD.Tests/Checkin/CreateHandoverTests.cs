@@ -482,8 +482,21 @@ public class CreateHandoverTests
 
         result.Status.Should().Be("Pending Acceptance");
         result.WorkflowStage.Should().Be("PendingGuardConfirm");
-        result.Items.Should().ContainSingle(i => i.EquipmentId == 2 && i.ItemCondition == "Good");
+        result.Items.Should().ContainSingle(i =>
+            i.EquipmentId == 2
+            && i.ItemCondition == "Damaged"
+            && i.Note != null
+            && i.Note.Contains("QL đã khắc phục"));
         (await context.Equipments.FindAsync(2))!.Condition.Should().Be("Good");
+
+        // Sau khi Bảo vệ xác nhận Check-in, biên bản vẫn giữ nguyên trạng thái Damaged để đối chiếu sau này
+        var confirmed = await sut.GuardConfirmCheckinAsync(guardUserId: 50, handoverId: 300);
+        confirmed.Status.Should().Be("Completed");
+        confirmed.Items.Should().ContainSingle(i =>
+            i.EquipmentId == 2
+            && i.ItemCondition == "Damaged"
+            && i.Note != null
+            && i.Note.Contains("QL đã khắc phục"));
 
         notiMock.Verify(
             n => n.NotifyUserAsync(
