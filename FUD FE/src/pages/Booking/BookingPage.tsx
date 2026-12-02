@@ -312,8 +312,14 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     );
   }
 
-  // Nếu bị chặn vì lý do khác (vd: vi phạm, hoặc đã có residency)
+  // Nếu bị chặn vì lý do khác (vd: còn nợ hóa đơn trả phòng / điện nước, vi phạm, hoặc đã có residency)
   if (!eligibility.eligible) {
+    const reasonText = eligibility.ineligibleReason || '';
+    const isDebtBlocked =
+      reasonText.toLowerCase().includes('hóa đơn') ||
+      reasonText.toLowerCase().includes('công nợ') ||
+      reasonText.toLowerCase().includes('thanh toán');
+
     return (
       <div className="booking-page-container">
         <div className="booking-header">
@@ -321,11 +327,31 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
           <p className="booking-subtitle">Học kỳ: {eligibility.nextTermName || 'Kế tiếp'}</p>
         </div>
 
-        <div style={{ background: '#FEF2F2', border: '1px solid #F87171', borderRadius: 12, padding: 24, color: '#991B1B' }}>
-          <h3 style={{ margin: '0 0 8px', fontSize: '17px', fontWeight: 700 }}>Không đủ điều kiện đặt phòng</h3>
+        <div style={{ background: '#FEF2F2', border: '1.5px solid #F87171', borderRadius: 12, padding: 24, color: '#991B1B' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: '17px', fontWeight: 700 }}>Không đủ điều kiện đặt phòng học kỳ mới</h3>
           <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.6 }}>
             {eligibility.ineligibleReason || 'Bạn hiện không thể thực hiện đặt phòng trong kỳ này.'}
           </p>
+          {isDebtBlocked && (
+            <div style={{ marginTop: 16 }}>
+              <button
+                type="button"
+                onClick={() => navigateToStudentPayment({})}
+                style={{
+                  padding: '10px 18px',
+                  backgroundColor: '#EA580C',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontWeight: 700,
+                  fontSize: '13.5px',
+                  cursor: 'pointer',
+                }}
+              >
+                💳 Đi tới Thanh toán hóa đơn ngay
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );

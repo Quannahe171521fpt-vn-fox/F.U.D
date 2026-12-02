@@ -60,6 +60,14 @@ namespace FUD.Services.Payments
             var now = DateTime.Now;
             var today = DateOnly.FromDateTime(now);
 
+            // Tự động xử lý các phiên QR đã hết hạn trước: chuyển sang 'Expired' và mở khóa hóa đơn,
+            // tránh việc hóa đơn bị kẹt ở trạng thái 'Processing' vô thời hạn.
+            await ExpireStaleTransactionsAsync(studentId, now);
+
+            // Đồng bộ hóa đơn điện nước tổng hợp 1 kỳ (4 tháng) & hóa đơn quyết toán trả phòng (Check-out)
+            // đảm bảo khớp 100% với màn hình Điện nước & Định mức và không sót hóa đơn Check-out.
+            await ReconcileStudentUtilityAndCheckoutInvoicesAsync(studentId, now, today);
+
             var invoices = await _context.Invoices
                 .AsNoTracking()
                 .Where(i => i.StudentId == studentId
@@ -73,10 +81,6 @@ namespace FUD.Services.Payments
                 .ThenBy(i => i.DueDate)
                 .ThenByDescending(i => i.IssuedTime)
                 .ToListAsync();
-
-            // Tự động xử lý các phiên QR đã hết hạn trước: chuyển sang 'Expired' và mở khóa hóa đơn,
-            // tránh việc hóa đơn bị kẹt ở trạng thái 'Processing' vô thời hạn.
-            await ExpireStaleTransactionsAsync(studentId, now);
 
             // Phiên QR đang chạy của sinh viên (Status = Processing, chưa quá hạn).
             var activeTransactions = await _context.PaymentTransactions
@@ -1274,6 +1278,311 @@ namespace FUD.Services.Payments
             _logger.LogInformation(
                 "Đã tự động hết hạn {Count} giao dịch QR quá hạn của sinh viên {StudentId}.",
                 staleTransactions.Count, studentId);
+        }
+
+        /// <summary>
+        /// Tự động đối soát và hợp nhất hóa đơn Điện nước theo học kỳ (4 tháng gộp định mức)
+        /// hoặc phát hành bổ sung hóa đơn quyết toán trả phòng (Check-out) nếu sinh viên đã Check-out.
+        /// Đảm bảo số tiền tại màn Thanh toán hóa đơn khớp tuyệt đối với màn Điện nước &amp; Định mức.
+        /// </summary>
+        private async Task ReconcileStudentUtilityAndCheckoutInvoicesAsync(int studentId, DateTime now, DateOnly today)
+        {
+            try
+            {
+                var residencies = await _context.Residencies
+                    .AsNoTracking()
+                    .Include(r => r.Bed)
+                    .Where(r => r.StudentId == studentId
+                             && r.CheckInDate != null
+                             && (r.Status == "Active" || r.Status == "Ended" || r.Status == "Completed"))
+                    .OrderByDescending(r => r.Id)
+                    .ToListAsync();
+
+                if (residencies.Count == 0)
+                {
+                    return;
+                }
+
+                var ewRepo = new FUD.Repositories.Utilities.EwRepository(_context);
+                bool changed = false;
+
+                static string TruncDesc(string s) => s.Length > 250 ? s[..250] : s;
+
+                foreach (var termGroup in residencies.GroupBy(r => r.TermId))
+                {
+                    var res = termGroup.First();
+                    var report = await ewRepo.GetStudentEwReportAsync(studentId, res.TermId);
+                    if (report == null)
+                    {
+                        continue;
+                    }
+
+                    var roomNumber = !string.IsNullOrWhiteSpace(report.Rows.FirstOrDefault()?.RoomNumber)
+                        ? report.Rows.First().RoomNumber
+                        : report.RoomNumber;
+
+                    var netPayable = Math.Round(report.PayableUtilityAmount, 0, MidpointRounding.AwayFromZero);
+
+                    if (report.IsCheckedOut)
+                    {
+                        // 1. Hủy các hóa đơn điện nước tháng lẻ đang Unpaid/Overdue (chuyển về quyết toán Check-out)
+                        var openMonthly = await _context.Invoices
+                            .Where(i => i.StudentId == studentId
+                                     && i.TermId == res.TermId
+                                     && i.InvoiceType == InvoiceTypes.Utility
+                                     && i.UtilityBillId != null
+                                     && i.HandoverId == null
+                                     && i.TransferRequestId == null
+                                     && i.DeletedAt == null
+                                     && (i.Status == InvoiceStatuses.Unpaid || i.Status == InvoiceStatuses.Overdue))
+                            .ToListAsync();
+
+                        foreach (var stale in openMonthly)
+                        {
+                            stale.Status = InvoiceStatuses.Cancelled;
+                            stale.CancelReason = "Đã chốt gộp sang hóa đơn quyết toán trả phòng (Check-out).";
+                            changed = true;
+                        }
+
+                        // 2. Nếu biên bản Check-out chưa có hóa đơn Utility mà còn công nợ điện nước > 0 -> tự động phát hành INV-CO-UTL
+                        if (report.CheckoutHandoverId.HasValue && netPayable > 0m)
+                        {
+                            var hasCoUtilityInv = await _context.Invoices
+                                .AnyAsync(i => i.HandoverId == report.CheckoutHandoverId.Value
+                                            && i.InvoiceType == InvoiceTypes.Utility
+                                            && i.Status != InvoiceStatuses.Cancelled
+                                            && i.DeletedAt == null);
+
+                            if (!hasCoUtilityInv)
+                            {
+                                var suffix = now.Ticks.ToString()[^6..];
+                                var reqTag = report.CheckoutRequestId ?? report.CheckoutHandoverId.Value;
+                                var coInv = new Invoice
+                                {
+                                    StudentId = studentId,
+                                    TermId = res.TermId,
+                                    InvoiceNumber = $"INV-CO-UTL-{reqTag}-{suffix}",
+                                    InvoiceType = InvoiceTypes.Utility,
+                                    HandoverId = report.CheckoutHandoverId.Value,
+                                    Amount = netPayable,
+                                    IssuedTime = now,
+                                    DueDate = today.AddDays(7),
+                                    Status = InvoiceStatuses.Unpaid
+                                };
+
+                                if (report.ElectricOverUsagePayment > 0m)
+                                {
+                                    coInv.InvoiceItems.Add(new InvoiceItem
+                                    {
+                                        Description = TruncDesc($"[Điện] Quyết toán trả phòng P.{roomNumber} cả kỳ (Tổng dùng {report.TotalElectricUsage:0.##} kWh - Định mức {report.TotalElectricQuota:0.##} kWh = Vượt {report.TotalElectricOverUsage:0.##} kWh)"),
+                                        Quantity = report.TotalElectricOverUsage > 0m ? report.TotalElectricOverUsage : 1m,
+                                        UnitPrice = report.ElectricUnitPrice,
+                                        Amount = report.ElectricOverUsagePayment
+                                    });
+                                }
+
+                                if (report.WaterOverUsagePayment > 0m)
+                                {
+                                    coInv.InvoiceItems.Add(new InvoiceItem
+                                    {
+                                        Description = TruncDesc($"[Nước] Quyết toán trả phòng P.{roomNumber} cả kỳ (Tổng dùng {report.TotalWaterUsage:0.##} m³ - Định mức {report.TotalWaterQuota:0.##} m³ = Vượt {report.TotalWaterOverUsage:0.##} m³)"),
+                                        Quantity = report.TotalWaterOverUsage > 0m ? report.TotalWaterOverUsage : 1m,
+                                        UnitPrice = report.WaterUnitPrice,
+                                        Amount = report.WaterOverUsagePayment
+                                    });
+                                }
+
+                                if (report.PaidUtilityAmountInTerm > 0m && coInv.InvoiceItems.Count > 0)
+                                {
+                                    var deduct = Math.Min(report.PaidUtilityAmountInTerm, coInv.InvoiceItems.Sum(x => x.Amount));
+                                    if (deduct > 0m)
+                                    {
+                                        coInv.InvoiceItems.Add(new InvoiceItem
+                                        {
+                                            Description = TruncDesc($"[Khấu trừ] Đã thanh toán hóa đơn điện nước trước đó trong học kỳ {report.TermName}"),
+                                            Quantity = 1m,
+                                            UnitPrice = -deduct,
+                                            Amount = -deduct
+                                        });
+                                    }
+                                }
+
+                                if (coInv.InvoiceItems.Count > 0)
+                                {
+                                    coInv.Amount = coInv.InvoiceItems.Sum(x => x.Amount);
+                                    _context.Invoices.Add(coInv);
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Sinh viên đang lưu trú (Active): hợp nhất toàn bộ điện nước trong kỳ thành 1 hóa đơn tổng hợp học kỳ duy nhất
+                        var roomId = res.Bed?.RoomId ?? 0;
+                        if (roomId <= 0) continue;
+
+                        var anchorBill = await _context.UtilityBills
+                            .AsNoTracking()
+                            .Include(ub => ub.BillingPeriod)
+                            .Where(ub => ub.RoomId == roomId
+                                      && ub.BillingPeriod.TermId == res.TermId
+                                      && ub.Status != "Corrected")
+                            .OrderByDescending(ub => ub.BillingPeriod.TargetYear)
+                            .ThenByDescending(ub => ub.BillingPeriod.TargetMonth)
+                            .ThenByDescending(ub => ub.Id)
+                            .FirstOrDefaultAsync();
+
+                        var openTermInvoices = await _context.Invoices
+                            .Include(i => i.InvoiceItems)
+                            .Where(i => i.StudentId == studentId
+                                     && i.TermId == res.TermId
+                                     && i.InvoiceType == InvoiceTypes.Utility
+                                     && i.UtilityBillId != null
+                                     && i.HandoverId == null
+                                     && i.TransferRequestId == null
+                                     && i.DeletedAt == null
+                                     && (i.Status == InvoiceStatuses.Unpaid || i.Status == InvoiceStatuses.Overdue))
+                            .OrderBy(i => i.Status == InvoiceStatuses.Unpaid ? 0 : 1)
+                            .ThenByDescending(i => i.IssuedTime)
+                            .ThenByDescending(i => i.Id)
+                            .ToListAsync();
+
+                        if (netPayable <= 0m)
+                        {
+                            foreach (var oldInv in openTermInvoices)
+                            {
+                                oldInv.Status = InvoiceStatuses.Cancelled;
+                                oldInv.CancelReason = "Tổng tiêu thụ điện nước gộp kỳ hiện nằm trong định mức miễn phí / đã thanh toán đủ.";
+                                changed = true;
+                            }
+                            continue;
+                        }
+
+                        if (anchorBill == null)
+                        {
+                            continue;
+                        }
+
+                        var recordedMonths = report.Rows
+                            .Select(r => $"{r.TargetMonth}/{r.TargetYear}")
+                            .Distinct()
+                            .ToList();
+                        var monthsLabel = recordedMonths.Count > 0
+                            ? string.Join(", ", recordedMonths)
+                            : report.TermName;
+
+                        List<InvoiceItem> BuildConsolidatedItems()
+                        {
+                            var list = new List<InvoiceItem>();
+                            if (report.ElectricOverUsagePayment > 0m)
+                            {
+                                list.Add(new InvoiceItem
+                                {
+                                    Description = TruncDesc($"[Điện gộp kỳ {report.TermName}] P.{roomNumber} ({monthsLabel}): Dùng {report.TotalElectricUsage:0.##} kWh - Định mức {report.TotalElectricQuota:0.##} kWh = Vượt {report.TotalElectricOverUsage:0.##} kWh"),
+                                    Quantity = report.TotalElectricOverUsage > 0m ? report.TotalElectricOverUsage : 1m,
+                                    UnitPrice = report.ElectricUnitPrice,
+                                    Amount = report.ElectricOverUsagePayment
+                                });
+                            }
+                            if (report.WaterOverUsagePayment > 0m)
+                            {
+                                list.Add(new InvoiceItem
+                                {
+                                    Description = TruncDesc($"[Nước gộp kỳ {report.TermName}] P.{roomNumber} ({monthsLabel}): Dùng {report.TotalWaterUsage:0.##} m³ - Định mức {report.TotalWaterQuota:0.##} m³ = Vượt {report.TotalWaterOverUsage:0.##} m³"),
+                                    Quantity = report.TotalWaterOverUsage > 0m ? report.TotalWaterOverUsage : 1m,
+                                    UnitPrice = report.WaterUnitPrice,
+                                    Amount = report.WaterOverUsagePayment
+                                });
+                            }
+                            if (report.PaidUtilityAmountInTerm > 0m && list.Count > 0)
+                            {
+                                var deduct = Math.Min(report.PaidUtilityAmountInTerm, list.Sum(x => x.Amount));
+                                if (deduct > 0m)
+                                {
+                                    list.Add(new InvoiceItem
+                                    {
+                                        Description = TruncDesc($"[Khấu trừ] Đã thanh toán hóa đơn điện nước trước đó trong học kỳ {report.TermName}"),
+                                        Quantity = 1m,
+                                        UnitPrice = -deduct,
+                                        Amount = -deduct
+                                    });
+                                }
+                            }
+                            return list;
+                        }
+
+                        var unpaidCandidate = openTermInvoices.FirstOrDefault(i => i.Status == InvoiceStatuses.Unpaid);
+
+                        // Nếu chỉ có hóa đơn Overdue cũ có số tiền khớp đúng netPayable thì giữ nguyên để không mất trạng thái Overdue
+                        if (unpaidCandidate == null && openTermInvoices.Count == 1 && openTermInvoices[0].Amount == netPayable)
+                        {
+                            continue;
+                        }
+
+                        // Hủy các hóa đơn lẻ thừa khác (Unpaid hoặc Overdue cũ sai số tiền tháng lẻ)
+                        foreach (var extra in openTermInvoices.Where(i => unpaidCandidate == null || i.Id != unpaidCandidate.Id))
+                        {
+                            extra.Status = InvoiceStatuses.Cancelled;
+                            extra.CancelReason = "Hợp nhất vào hóa đơn điện nước tổng hợp cả học kỳ (4 tháng).";
+                            changed = true;
+                        }
+
+                        if (unpaidCandidate == null)
+                        {
+                            var suffix = now.Ticks.ToString()[^6..];
+                            var termInv = new Invoice
+                            {
+                                StudentId = studentId,
+                                TermId = res.TermId,
+                                InvoiceNumber = $"INV-UTL-TERM-{res.TermId}-{studentId:000}-{suffix}",
+                                InvoiceType = InvoiceTypes.Utility,
+                                UtilityBillId = anchorBill.Id,
+                                Amount = netPayable,
+                                IssuedTime = now,
+                                DueDate = today.AddDays(14),
+                                Status = InvoiceStatuses.Unpaid,
+                                InvoiceItems = BuildConsolidatedItems()
+                            };
+                            _context.Invoices.Add(termInv);
+                            changed = true;
+                        }
+                        else
+                        {
+                            bool hasConsolidatedDesc = unpaidCandidate.InvoiceItems.Any(it =>
+                                it.Description.StartsWith("[Điện gộp kỳ", StringComparison.OrdinalIgnoreCase)
+                                || it.Description.StartsWith("[Nước gộp kỳ", StringComparison.OrdinalIgnoreCase));
+
+                            if (unpaidCandidate.Amount != netPayable || !hasConsolidatedDesc)
+                            {
+                                unpaidCandidate.UtilityBillId = anchorBill.Id;
+                                unpaidCandidate.Amount = netPayable;
+                                unpaidCandidate.IssuedTime = now;
+
+                                if (unpaidCandidate.InvoiceItems.Count > 0)
+                                {
+                                    _context.InvoiceItems.RemoveRange(unpaidCandidate.InvoiceItems);
+                                }
+                                foreach (var item in BuildConsolidatedItems())
+                                {
+                                    item.InvoiceId = unpaidCandidate.Id;
+                                    _context.InvoiceItems.Add(item);
+                                }
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+
+                if (changed)
+                {
+                    await _context.SaveChangesAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể tự động đối soát hóa đơn điện nước học kỳ cho sinh viên {StudentId}", studentId);
+            }
         }
 
         /// <summary>

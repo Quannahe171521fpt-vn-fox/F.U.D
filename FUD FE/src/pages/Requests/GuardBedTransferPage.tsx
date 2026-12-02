@@ -925,7 +925,6 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                               <th>Thiết bị</th>
                               <th>Vị trí</th>
                               <th>Tình trạng kiểm tra</th>
-                              <th>Tiền bồi thường (VNĐ)</th>
                               <th>Ghi chú hư hỏng / mất</th>
                             </tr>
                           </thead>
@@ -952,21 +951,6 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                                     <option value="Damaged">Hư hỏng</option>
                                     <option value="Missing">Thiếu / Mất</option>
                                   </select>
-                                </td>
-                                <td>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step={1000}
-                                    disabled={eq.itemCondition === 'Good'}
-                                    value={eq.itemCondition === 'Good' ? 0 : eq.compensationAmount}
-                                    onChange={(e) =>
-                                      updateEquipField(eq.equipmentId, {
-                                        compensationAmount: Number(e.target.value) || 0,
-                                      })
-                                    }
-                                    style={{ width: 120, padding: '6px 8px', borderRadius: 6, border: '1px solid #CBD5E1' }}
-                                  />
                                 </td>
                                 <td>
                                   <input

@@ -41,11 +41,43 @@ namespace FUD.Repositories.Interfaces.Requests
         // Checkout
         Task<bool> HasPendingCheckoutAsync(int studentId, int termId);
         Task<Request> CreateCheckoutRequestAsync(Request request, CheckoutRequest checkoutRequest, RequestLog log);
+        Task CancelCheckoutRequestAsync(Request request, RequestLog log);
         Task ApproveCheckoutStep1Async(Request request, CheckoutRequest checkoutRequest, RequestLog log, List<Notification> notifications);
         Task RejectCheckoutAsync(Request request, RequestLog log, Notification notification);
         Task<List<Request>> GetCheckoutInspectionTasksForGuardAsync(int guardUserId);
         Task SubmitCheckoutInspectionAsync(Request request, Handover handover, List<HandoverItem> items, List<MeterReading> meterReadings, List<(int EquipmentId, string Condition, string? Note)> equipmentUpdates, RequestLog log, List<Notification> notifications);
-        Task CompleteCheckoutAsync(Request request, CheckoutRequest checkoutRequest, int residencyId, int bedId, DateOnly actualCheckOutDate, List<Invoice> invoices, int? handoverId, int managerId, string? managerNote, RequestLog log, Notification studentNotification, List<Notification>? invoiceNotifications = null);
+        Task<List<MeterReading>> GetRoomTermReadingsForSettlementAsync(int roomId, int termId, int checkoutRequestId);
+        Task<List<Residency>> GetRoomTermResidenciesAsync(int roomId, int termId);
+        Task<decimal> GetStudentPriorTermUtilityBilledAmountAsync(int studentId, int termId, int? excludeHandoverId);
+        Task CompleteCheckoutAsync(
+            Request request,
+            CheckoutRequest checkoutRequest,
+            int residencyId,
+            int bedId,
+            DateOnly actualCheckOutDate,
+            List<Invoice> invoices,
+            int? handoverId,
+            int managerId,
+            string? managerNote,
+            RequestLog log,
+            Notification studentNotification,
+            List<Notification>? invoiceNotifications = null);
+        Task CompleteCheckoutAsync(
+            Request request,
+            CheckoutRequest checkoutRequest,
+            int residencyId,
+            int bedId,
+            DateOnly actualCheckOutDate,
+            List<Invoice> invoices,
+            int? handoverId,
+            int managerId,
+            string? managerNote,
+            RequestLog log,
+            Notification studentNotification,
+            List<Notification>? invoiceNotifications,
+            List<HandoverItem>? handoverCompUpdates,
+            List<HandoverItem>? newDamageItems,
+            List<int>? removedHandoverItemIds);
     }
 }
 

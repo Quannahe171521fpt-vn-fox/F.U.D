@@ -1329,6 +1329,23 @@ export const EwManagement: React.FC = () => {
                                 <div style={{ fontSize: 12, color: '#64748B' }}>
                                   Chỉ số cũ: <strong>{slot.oldReading} {unit}</strong>
                                 </div>
+                                {slot.oldReadingNote && (
+                                  <div
+                                    style={{
+                                      marginTop: 3,
+                                      display: 'inline-block',
+                                      padding: '2px 7px',
+                                      borderRadius: 5,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      background: '#FEF3C7',
+                                      color: '#92400E',
+                                      border: '1px solid #FDE68A',
+                                    }}
+                                  >
+                                    {slot.oldReadingNote}
+                                  </div>
+                                )}
                               </div>
                               <span
                                 style={{
@@ -1638,11 +1655,6 @@ export const EwManagement: React.FC = () => {
                 Xóa bộ lọc
               </button>
             )}
-          </div>
-
-          {/* Kết quả banner */}
-          <div style={{ fontSize: '18px', fontWeight: 700, color: '#1D4ED8', margin: '4px 0 0 2px' }}>
-            Kết quả: <span style={{ fontWeight: 800 }}>{filteredUsageRows.length}</span>
           </div>
 
           {/* Usage table */}
@@ -3091,12 +3103,12 @@ export const EwManagement: React.FC = () => {
 
             {/* Meter Readings Table */}
             <div style={{ marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0 }}>
-                  Chỉ số công tơ mới nhất từng phòng (Phòng Trái & Phải)
+                  Lịch sử chốt công tơ từng phòng (Mốc Check-out giữa tháng &amp; Chốt định kỳ cuối tháng)
                 </h4>
                 <span style={{ fontSize: 12, color: '#64748B' }}>
-                  Chỉ hiển thị và cho phép <strong>"Sửa"</strong> chỉ số công tơ mới nhất đã nhập
+                  Hiển thị cả mốc chốt Check-out và lần chốt định kỳ hàng tháng; cho phép <strong>"Sửa"</strong> lần chốt định kỳ mới nhất
                 </span>
               </div>
 
@@ -3127,23 +3139,47 @@ export const EwManagement: React.FC = () => {
                   );
                 }
 
-                // Chỉ hiển thị chỉ số mới nhất (lần ghi cuối cùng) của từng phòng
-                const roomLatestMap = new Map<string, EwReadingDetailItem>();
-                const sorted = [...rawReadings].sort((a, b) => {
+                // Giữ lại toàn bộ mốc chốt bàn giao (Check-out / Chuyển giường) + chỉ số chốt định kỳ mới nhất của từng phòng
+                const dedupById = new Map<number, EwReadingDetailItem>();
+                for (const item of rawReadings) {
+                  dedupById.set(item.readingId, item);
+                }
+
+                const sorted = Array.from(dedupById.values()).sort((a, b) => {
                   const tA = a.recordedTime ? new Date(a.recordedTime).getTime() : 0;
                   const tB = b.recordedTime ? new Date(b.recordedTime).getTime() : 0;
                   if (tA !== tB) return tA - tB;
                   return a.readingId - b.readingId;
                 });
 
+                const roomLatestMonthlyMap = new Map<string, EwReadingDetailItem>();
+                const milestoneReadings: EwReadingDetailItem[] = [];
+
                 for (const item of sorted) {
-                  const key = `${item.roomId || item.roomNumber}-${item.meterType}`;
-                  roomLatestMap.set(key, item);
+                  const isHandoverMilestone =
+                    item.readingKind === 'Checkout' ||
+                    item.readingKind === 'BedTransfer' ||
+                    item.source === 'Handover' ||
+                    Boolean(item.checkoutRequestId) ||
+                    Boolean(item.transferRequestId);
+
+                  if (isHandoverMilestone) {
+                    milestoneReadings.push(item);
+                  } else {
+                    const key = `${item.roomId || item.roomNumber}-${item.meterType}`;
+                    roomLatestMonthlyMap.set(key, item);
+                  }
                 }
 
-                const latestReadings = Array.from(roomLatestMap.values()).sort((a, b) =>
-                  a.roomNumber.localeCompare(b.roomNumber)
-                );
+                const latestMonthlyIds = new Set(Array.from(roomLatestMonthlyMap.values()).map((x) => x.readingId));
+                const latestReadings = [...milestoneReadings, ...Array.from(roomLatestMonthlyMap.values())].sort((a, b) => {
+                  const cmpRoom = a.roomNumber.localeCompare(b.roomNumber);
+                  if (cmpRoom !== 0) return cmpRoom;
+                  const tA = a.recordedTime ? new Date(a.recordedTime).getTime() : 0;
+                  const tB = b.recordedTime ? new Date(b.recordedTime).getTime() : 0;
+                  if (tA !== tB) return tA - tB;
+                  return a.readingId - b.readingId;
+                });
 
                 return (
                   <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto' }}>
@@ -3231,25 +3267,55 @@ export const EwManagement: React.FC = () => {
                                   : m.consumption.toFixed(2)}
                               </td>
                               <td style={{ padding: '8px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                <span
-                                  style={{
-                                    display: 'inline-block',
-                                    padding: '2px 7px',
-                                    borderRadius: 6,
-                                    fontSize: 10,
-                                    fontWeight: 700,
-                                    background: m.source === 'PhotoOCR' ? '#ECFDF5' : m.source === 'Import' ? '#EFF6FF' : '#F1F5F9',
-                                    color: m.source === 'PhotoOCR' ? '#047857' : m.source === 'Import' ? '#1D4ED8' : '#475569',
-                                  }}
-                                >
-                                  {m.source === 'PhotoOCR'
-                                    ? 'AI Camera'
-                                    : m.source === 'Import'
-                                      ? 'Excel'
-                                      : m.source === 'Handover'
-                                        ? 'Bàn giao'
-                                        : 'Nhập tay'}
-                                </span>
+                                {(() => {
+                                  const isCheckoutRow = m.readingKind === 'Checkout' || Boolean(m.checkoutRequestId);
+                                  const isTransferRow = m.readingKind === 'BedTransfer' || Boolean(m.transferRequestId);
+                                  const studentTag = m.relatedStudentName ? ` (${m.relatedStudentName})` : '';
+                                  const bg = isCheckoutRow
+                                    ? '#FEF3C7'
+                                    : isTransferRow
+                                      ? '#EDE9FE'
+                                      : m.source === 'PhotoOCR'
+                                        ? '#ECFDF5'
+                                        : m.source === 'Import'
+                                          ? '#EFF6FF'
+                                          : '#F1F5F9';
+                                  const fg = isCheckoutRow
+                                    ? '#92400E'
+                                    : isTransferRow
+                                      ? '#5B21B6'
+                                      : m.source === 'PhotoOCR'
+                                        ? '#047857'
+                                        : m.source === 'Import'
+                                          ? '#1D4ED8'
+                                          : '#475569';
+                                  const label = isCheckoutRow
+                                    ? `Check-out${studentTag}`
+                                    : isTransferRow
+                                      ? `Chuyển giường${studentTag}`
+                                      : m.source === 'PhotoOCR'
+                                        ? 'AI Camera (Định kỳ)'
+                                        : m.source === 'Import'
+                                          ? 'Excel (Định kỳ)'
+                                          : m.source === 'Handover'
+                                            ? 'Bàn giao'
+                                            : 'Nhập tay (Định kỳ)';
+                                  return (
+                                    <span
+                                      style={{
+                                        display: 'inline-block',
+                                        padding: '2px 7px',
+                                        borderRadius: 6,
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                        background: bg,
+                                        color: fg,
+                                      }}
+                                    >
+                                      {label}
+                                    </span>
+                                  );
+                                })()}
                               </td>
                               <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                 {m.evidenceImageUrl ? (
@@ -3338,7 +3404,7 @@ export const EwManagement: React.FC = () => {
                                       Hủy
                                     </button>
                                   </div>
-                                ) : (
+                                ) : latestMonthlyIds.has(m.readingId) ? (
                                   <button
                                     onClick={() => handleStartEdit(m)}
                                     style={{
@@ -3362,6 +3428,8 @@ export const EwManagement: React.FC = () => {
                                   >
                                     Sửa
                                   </button>
+                                ) : (
+                                  <span style={{ fontSize: 11, color: '#94A3B8', fontStyle: 'italic' }}>Mốc bàn giao</span>
                                 )}
                               </td>
                             </tr>

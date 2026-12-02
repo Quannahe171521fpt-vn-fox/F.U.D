@@ -250,62 +250,70 @@ namespace FUD.Services.Utilities
                 DisplayPeriod = $"Tháng {period.TargetMonth}/{period.TargetYear}"
             };
 
+            static RoomOldReadingDto BuildOldSlotDto(Room r, MeterReading? cur, MeterReading? old)
+            {
+                string? oldSrc = null;
+                string? oldNote = null;
+                if (old != null)
+                {
+                    var vnTime = old.RecordedTime.AddHours(7);
+                    if (old.CheckoutRequestId != null)
+                    {
+                        oldSrc = "Checkout";
+                        var svName = old.CheckoutRequest?.Request?.Student?.User?.FullName;
+                        oldNote = !string.IsNullOrWhiteSpace(svName)
+                            ? $"Mốc chốt Check-out ngày {vnTime:dd/MM/yyyy} ({svName})"
+                            : $"Mốc chốt Check-out ngày {vnTime:dd/MM/yyyy}";
+                    }
+                    else if (old.TransferRequestId != null)
+                    {
+                        oldSrc = "BedTransfer";
+                        var svName = old.TransferRequest?.Request?.Student?.User?.FullName;
+                        oldNote = !string.IsNullOrWhiteSpace(svName)
+                            ? $"Mốc chốt Chuyển giường ngày {vnTime:dd/MM/yyyy} ({svName})"
+                            : $"Mốc chốt Chuyển giường ngày {vnTime:dd/MM/yyyy}";
+                    }
+                    else
+                    {
+                        oldSrc = "Monthly";
+                    }
+                }
+
+                return new RoomOldReadingDto
+                {
+                    RoomId = r.Id,
+                    RoomNumber = r.RoomNumber,
+                    OldReading = old?.CurrentValue ?? 0,
+                    OldReadingSource = oldSrc,
+                    OldReadingRecordedAt = old?.RecordedTime,
+                    OldReadingNote = oldNote,
+                    AlreadyRecorded = cur != null,
+                    ExistingCurrentValue = cur?.CurrentValue,
+                    ExistingEvidenceImageUrl = cur?.EvidenceImageUrl,
+                    ExistingSource = cur?.Source
+                };
+            }
+
             if (roomL != null)
             {
                 var curElec = await _ewRepo.GetReadingForPeriodAsync(period.Id, roomL.Id, "Electricity");
                 var oldElec = await _ewRepo.GetLatestReadingBeforePeriodAsync(roomL.Id, "Electricity", period.TargetMonth, period.TargetYear);
-                result.ElectricityLeft = new RoomOldReadingDto
-                {
-                    RoomId = roomL.Id,
-                    RoomNumber = roomL.RoomNumber,
-                    OldReading = oldElec?.CurrentValue ?? 0,
-                    AlreadyRecorded = curElec != null,
-                    ExistingCurrentValue = curElec?.CurrentValue,
-                    ExistingEvidenceImageUrl = curElec?.EvidenceImageUrl,
-                    ExistingSource = curElec?.Source
-                };
+                result.ElectricityLeft = BuildOldSlotDto(roomL, curElec, oldElec);
 
                 var curWater = await _ewRepo.GetReadingForPeriodAsync(period.Id, roomL.Id, "Water");
                 var oldWater = await _ewRepo.GetLatestReadingBeforePeriodAsync(roomL.Id, "Water", period.TargetMonth, period.TargetYear);
-                result.WaterLeft = new RoomOldReadingDto
-                {
-                    RoomId = roomL.Id,
-                    RoomNumber = roomL.RoomNumber,
-                    OldReading = oldWater?.CurrentValue ?? 0,
-                    AlreadyRecorded = curWater != null,
-                    ExistingCurrentValue = curWater?.CurrentValue,
-                    ExistingEvidenceImageUrl = curWater?.EvidenceImageUrl,
-                    ExistingSource = curWater?.Source
-                };
+                result.WaterLeft = BuildOldSlotDto(roomL, curWater, oldWater);
             }
 
             if (roomR != null && roomR.Id != roomL?.Id)
             {
                 var curElec = await _ewRepo.GetReadingForPeriodAsync(period.Id, roomR.Id, "Electricity");
                 var oldElec = await _ewRepo.GetLatestReadingBeforePeriodAsync(roomR.Id, "Electricity", period.TargetMonth, period.TargetYear);
-                result.ElectricityRight = new RoomOldReadingDto
-                {
-                    RoomId = roomR.Id,
-                    RoomNumber = roomR.RoomNumber,
-                    OldReading = oldElec?.CurrentValue ?? 0,
-                    AlreadyRecorded = curElec != null,
-                    ExistingCurrentValue = curElec?.CurrentValue,
-                    ExistingEvidenceImageUrl = curElec?.EvidenceImageUrl,
-                    ExistingSource = curElec?.Source
-                };
+                result.ElectricityRight = BuildOldSlotDto(roomR, curElec, oldElec);
 
                 var curWater = await _ewRepo.GetReadingForPeriodAsync(period.Id, roomR.Id, "Water");
                 var oldWater = await _ewRepo.GetLatestReadingBeforePeriodAsync(roomR.Id, "Water", period.TargetMonth, period.TargetYear);
-                result.WaterRight = new RoomOldReadingDto
-                {
-                    RoomId = roomR.Id,
-                    RoomNumber = roomR.RoomNumber,
-                    OldReading = oldWater?.CurrentValue ?? 0,
-                    AlreadyRecorded = curWater != null,
-                    ExistingCurrentValue = curWater?.CurrentValue,
-                    ExistingEvidenceImageUrl = curWater?.EvidenceImageUrl,
-                    ExistingSource = curWater?.Source
-                };
+                result.WaterRight = BuildOldSlotDto(roomR, curWater, oldWater);
             }
 
             return result;

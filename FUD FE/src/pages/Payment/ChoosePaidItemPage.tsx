@@ -12,14 +12,15 @@ import { usePopup } from '../../components/PopupDialog';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
-type FilterTab = 'All' | 'RoomFee' | 'Utility' | 'BedTransfer' | 'Compensation';
+type FilterTab = 'All' | 'Checkout' | 'Utility' | 'RoomFee' | 'BedTransfer' | 'Compensation';
 
 const INVOICE_TYPE_TABS: { id: FilterTab; label: string }[] = [
   { id: 'All', label: 'Tất cả' },
+  { id: 'Checkout', label: 'Quyết toán trả phòng (Check-out)' },
+  { id: 'Utility', label: 'Điện nước học kỳ (Utility)' },
   { id: 'RoomFee', label: 'Tiền phòng (RoomFee)' },
-  { id: 'Utility', label: 'Điện nước (Utility)' },
   { id: 'BedTransfer', label: 'Chuyển giường (BedTransfer)' },
-  { id: 'Compensation', label: 'Bồi thường / Trả phòng (Compensation)' },
+  { id: 'Compensation', label: 'Bồi thường thiết bị (Compensation)' },
 ];
 
 export const INVOICE_TYPE_META: Record<string, { label: string; bg: string; color: string; border: string }> = {
@@ -224,7 +225,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
 
           if (
             target.tabFilter &&
-            ['RoomFee', 'Utility', 'BedTransfer', 'Compensation'].includes(target.tabFilter)
+            ['Checkout', 'RoomFee', 'Utility', 'BedTransfer', 'Compensation'].includes(target.tabFilter)
           ) {
             setActiveTab(target.tabFilter as FilterTab);
           } else if (matchedInvoices.length > 0) {
@@ -389,6 +390,11 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   // Lọc hóa đơn theo Tab
   const filteredInvoices = useMemo(() => {
     if (activeTab === 'All') return invoices;
+    if (activeTab === 'Checkout') {
+      return invoices.filter(
+        (inv) => inv.sourceType === 'Checkout' || (inv.invoiceNumber || '').startsWith('INV-CO-')
+      );
+    }
     return invoices.filter((inv) => inv.invoiceType === activeTab);
   }, [invoices, activeTab]);
 
@@ -424,12 +430,16 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   const tabCounts = useMemo(() => {
     const counts: Record<FilterTab, number> = {
       All: invoices.length,
+      Checkout: 0,
       RoomFee: 0,
       Utility: 0,
       BedTransfer: 0,
       Compensation: 0,
     };
     for (const inv of invoices) {
+      if (inv.sourceType === 'Checkout' || (inv.invoiceNumber || '').startsWith('INV-CO-')) {
+        counts.Checkout += 1;
+      }
       if (inv.invoiceType in counts) {
         counts[inv.invoiceType as FilterTab] += 1;
       }
@@ -1180,7 +1190,10 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   if (showHistory) {
     const filteredHistory = historyList.filter((item) => {
       if (historyTab !== 'All') {
-        const hasType = (item.invoices || []).some((inv) => inv.invoiceType === historyTab);
+        const hasType =
+          historyTab === 'Checkout'
+            ? (item.invoices || []).some((inv) => (inv.invoiceNumber || '').startsWith('INV-CO-'))
+            : (item.invoices || []).some((inv) => inv.invoiceType === historyTab);
         if (!hasType) return false;
       }
       if (historySearch.trim()) {
@@ -1645,6 +1658,38 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         </div>
       )}
 
+      {/* Banner nhắc nhở thanh toán hóa đơn trả phòng (Check-out) / điện nước trước khi sang học kỳ mới */}
+      {invoices.some(
+        (inv) =>
+          inv.sourceType === 'Checkout' ||
+          inv.invoiceType === 'Utility' ||
+          inv.invoiceType === 'Compensation'
+      ) && (
+        <div
+          style={{
+            backgroundColor: '#FFFBEB',
+            border: '1.5px solid #F59E0B',
+            borderRadius: '12px',
+            padding: '14px 18px',
+            marginBottom: 18,
+            color: '#92400E',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 12,
+          }}
+        >
+          <span style={{ fontSize: '20px', lineHeight: 1 }}>🔔</span>
+          <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: 2 }}>
+              Nhắc nhở quan trọng: Hoàn tất thanh toán trước khi bước sang học kỳ mới!
+            </div>
+            <div>
+              Bạn đang có hóa đơn <strong>quyết toán trả phòng (Check-out)</strong> hoặc <strong>điện nước / bồi thường học kỳ</strong> chưa thanh toán. Vui lòng hoàn tất thanh toán đúng hạn — nếu còn công nợ chưa thanh toán khi sang kỳ mới, hệ thống sẽ <strong>khóa quyền đăng ký Đặt phòng (Booking) và Giữ phòng</strong> của bạn ở học kỳ tiếp theo.
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Banner cảnh báo nợ quá hạn (Overdue) */}
       {overdueCount > 0 && (
         <div
@@ -1934,12 +1979,21 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                           borderRadius: '9999px',
                           fontSize: '11px',
                           fontWeight: 700,
-                          backgroundColor: typeMeta.bg,
-                          color: typeMeta.color,
-                          border: `1px solid ${typeMeta.border}`,
+                          backgroundColor:
+                            inv.sourceType === 'Checkout' ? '#FFF7ED' : typeMeta.bg,
+                          color: inv.sourceType === 'Checkout' ? '#C2410C' : typeMeta.color,
+                          border: `1px solid ${
+                            inv.sourceType === 'Checkout' ? '#FDBA74' : typeMeta.border
+                          }`,
                         }}
                       >
-                        {typeMeta.label}
+                        {inv.sourceType === 'Checkout'
+                          ? inv.invoiceType === 'Compensation'
+                            ? 'Bồi thường Trả phòng (Check-out)'
+                            : 'Điện nước Trả phòng (Check-out)'
+                          : inv.invoiceType === 'Utility' && inv.sourceType === 'Utility'
+                          ? 'Điện nước tổng hợp cả kỳ'
+                          : typeMeta.label}
                       </span>
                     </td>
 

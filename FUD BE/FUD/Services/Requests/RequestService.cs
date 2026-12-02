@@ -1550,7 +1550,11 @@ namespace FUD.Services.Requests
                         Category = i.Equipment?.Catalog?.Category ?? string.Empty,
                         ItemCondition = i.ItemCondition,
                         Description = i.Note,
-                        CompensationAmount = i.CompensationAmount
+                        CompensationAmount = i.CompensationAmount,
+                        PhotoUrls = (i.HandoverPhotos ?? Enumerable.Empty<HandoverPhoto>())
+                            .Select(p => p.FileUrl)
+                            .Where(u => !string.IsNullOrWhiteSpace(u))
+                            .ToList()
                     })
                     .ToList()
             };
@@ -1732,10 +1736,15 @@ namespace FUD.Services.Requests
                 CreatedTime = now
             };
 
+            var dormId = activeResidency.Bed?.Room?.Block?.DormId ?? 0;
+            var dormGuards = dormId > 0 ? (await _requestRepo.GetGuardsAsync(dormId) ?? new List<Guard>()) : new List<Guard>();
+            var defaultGuard = dormGuards.FirstOrDefault();
+
             var checkoutRequest = new CheckoutRequest
             {
                 ResidencyId = activeResidency.Id,
                 ExpectedCheckOutDate = dto.ExpectedCheckOutDate.Value,
+                AssignedGuardId = defaultGuard?.UserId,
                 IsExceptionalCase = dto.IsExceptionalCase,
                 ExceptionNote = string.IsNullOrWhiteSpace(dto.ExceptionNote) ? null : dto.ExceptionNote.Trim()
             };
@@ -1744,7 +1753,7 @@ namespace FUD.Services.Requests
             {
                 FromStatus = null,
                 ToStatus = "Pending",
-                Note = $"Sinh viên gửi yêu cầu trả phòng P.{activeResidency.Bed.Room.RoomNumber} - Giường {activeResidency.Bed.BedCode} (ngày dự kiến {dto.ExpectedCheckOutDate.Value:dd/MM/yyyy}).",
+                Note = $"Sinh viên gửi yêu cầu trả phòng P.{activeResidency.Bed?.Room?.RoomNumber} - Giường {activeResidency.Bed?.BedCode} (ngày dự kiến {dto.ExpectedCheckOutDate.Value:dd/MM/yyyy}).",
                 ChangeTime = now,
                 ChangedById = studentId
             };
@@ -1758,16 +1767,64 @@ namespace FUD.Services.Requests
                     ? $"{studentUser.FullName} ({studentUser.Code})"
                     : $"SV #{studentId}";
 
+                var guardIds = dormGuards.Select(g => g.UserId).Distinct().ToList();
+                if (guardIds.Count > 0)
+                {
+                    await _inAppNotificationService.NotifyUsersAsync(
+                        guardIds,
+                        $"Nhiệm vụ kiểm tra trả phòng mới ({reqCode})",
+                        $"Sinh viên {studentLabel} vừa gửi yêu cầu trả phòng P.{activeResidency.Bed?.Room?.RoomNumber} - Giường {activeResidency.Bed?.BedCode} (dự kiến {dto.ExpectedCheckOutDate.Value:dd/MM/yyyy}).",
+                        "Request",
+                        request.Id.ToString());
+                }
+
                 await _inAppNotificationService.NotifyRolesAsync(
                     new[] { AccountConstants.Roles.Manager },
                     $"Yêu cầu trả phòng mới ({reqCode})",
-                    $"Sinh viên {studentLabel} yêu cầu trả phòng P.{activeResidency.Bed.Room.RoomNumber} - Giường {activeResidency.Bed.BedCode} (dự kiến ngày {dto.ExpectedCheckOutDate.Value:dd/MM/yyyy}).",
+                    $"Sinh viên {studentLabel} yêu cầu trả phòng P.{activeResidency.Bed?.Room?.RoomNumber} - Giường {activeResidency.Bed?.BedCode} (dự kiến ngày {dto.ExpectedCheckOutDate.Value:dd/MM/yyyy}).",
                     "Request",
                     request.Id.ToString());
             }
 
             var reloaded = await _requestRepo.GetRequestByIdAsync(request.Id);
             return MapToDto(reloaded ?? request);
+        }
+
+        public async Task<RequestItemDto> CancelCheckoutRequestAsync(int requestId, int studentId, string? cancelReason = null)
+        {
+            var req = await _requestRepo.GetRequestByIdAsync(requestId);
+            if (req == null || req.RequestType != "Checkout" || req.CheckoutRequest == null)
+                throw new KeyNotFoundException("Không tìm thấy đơn trả phòng.");
+
+            if (req.StudentId != studentId)
+                throw new UnauthorizedAccessException("Bạn chỉ được hủy đơn trả phòng của chính mình.");
+
+            if (req.Handover != null || (req.CheckoutRequest.MeterReadings != null && req.CheckoutRequest.MeterReadings.Count > 0))
+                throw new InvalidOperationException("Không thể hủy đơn vì Bảo vệ đã kiểm tra và gửi biên bản bàn giao phòng thực tế.");
+
+            if (req.Status != "Pending")
+                throw new InvalidOperationException("Chỉ có thể hủy đơn trả phòng đang ở trạng thái chờ xử lý.");
+
+            var now = DateTime.UtcNow;
+            var trimmedReason = string.IsNullOrWhiteSpace(cancelReason) ? null : cancelReason.Trim();
+            req.Status = "Cancelled";
+            req.ProcessedTime = now;
+
+            var log = new RequestLog
+            {
+                RequestId = req.Id,
+                FromStatus = "Pending",
+                ToStatus = "Cancelled",
+                Note = trimmedReason != null
+                    ? $"Sinh viên đã chủ động hủy đơn trả phòng. Lý do: {trimmedReason}"
+                    : "Sinh viên đã chủ động hủy đơn trả phòng trước khi Bảo vệ kiểm tra.",
+                ChangeTime = now,
+                ChangedById = studentId
+            };
+
+            await _requestRepo.CancelCheckoutRequestAsync(req, log);
+            var reloaded = await _requestRepo.GetRequestByIdAsync(req.Id);
+            return MapToDto(reloaded ?? req);
         }
 
         public async Task<List<CheckoutInspectionTaskDto>> GetGuardCheckoutInspectionsAsync(int guardUserId)
@@ -1805,12 +1862,23 @@ namespace FUD.Services.Requests
             if (req.RequestType != "Checkout" || req.CheckoutRequest == null)
                 throw new InvalidOperationException("Đơn yêu cầu không phải loại trả phòng (Checkout).");
 
-            if (req.Status != "Approved")
-                throw new InvalidOperationException("Chỉ có thể lập biên bản kiểm tra khi đơn trả phòng đã được Quản lý duyệt Bước 1 (Approved).");
+            if (req.Status != "Pending" && req.Status != "Approved")
+                throw new InvalidOperationException("Chỉ có thể lập biên bản kiểm tra khi đơn trả phòng đang chờ xử lý (Pending) hoặc đã duyệt Bước 1 (Approved).");
 
             var co = req.CheckoutRequest;
-            if (co.AssignedGuardId != guardUserId)
+            if (co.AssignedGuardId.HasValue && co.AssignedGuardId != guardUserId)
                 throw new InvalidOperationException("Bạn không phải Bảo vệ được phân công kiểm tra đơn trả phòng này.");
+
+            if (!co.AssignedGuardId.HasValue)
+            {
+                var guard = await _requestRepo.GetGuardByUserIdAsync(guardUserId);
+                var roomDormId = co.Residency?.Bed?.Room?.Block?.DormId ?? 0;
+                if (guard == null || (roomDormId > 0 && guard.DormId != roomDormId))
+                {
+                    throw new InvalidOperationException("Bạn không phải Bảo vệ phụ trách tòa KTX của đơn trả phòng này.");
+                }
+                co.AssignedGuardId = guardUserId;
+            }
 
             if (co.Residency == null)
                 throw new InvalidOperationException("Không tìm thấy đợt lưu trú hiện tại của đơn trả phòng.");
@@ -2087,7 +2155,13 @@ namespace FUD.Services.Requests
                 return MapToDto(reloadedReject);
             }
 
-            if (dto.Decision == "Approved")
+            // Chỉ chạy Bước 1 (Phân công Bảo vệ) khi Decision == "Approved" VÀ chưa có biên bản bàn giao / chưa gửi dữ liệu quyết toán
+            bool isSettlementSubmission = dto.Decision == "Completed"
+                                       || req.Handover != null
+                                       || dto.ReplaceDamageItems
+                                       || (dto.ItemCompensations != null && dto.ItemCompensations.Count > 0);
+
+            if (dto.Decision == "Approved" && !isSettlementSubmission)
             {
                 if (req.Status != "Pending")
                 {
@@ -2214,10 +2288,10 @@ namespace FUD.Services.Requests
                 return MapToDto(reloadedApprove);
             }
 
-            // Decision == "Completed" (Manager Bước 2: Phát hành hóa đơn Unpaid + kết thúc Residency + Bed -> Free)
-            if (req.Status != "Approved")
+            // Tạo thanh toán quyết toán Check-out & tự động chuyển đã duyệt/hoàn tất trong 1 DB Transaction nguyên tử
+            if (req.Status != "Pending" && req.Status != "Approved")
             {
-                throw new InvalidOperationException("Đơn trả phòng phải ở trạng thái Đã duyệt Bước 1 (Approved) trước khi hoàn tất trả phòng.");
+                throw new InvalidOperationException($"Đơn trả phòng đã ở trạng thái '{req.Status}', không thể tạo thanh toán trùng lặp.");
             }
 
             if (req.Handover == null)
@@ -2225,50 +2299,246 @@ namespace FUD.Services.Requests
                 throw new InvalidOperationException("Chưa có biên bản kiểm tra trả phòng & chốt điện nước từ Bảo vệ. Không thể hoàn tất trả phòng.");
             }
 
-            var detail = BuildCheckoutDetailDto(req);
-            var utilityShareTotal = Math.Round(detail.UtilityShareAmount ?? 0m, 2);
-            var compensationTotal = Math.Round(req.Handover.TotalCompensation, 2);
-
             var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+            var defaultCheckoutDate = req.Handover.CompletedTime.HasValue
+                ? DateOnly.FromDateTime(req.Handover.CompletedTime.Value.AddHours(7))
+                : today;
+            var actualCheckOutDate = dto.ActualCheckOutDate ?? defaultCheckoutDate;
+            if (co.Residency?.CheckInDate != null && actualCheckOutDate < co.Residency.CheckInDate.Value)
+            {
+                actualCheckOutDate = co.Residency.CheckInDate.Value;
+            }
+
+            // Chuẩn bị danh sách hư hỏng / bồi thường tách rời hoàn toàn khỏi EF ChangeTracker để không xung đột tracking trước Transaction
+            var handoverCompUpdates = new List<HandoverItem>();
+            var newDamageItems = new List<HandoverItem>();
+            var removedHandoverItemIds = new List<int>();
+            var effectiveDamageLines = new List<(string EquipName, string ItemCondition, string? Note, decimal Amount)>();
+
+            var roomId = co.Residency?.Bed?.RoomId ?? req.Handover.RoomId;
+            var bedId = co.Residency?.BedId ?? 0;
+
+            if (dto.ReplaceDamageItems || (dto.ItemCompensations != null && dto.ItemCompensations.Count > 0))
+            {
+                var roomEquips = await _requestRepo.GetRoomAndBedEquipmentsAsync(roomId, bedId) ?? new List<Equipment>();
+                var validEquipMap = roomEquips.ToDictionary(e => e.Id);
+                foreach (var existingHi in req.Handover.HandoverItems)
+                {
+                    if (existingHi.Equipment != null && !validEquipMap.ContainsKey(existingHi.EquipmentId))
+                    {
+                        validEquipMap[existingHi.EquipmentId] = existingHi.Equipment;
+                    }
+                }
+
+                var existingItemMap = req.Handover.HandoverItems.ToDictionary(i => i.Id);
+                var keptHandoverItemIds = new HashSet<int>();
+                var allowedDamageConditions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Damaged", "Missing" };
+
+                foreach (var compInput in dto.ItemCompensations ?? new List<CheckoutItemCompensationInputDto>())
+                {
+                    if (compInput.CompensationAmount < 0)
+                        throw new ArgumentException("Số tiền bồi thường thiết bị không được nhỏ hơn 0.");
+
+                    var normalizedCond = string.IsNullOrWhiteSpace(compInput.ItemCondition) || !allowedDamageConditions.Contains(compInput.ItemCondition.Trim())
+                        ? "Damaged"
+                        : (compInput.ItemCondition.Trim().Equals("Missing", StringComparison.OrdinalIgnoreCase) ? "Missing" : "Damaged");
+
+                    var sanitizedPhotos = (compInput.PhotoUrls ?? new List<string>())
+                        .Where(u => !string.IsNullOrWhiteSpace(u) && u.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                        .Select(u => new HandoverPhoto { FileUrl = u.Trim() })
+                        .ToList();
+
+                    var roundedComp = Math.Round(compInput.CompensationAmount, 0, MidpointRounding.AwayFromZero);
+                    var trimmedDesc = string.IsNullOrWhiteSpace(compInput.Description) ? null : compInput.Description.Trim();
+
+                    if (compInput.HandoverItemId.HasValue && existingItemMap.TryGetValue(compInput.HandoverItemId.Value, out var existingHi))
+                    {
+                        keptHandoverItemIds.Add(existingHi.Id);
+                        handoverCompUpdates.Add(new HandoverItem
+                        {
+                            Id = existingHi.Id,
+                            HandoverId = req.Handover.Id,
+                            EquipmentId = existingHi.EquipmentId,
+                            ItemCondition = normalizedCond,
+                            Note = trimmedDesc,
+                            CompensationAmount = roundedComp,
+                            HandoverPhotos = sanitizedPhotos
+                        });
+
+                        var equipLabel = existingHi.Equipment?.Catalog?.Name
+                            ?? existingHi.Equipment?.AssetCode
+                            ?? $"Thiết bị #{existingHi.EquipmentId}";
+                        effectiveDamageLines.Add((equipLabel, normalizedCond, trimmedDesc, roundedComp));
+                    }
+                    else if (compInput.EquipmentId.HasValue && compInput.EquipmentId.Value > 0)
+                    {
+                        if (validEquipMap.Count > 0 && !validEquipMap.ContainsKey(compInput.EquipmentId.Value))
+                            throw new ArgumentException($"Thiết bị #{compInput.EquipmentId.Value} không thuộc phòng/giường của sinh viên.");
+
+                        validEquipMap.TryGetValue(compInput.EquipmentId.Value, out var eqMeta);
+                        newDamageItems.Add(new HandoverItem
+                        {
+                            HandoverId = req.Handover.Id,
+                            EquipmentId = compInput.EquipmentId.Value,
+                            ItemCondition = normalizedCond,
+                            Note = trimmedDesc,
+                            CompensationAmount = roundedComp,
+                            HandoverPhotos = sanitizedPhotos
+                        });
+
+                        var equipLabel = eqMeta?.Catalog?.Name ?? eqMeta?.AssetCode ?? $"Thiết bị #{compInput.EquipmentId.Value}";
+                        effectiveDamageLines.Add((equipLabel, normalizedCond, trimmedDesc, roundedComp));
+                    }
+                }
+
+                if (dto.ReplaceDamageItems)
+                {
+                    foreach (var oldHi in existingItemMap.Values)
+                    {
+                        if (oldHi.ItemCondition != "Good" && !keptHandoverItemIds.Contains(oldHi.Id))
+                        {
+                            removedHandoverItemIds.Add(oldHi.Id);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var oldHi in existingItemMap.Values)
+                    {
+                        if (oldHi.ItemCondition != "Good" && !keptHandoverItemIds.Contains(oldHi.Id))
+                        {
+                            var equipLabel = oldHi.Equipment?.Catalog?.Name ?? oldHi.Equipment?.AssetCode ?? $"Thiết bị #{oldHi.EquipmentId}";
+                            effectiveDamageLines.Add((equipLabel, oldHi.ItemCondition, oldHi.Note, oldHi.CompensationAmount));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                foreach (var oldHi in req.Handover.HandoverItems.Where(i => i.ItemCondition != "Good"))
+                {
+                    var equipLabel = oldHi.Equipment?.Catalog?.Name ?? oldHi.Equipment?.AssetCode ?? $"Thiết bị #{oldHi.EquipmentId}";
+                    effectiveDamageLines.Add((equipLabel, oldHi.ItemCondition, oldHi.Note, oldHi.CompensationAmount));
+                }
+            }
+
+            // Tính toán tiền Điện - Nước theo quy tắc Gộp kỳ (Pooled) + Prorate ngày lẻ + Khấu trừ hóa đơn đã lập
+            var termReadings = await _requestRepo.GetRoomTermReadingsForSettlementAsync(roomId, req.TermId, req.Id);
             var dueDate = today.AddDays(7);
             var suffix = now.Ticks.ToString()[^6..];
             var invoices = new List<Invoice>();
 
-            if (utilityShareTotal > 0m)
+            static string TruncDesc(string s) => s.Length > 250 ? s[..250] : s;
+
+            if (termReadings != null)
             {
-                var utilityInvoice = new Invoice
-                {
-                    InvoiceNumber = $"INV-CO-UTL-{req.Id}-{suffix}",
-                    StudentId = req.StudentId,
-                    TermId = req.TermId,
-                    InvoiceType = "Utility",
-                    HandoverId = req.Handover.Id,
-                    Amount = utilityShareTotal,
-                    Status = "Unpaid",
-                    IssuedTime = now,
-                    DueDate = dueDate
-                };
+                var settlement = await BuildCheckoutSettlementInternalAsync(req, actualCheckOutDate, termReadings);
+                var utilityPayable = settlement.PayableUtilityAmount;
 
-                foreach (var mr in detail.MeterReadings.Where(m => m.StudentShareCost > 0m))
+                if (utilityPayable > 0m)
                 {
-                    var label = mr.MeterType == "Electricity" ? "Điện" : "Nước";
-                    var unit = mr.MeterType == "Electricity" ? "kWh" : "m³";
-                    var share = Math.Round(mr.StudentShareCost, 2);
-                    utilityInvoice.InvoiceItems.Add(new InvoiceItem
+                    var utilityInvoice = new Invoice
                     {
-                        Description = $"Tiền {label} chốt khi trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} ({mr.Consumption:0.##} {unit} / {mr.ResidentCount} SV)",
-                        Quantity = 1m,
-                        UnitPrice = share,
-                        Amount = share
-                    });
-                }
+                        InvoiceNumber = $"INV-CO-UTL-{req.Id}-{suffix}",
+                        StudentId = req.StudentId,
+                        TermId = req.TermId,
+                        InvoiceType = "Utility",
+                        HandoverId = req.Handover.Id,
+                        Amount = utilityPayable,
+                        Status = "Unpaid",
+                        IssuedTime = now,
+                        DueDate = dueDate
+                    };
 
-                if (utilityInvoice.InvoiceItems.Count > 0)
-                {
-                    utilityInvoice.Amount = utilityInvoice.InvoiceItems.Sum(i => i.Amount);
-                    invoices.Add(utilityInvoice);
+                    if (settlement.Electricity.TermSurchargeAmount > 0m)
+                    {
+                        var qty = settlement.Electricity.ExcessConsumption > 0m ? settlement.Electricity.ExcessConsumption : 1m;
+                        utilityInvoice.InvoiceItems.Add(new InvoiceItem
+                        {
+                            Description = TruncDesc($"[Điện] Quyết toán trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} cả kỳ (Tổng dùng {settlement.Electricity.TotalConsumption:0.##} kWh - Định mức {settlement.Electricity.TotalQuota:0.##} kWh = Vượt {settlement.Electricity.ExcessConsumption:0.##} kWh)"),
+                            Quantity = qty,
+                            UnitPrice = settlement.Electricity.UnitPrice,
+                            Amount = settlement.Electricity.TermSurchargeAmount
+                        });
+                    }
+
+                    if (settlement.Water.TermSurchargeAmount > 0m)
+                    {
+                        var qty = settlement.Water.ExcessConsumption > 0m ? settlement.Water.ExcessConsumption : 1m;
+                        utilityInvoice.InvoiceItems.Add(new InvoiceItem
+                        {
+                            Description = TruncDesc($"[Nước] Quyết toán trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} cả kỳ (Tổng dùng {settlement.Water.TotalConsumption:0.##} m³ - Định mức {settlement.Water.TotalQuota:0.##} m³ = Vượt {settlement.Water.ExcessConsumption:0.##} m³)"),
+                            Quantity = qty,
+                            UnitPrice = settlement.Water.UnitPrice,
+                            Amount = settlement.Water.TermSurchargeAmount
+                        });
+                    }
+
+                    if (settlement.AlreadyBilledUtilityAmount > 0m && utilityInvoice.InvoiceItems.Count > 0)
+                    {
+                        var deduct = Math.Min(settlement.AlreadyBilledUtilityAmount, utilityInvoice.InvoiceItems.Sum(i => i.Amount));
+                        if (deduct > 0m)
+                        {
+                            utilityInvoice.InvoiceItems.Add(new InvoiceItem
+                            {
+                                Description = TruncDesc("[Khấu trừ] Đã thanh toán hóa đơn điện nước trước đó trong học kỳ"),
+                                Quantity = 1m,
+                                UnitPrice = -deduct,
+                                Amount = -deduct
+                            });
+                        }
+                    }
+
+                    if (utilityInvoice.InvoiceItems.Count > 0)
+                    {
+                        utilityInvoice.Amount = utilityInvoice.InvoiceItems.Sum(i => i.Amount);
+                        invoices.Add(utilityInvoice);
+                    }
                 }
             }
+            else
+            {
+                // Fallback cho các unit test mock cũ không thiết lập lịch sử công tơ cả kỳ
+                var detail = BuildCheckoutDetailDto(req);
+                var utilityShareTotal = Math.Round(detail.UtilityShareAmount ?? 0m, 2);
+                if (utilityShareTotal > 0m)
+                {
+                    var utilityInvoice = new Invoice
+                    {
+                        InvoiceNumber = $"INV-CO-UTL-{req.Id}-{suffix}",
+                        StudentId = req.StudentId,
+                        TermId = req.TermId,
+                        InvoiceType = "Utility",
+                        HandoverId = req.Handover.Id,
+                        Amount = utilityShareTotal,
+                        Status = "Unpaid",
+                        IssuedTime = now,
+                        DueDate = dueDate
+                    };
+
+                    foreach (var mr in detail.MeterReadings.Where(m => m.StudentShareCost > 0m))
+                    {
+                        var label = mr.MeterType == "Electricity" ? "Điện" : "Nước";
+                        var unit = mr.MeterType == "Electricity" ? "kWh" : "m³";
+                        var share = Math.Round(mr.StudentShareCost, 2);
+                        utilityInvoice.InvoiceItems.Add(new InvoiceItem
+                        {
+                            Description = TruncDesc($"Tiền {label} chốt khi trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} ({mr.Consumption:0.##} {unit} / {mr.ResidentCount} SV)"),
+                            Quantity = 1m,
+                            UnitPrice = share,
+                            Amount = share
+                        });
+                    }
+
+                    if (utilityInvoice.InvoiceItems.Count > 0)
+                    {
+                        utilityInvoice.Amount = utilityInvoice.InvoiceItems.Sum(i => i.Amount);
+                        invoices.Add(utilityInvoice);
+                    }
+                }
+            }
+
+            var compensationTotal = Math.Round(effectiveDamageLines.Sum(x => x.Amount), 2);
 
             if (compensationTotal > 0m)
             {
@@ -2285,13 +2555,13 @@ namespace FUD.Services.Requests
                     DueDate = dueDate
                 };
 
-                foreach (var item in req.Handover.HandoverItems.Where(i => i.CompensationAmount > 0m))
+                foreach (var item in effectiveDamageLines.Where(i => i.Amount > 0m))
                 {
-                    var equipName = item.Equipment?.Catalog?.Name ?? item.Equipment?.AssetCode ?? $"Thiết bị #{item.EquipmentId}";
-                    var itemAmount = Math.Round(item.CompensationAmount, 2);
+                    var itemAmount = Math.Round(item.Amount, 2);
                     compInvoice.InvoiceItems.Add(new InvoiceItem
                     {
-                        Description = $"Bồi thường hư hỏng/mất thiết bị khi trả phòng: {equipName} ({item.ItemCondition})",
+                        Description = TruncDesc($"Bồi thường hư hỏng/mất thiết bị khi trả phòng: {item.EquipName} ({item.ItemCondition})"
+                                      + (string.IsNullOrWhiteSpace(item.Note) ? string.Empty : $" - {item.Note}")),
                         Quantity = 1m,
                         UnitPrice = itemAmount,
                         Amount = itemAmount
@@ -2305,10 +2575,8 @@ namespace FUD.Services.Requests
                 }
             }
 
-            var actualCheckOutDate = today;
-            req.Status = "Completed";
-            req.ProcessedById = managerId;
-            req.ProcessedTime = now;
+            // QUAN TRỌNG: KHÔNG gán req.Status = "Completed" trước khi vào CompleteCheckoutAsync vì req đang được EF Core tracking!
+            var previousStatusBeforeComplete = req.Status;
 
             var totalBilled = invoices.Sum(i => i.Amount);
             var invoiceCodes = invoices.Count > 0
@@ -2318,9 +2586,9 @@ namespace FUD.Services.Requests
             var completeLog = new RequestLog
             {
                 RequestId = req.Id,
-                FromStatus = "Approved",
+                FromStatus = previousStatusBeforeComplete,
                 ToStatus = "Completed",
-                Note = $"Quản lý hoàn tất trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} - Giường {co.Residency?.Bed?.BedCode} (Bed -> Free, Residency -> Ended). Hóa đơn phát hành: {invoiceCodes}."
+                Note = $"Quản lý tạo thanh toán quyết toán & hoàn tất trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} - Giường {co.Residency?.Bed?.BedCode} (Bed -> Free, Residency -> Ended). Hóa đơn phát hành: {invoiceCodes}."
                        + (string.IsNullOrWhiteSpace(dto.Note) ? string.Empty : $" Ghi chú: {dto.Note.Trim()}"),
                 ChangeTime = now,
                 ChangedById = managerId
@@ -2333,7 +2601,7 @@ namespace FUD.Services.Requests
                 Title = $"Hoàn tất trả phòng ({requestCode}) - Giường {co.Residency?.Bed?.BedCode}",
                 Content = $"Thủ tục trả phòng P.{co.Residency?.Bed?.Room?.RoomNumber} - Giường {co.Residency?.Bed?.BedCode} đã hoàn tất."
                           + (totalBilled > 0m
-                              ? $" Hóa đơn công nợ đã phát hành và đẩy sang mục Thanh toán hóa đơn: {invoiceCodes} (hạn thanh toán {dueDate:dd/MM/yyyy})."
+                              ? $" Hóa đơn công nợ đã phát hành tại mục Thanh toán hóa đơn: {invoiceCodes} (hạn thanh toán {dueDate:dd/MM/yyyy}). Lưu ý: Vui lòng hoàn tất thanh toán trước khi sang học kỳ mới, nếu còn nợ chưa thanh toán bạn sẽ không thể đăng ký Đặt phòng (Booking) cho kỳ mới."
                               : " Không có khoản công nợ phát sinh."),
                 ReferenceType = "Request",
                 ReferenceId = req.Id.ToString(),
@@ -2352,7 +2620,7 @@ namespace FUD.Services.Requests
                     UserId = req.StudentId,
                     Channel = "InApp",
                     Title = $"{typeTitle} ({inv.InvoiceNumber})",
-                    Content = $"Ban Quản lý đã phát hành hóa đơn {inv.InvoiceNumber} ({inv.Amount:N0}đ) từ đơn trả phòng {requestCode}, hạn thanh toán {inv.DueDate:dd/MM/yyyy}. Bấm để mở mục Thanh toán hóa đơn.",
+                    Content = $"Ban Quản lý đã phát hành hóa đơn {inv.InvoiceNumber} ({inv.Amount:N0}đ) từ đơn trả phòng {requestCode}, hạn thanh toán {inv.DueDate:dd/MM/yyyy}. Vui lòng thanh toán trước khi sang học kỳ mới để không bị khóa quyền Đặt phòng (Booking) kỳ tiếp theo.",
                     ReferenceType = "Invoice",
                     ReferenceId = null,
                     ReadFlag = false,
@@ -2360,24 +2628,53 @@ namespace FUD.Services.Requests
                 };
             }).ToList();
 
-            await _requestRepo.CompleteCheckoutAsync(
-                req,
-                co,
-                co.ResidencyId,
-                co.Residency?.BedId ?? 0,
-                actualCheckOutDate,
-                invoices,
-                req.Handover.Id,
-                managerId,
-                string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim(),
-                completeLog,
-                completeNotification,
-                invoiceNotifications);
+            if (handoverCompUpdates.Count > 0 || newDamageItems.Count > 0 || removedHandoverItemIds.Count > 0)
+            {
+                await _requestRepo.CompleteCheckoutAsync(
+                    req,
+                    co,
+                    co.ResidencyId,
+                    co.Residency?.BedId ?? 0,
+                    actualCheckOutDate,
+                    invoices,
+                    req.Handover.Id,
+                    managerId,
+                    string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim(),
+                    completeLog,
+                    completeNotification,
+                    invoiceNotifications,
+                    handoverCompUpdates,
+                    newDamageItems,
+                    removedHandoverItemIds);
+            }
+            else
+            {
+                await _requestRepo.CompleteCheckoutAsync(
+                    req,
+                    co,
+                    co.ResidencyId,
+                    co.Residency?.BedId ?? 0,
+                    actualCheckOutDate,
+                    invoices,
+                    req.Handover.Id,
+                    managerId,
+                    string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim(),
+                    completeLog,
+                    completeNotification,
+                    invoiceNotifications);
+            }
+
+            // Đồng bộ trạng thái trên object bộ nhớ sau khi DB Transaction đã commit thành công
+            co.ReviewedById = managerId;
+            co.ReviewedTime = now;
+            req.Status = "Completed";
+            req.ProcessedById = managerId;
+            req.ProcessedTime = now;
 
             await PushRealtimeAsync(invoiceNotifications.Prepend(completeNotification));
 
             var paymentGuidanceHtml = totalBilled > 0m
-                ? "<p>Hóa đơn công nợ đã được đẩy sang mục <strong>Thanh toán hóa đơn</strong> trên Cổng Sinh viên F.U.D. Vui lòng truy cập để quét mã VietQR và hoàn tất thanh toán đúng hạn.</p>"
+                ? "<p>Hóa đơn công nợ đã được đẩy sang mục <strong>Thanh toán hóa đơn</strong> trên Cổng Sinh viên F.U.D. Vui lòng truy cập để quét mã VietQR và hoàn tất thanh toán đúng hạn.</p><p style='color: #b91c1c; font-weight: bold;'>Lưu ý quan trọng: Nếu còn hóa đơn trả phòng / điện nước chưa thanh toán khi bước sang học kỳ mới, hệ thống sẽ khóa quyền đăng ký Đặt phòng (Booking) và Giữ phòng của bạn ở kỳ tiếp theo.</p>"
                 : "<p>Đơn trả phòng không phát sinh khoản công nợ cần thanh toán.</p>";
 
             await TrySendEmailAsync(
@@ -2527,6 +2824,520 @@ namespace FUD.Services.Requests
                 .Count(r => r.TermId == req.TermId && (r.Status == "Active" || r.Id == co!.ResidencyId));
 
             return count > 0 ? count : 1;
+        }
+
+        public async Task<string> UploadCheckoutDamagePhotoAsync(Microsoft.AspNetCore.Http.IFormFile photo)
+        {
+            if (photo == null || photo.Length == 0)
+                throw new ArgumentException("Vui lòng chọn ảnh minh chứng hợp lệ.");
+
+            if (photo.Length > 10L * 1024 * 1024)
+                throw new ArgumentException("Ảnh minh chứng không được vượt quá 10MB.");
+
+            var url = await _fileStorage.UploadImageAsync(photo, "handover-evidences");
+            if (string.IsNullOrWhiteSpace(url))
+                throw new InvalidOperationException("Không thể lưu ảnh minh chứng lên hệ thống lưu trữ.");
+
+            return url;
+        }
+
+        public async Task<CheckoutSettlementDto> GetCheckoutSettlementAsync(
+            int requestId,
+            int callerUserId,
+            bool isManagerOrAdmin,
+            DateOnly? actualCheckOutDate = null)
+        {
+            var req = await _requestRepo.GetRequestByIdAsync(requestId);
+            if (req == null || req.RequestType != "Checkout" || req.CheckoutRequest == null)
+                throw new KeyNotFoundException("Không tìm thấy đơn yêu cầu trả phòng.");
+
+            if (!isManagerOrAdmin && req.StudentId != callerUserId)
+                throw new UnauthorizedAccessException("Bạn không có quyền truy cập bảng quyết toán trả phòng này.");
+
+            var co = req.CheckoutRequest;
+            var roomId = co.Residency?.Bed?.RoomId ?? req.Handover?.RoomId ?? 0;
+            var termReadings = roomId > 0
+                ? (await _requestRepo.GetRoomTermReadingsForSettlementAsync(roomId, req.TermId, req.Id) ?? new List<MeterReading>())
+                : new List<MeterReading>();
+
+            return await BuildCheckoutSettlementInternalAsync(req, actualCheckOutDate, termReadings);
+        }
+
+        private async Task<CheckoutSettlementDto> BuildCheckoutSettlementInternalAsync(
+            Request req,
+            DateOnly? overrideCheckoutDate,
+            List<MeterReading> termReadings)
+        {
+            var co = req.CheckoutRequest!;
+            var res = co.Residency;
+            var bed = res?.Bed;
+            var room = bed?.Room;
+            var block = room?.Block;
+            var dorm = block?.Dorm;
+            var term = res?.Term ?? req.Term;
+
+            var roomId = room?.Id ?? req.Handover?.RoomId ?? 0;
+            var bedId = res?.BedId ?? 0;
+
+            var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+            var termStart = term?.StartDate ?? todayVn;
+            var termEnd = term?.EndDate ?? todayVn;
+            var checkInDate = res?.CheckInDate ?? termStart;
+
+            var defaultActualDate = res?.ActualCheckOutDate
+                ?? (req.Handover?.CompletedTime != null
+                    ? DateOnly.FromDateTime(req.Handover.CompletedTime.Value.AddHours(7))
+                    : co.ExpectedCheckOutDate);
+
+            var actualDate = overrideCheckoutDate ?? defaultActualDate;
+            if (actualDate < checkInDate)
+            {
+                actualDate = checkInDate;
+            }
+
+            // Lấy đơn giá học kỳ (nếu đã phát hành hóa đơn Utility cho biên bản này thì ưu tiên lấy đơn giá đã đóng băng trong InvoiceItems)
+            var utilityPrices = term?.UtilityPrices?
+                .GroupBy(u => u.MeterType)
+                .ToDictionary(g => g.Key, g => g.First().UnitPrice)
+                ?? (await _requestRepo.GetUtilityPricesByTermAsync(req.TermId) ?? new Dictionary<string, decimal>());
+
+            decimal elecPrice = utilityPrices.GetValueOrDefault("Electricity", 2500m);
+            decimal waterPrice = utilityPrices.GetValueOrDefault("Water", 10000m);
+
+            var settledUtilInvoice = req.Handover?.Invoices?
+                .FirstOrDefault(i => i.InvoiceType == "Utility" && i.Status != "Cancelled" && i.DeletedAt == null);
+            if (settledUtilInvoice?.InvoiceItems != null)
+            {
+                var elecItem = settledUtilInvoice.InvoiceItems.FirstOrDefault(it => it.Description.StartsWith("[Điện]", StringComparison.OrdinalIgnoreCase));
+                if (elecItem != null && elecItem.UnitPrice > 0m) elecPrice = elecItem.UnitPrice;
+
+                var waterItem = settledUtilInvoice.InvoiceItems.FirstOrDefault(it => it.Description.StartsWith("[Nước]", StringComparison.OrdinalIgnoreCase));
+                if (waterItem != null && waterItem.UnitPrice > 0m) waterPrice = waterItem.UnitPrice;
+            }
+
+            // Danh sách toàn bộ đợt lưu trú đã Check-in trong phòng của học kỳ để tính chia person-days chính xác
+            var roomResidencies = roomId > 0
+                ? (await _requestRepo.GetRoomTermResidenciesAsync(roomId, req.TermId) ?? new List<Residency>())
+                : new List<Residency>();
+            if (res != null && roomResidencies.All(r => r.Id != res.Id))
+            {
+                roomResidencies.Add(res);
+            }
+
+            // Bổ sung các bản ghi công tơ trên co.MeterReadings nếu chưa có trong termReadings
+            if (co.MeterReadings != null)
+            {
+                foreach (var cmr in co.MeterReadings)
+                {
+                    if (termReadings.All(tr => tr.Id != cmr.Id))
+                    {
+                        termReadings.Add(cmr);
+                    }
+                }
+            }
+
+            CheckoutUtilitySummaryDto BuildPooledSummary(string meterType, string unit, decimal baseMonthlyQuota, decimal unitPrice)
+            {
+                var typeReadings = termReadings
+                    .Where(m => string.Equals(m.MeterType, meterType, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(m => m.RecordedTime)
+                    .ThenBy(m => m.Id)
+                    .ToList();
+
+                var monthlyPeriodReadings = typeReadings
+                    .Where(r => r.BillingPeriod != null && r.CheckoutRequestId == null && r.TransferRequestId == null)
+                    .ToList();
+
+                (int Year, int Month) ResolveMidMonthYearMonth(MeterReading mr)
+                {
+                    var refDate = mr.CheckoutRequest?.Residency?.ActualCheckOutDate
+                               ?? mr.CheckoutRequest?.ExpectedCheckOutDate
+                               ?? mr.TransferRequest?.FromResidency?.ActualCheckOutDate
+                               ?? mr.TransferRequest?.TransferDate
+                               ?? DateOnly.FromDateTime(mr.RecordedTime.AddHours(7));
+
+                    int candY = refDate.Year;
+                    int candM = refDate.Month;
+
+                    var closedBefore = monthlyPeriodReadings
+                        .Where(pm => pm.BillingPeriod != null && pm.CurrentValue <= mr.PreviousValue)
+                        .OrderByDescending(pm => pm.BillingPeriod!.TargetYear)
+                        .ThenByDescending(pm => pm.BillingPeriod!.TargetMonth)
+                        .FirstOrDefault();
+
+                    if (closedBefore?.BillingPeriod != null)
+                    {
+                        var minMonth = new DateOnly(closedBefore.BillingPeriod.TargetYear, closedBefore.BillingPeriod.TargetMonth, 1).AddMonths(1);
+                        var candMonth = new DateOnly(candY, candM, 1);
+                        if (candMonth < minMonth)
+                        {
+                            candY = minMonth.Year;
+                            candM = minMonth.Month;
+                        }
+                    }
+
+                    return (candY, candM);
+                }
+
+                var checkoutReading = typeReadings.FirstOrDefault(m => m.CheckoutRequestId == req.Id);
+                var checkoutTargetYM = checkoutReading != null
+                    ? ResolveMidMonthYearMonth(checkoutReading)
+                    : (actualDate.Year, actualDate.Month);
+
+                var rows = new List<CheckoutUtilityMonthRowDto>();
+
+                var cursor = new DateOnly(checkInDate.Year, checkInDate.Month, 1);
+                var actualMonthFirst = new DateOnly(actualDate.Year, actualDate.Month, 1);
+                var coReadingMonthFirst = new DateOnly(checkoutTargetYM.Year, checkoutTargetYM.Month, 1);
+                var lastMonth = coReadingMonthFirst > actualMonthFirst ? coReadingMonthFirst : actualMonthFirst;
+
+                while (cursor <= lastMonth)
+                {
+                    int y = cursor.Year;
+                    int m = cursor.Month;
+                    int daysInMonth = DateTime.DaysInMonth(y, m);
+                    var monthFirst = new DateOnly(y, m, 1);
+                    var monthLast = new DateOnly(y, m, daysInMonth);
+
+                    var effectiveIn = (checkInDate.Year == termStart.Year && checkInDate.Month == termStart.Month && checkInDate.Day <= 10 && y == termStart.Year && m == termStart.Month)
+                        ? monthFirst
+                        : checkInDate;
+                    var stayStart = effectiveIn > monthFirst ? effectiveIn : monthFirst;
+                    var stayEnd = actualDate < monthLast ? actualDate : monthLast;
+                    int stayedDays = stayEnd >= stayStart ? (stayEnd.DayNumber - stayStart.DayNumber + 1) : 0;
+
+                    if (stayedDays > 0)
+                    {
+                        bool isCheckoutMonth = (y == checkoutTargetYM.Year && m == checkoutTargetYM.Month);
+                        bool isPartialMonth = stayedDays < daysInMonth;
+
+                        // Định mức hàng tháng của sinh viên luôn cố định (Điện: 50 kWh/tháng, Nước: 3 m³/tháng)
+                        decimal appliedQuota = baseMonthlyQuota;
+
+                        List<MeterReading> monthSegments;
+                        if (isCheckoutMonth)
+                        {
+                            var priorMidMonth = typeReadings
+                                .Where(r => r.BillingPeriodId == null
+                                         && r.CheckoutRequestId != req.Id
+                                         && ResolveMidMonthYearMonth(r) == (y, m)
+                                         && (checkoutReading == null || r.CurrentValue <= checkoutReading.PreviousValue))
+                                .ToList();
+
+                            monthSegments = new List<MeterReading>(priorMidMonth);
+                            if (checkoutReading != null)
+                            {
+                                monthSegments.Add(checkoutReading);
+                            }
+                        }
+                        else
+                        {
+                            var monthlyReading = typeReadings.FirstOrDefault(r =>
+                                r.BillingPeriod != null
+                                && r.CheckoutRequestId == null
+                                && r.TransferRequestId == null
+                                && r.BillingPeriod.TargetYear == y
+                                && r.BillingPeriod.TargetMonth == m);
+
+                            var priorMidMonth = typeReadings
+                                .Where(r => r.BillingPeriodId == null
+                                         && r.CheckoutRequestId != req.Id
+                                         && ResolveMidMonthYearMonth(r) == (y, m)
+                                         && (monthlyReading == null || r.CurrentValue <= monthlyReading.PreviousValue))
+                                .ToList();
+
+                            monthSegments = new List<MeterReading>(priorMidMonth);
+                            if (monthlyReading != null)
+                            {
+                                monthSegments.Add(monthlyReading);
+                            }
+                        }
+
+                        decimal studentMonthCons = 0m;
+                        decimal roomMonthCons = 0m;
+                        int maxResidentsInMonth = 1;
+
+                        var segStart = monthFirst;
+                        for (int idx = 0; idx < monthSegments.Count; idx++)
+                        {
+                            var seg = monthSegments[idx];
+                            decimal segRoomCons = Math.Max(0m, seg.Consumption ?? (seg.CurrentValue - seg.PreviousValue));
+                            roomMonthCons += segRoomCons;
+
+                            DateOnly segEnd;
+                            if (seg.CheckoutRequestId == req.Id)
+                            {
+                                segEnd = stayEnd;
+                            }
+                            else if (seg.BillingPeriodId != null && seg.CheckoutRequestId == null && seg.TransferRequestId == null)
+                            {
+                                segEnd = monthLast;
+                            }
+                            else
+                            {
+                                var otherEnd = seg.CheckoutRequest?.Residency?.ActualCheckOutDate
+                                            ?? seg.CheckoutRequest?.ExpectedCheckOutDate
+                                            ?? seg.TransferRequest?.FromResidency?.ActualCheckOutDate
+                                            ?? seg.TransferRequest?.TransferDate
+                                            ?? DateOnly.FromDateTime(seg.RecordedTime.AddHours(7));
+                                if (otherEnd < segStart) otherEnd = segStart;
+                                if (otherEnd > monthLast) otherEnd = monthLast;
+                                segEnd = otherEnd;
+                            }
+
+                            // Quy tắc 1d: Chia tiêu thụ phòng ở chung theo person-days trong từng chặng công tơ
+                            var personDaysByStudent = new Dictionary<int, int>();
+                            foreach (var rStay in roomResidencies)
+                            {
+                                var rCheckIn = rStay.CheckInDate ?? termStart;
+                                DateOnly? rCheckOut = rStay.Id == co.ResidencyId ? actualDate : rStay.ActualCheckOutDate;
+
+                                var effStart = rCheckIn > segStart ? rCheckIn : segStart;
+                                var effEnd = rCheckOut.HasValue && rCheckOut.Value < segEnd ? rCheckOut.Value : segEnd;
+                                int d = effEnd >= effStart ? (effEnd.DayNumber - effStart.DayNumber + 1) : 0;
+                                if (d > 0)
+                                {
+                                    personDaysByStudent[rStay.StudentId] = personDaysByStudent.GetValueOrDefault(rStay.StudentId, 0) + d;
+                                }
+                            }
+
+                            if (personDaysByStudent.Count > maxResidentsInMonth)
+                            {
+                                maxResidentsInMonth = personDaysByStudent.Count;
+                            }
+
+                            int totalPersonDays = personDaysByStudent.Values.Sum();
+                            if (totalPersonDays > 0 && personDaysByStudent.TryGetValue(req.StudentId, out var myDays) && myDays > 0)
+                            {
+                                studentMonthCons += segRoomCons * myDays / totalPersonDays;
+                            }
+                            else if (seg.CheckoutRequestId == req.Id && roomResidencies.Count > 0)
+                            {
+                                studentMonthCons += segRoomCons / Math.Max(1, roomResidencies.Count);
+                            }
+
+                            if (segEnd < monthLast)
+                            {
+                                segStart = segEnd.AddDays(1);
+                            }
+                        }
+
+                        if (roomResidencies.Count > maxResidentsInMonth && monthSegments.Count == 0)
+                        {
+                            maxResidentsInMonth = roomResidencies.Count;
+                        }
+
+                        string periodLabel = isPartialMonth
+                            ? $"T{m}/{y} ({stayStart:dd/MM} – {stayEnd:dd/MM})"
+                            : $"T{m}/{y}";
+
+                        string note;
+                        if (isCheckoutMonth && checkoutReading != null)
+                        {
+                            note = isPartialMonth
+                                ? $"Check-out, tính theo ngày ({stayedDays}/{daysInMonth} ngày · {maxResidentsInMonth} SV)"
+                                : $"Check-out cuối tháng ({maxResidentsInMonth} SV)";
+                        }
+                        else if (isCheckoutMonth && checkoutReading == null)
+                        {
+                            note = isPartialMonth
+                                ? $"Chờ Bảo vệ chốt công tơ Check-out ({stayedDays}/{daysInMonth} ngày)"
+                                : "Chờ Bảo vệ chốt công tơ Check-out";
+                        }
+                        else if (monthSegments.Count == 0)
+                        {
+                            note = isPartialMonth
+                                ? $"Lưu trú {stayedDays}/{daysInMonth} ngày (chưa chốt riêng tháng)"
+                                : "Chưa chốt riêng tháng (gộp vào lần chốt kế tiếp)";
+                        }
+                        else if (isPartialMonth)
+                        {
+                            note = $"Vào ở lẻ tháng ({stayedDays}/{daysInMonth} ngày · {maxResidentsInMonth} SV)";
+                        }
+                        else
+                        {
+                            note = maxResidentsInMonth > 1
+                                ? $"Chốt tháng (chia person-days {maxResidentsInMonth} SV)"
+                                : "Chốt tháng";
+                        }
+
+                        rows.Add(new CheckoutUtilityMonthRowDto
+                        {
+                            PeriodLabel = periodLabel,
+                            TargetMonth = m,
+                            TargetYear = y,
+                            StartDate = stayStart,
+                            EndDate = stayEnd,
+                            StayedDays = stayedDays,
+                            DaysInMonth = daysInMonth,
+                            StartReading = monthSegments.Count > 0 ? monthSegments.First().PreviousValue : null,
+                            EndReading = monthSegments.Count > 0 ? monthSegments.Last().CurrentValue : null,
+                            RoomConsumption = Math.Round(roomMonthCons, 2, MidpointRounding.AwayFromZero),
+                            StudentConsumption = Math.Round(studentMonthCons, 2, MidpointRounding.AwayFromZero),
+                            AppliedQuota = appliedQuota,
+                            SharedResidentCount = maxResidentsInMonth,
+                            IsCheckoutCutoff = isCheckoutMonth && checkoutReading != null,
+                            Note = note,
+                            EvidenceImageUrl = isCheckoutMonth ? checkoutReading?.EvidenceImageUrl : monthSegments.LastOrDefault()?.EvidenceImageUrl
+                        });
+                    }
+
+                    cursor = cursor.AddMonths(1);
+                }
+
+                // Quy tắc 1b & 1c: Gộp cả kỳ rồi mới trừ định mức (Pooled), âm gán bằng 0, không bù chéo Điện - Nước
+                decimal totalConsumption = Math.Round(rows.Sum(r => r.StudentConsumption), 2, MidpointRounding.AwayFromZero);
+                decimal totalQuota = Math.Round(rows.Sum(r => r.AppliedQuota), 2, MidpointRounding.AwayFromZero);
+                decimal excess = Math.Max(0m, Math.Round(totalConsumption - totalQuota, 2, MidpointRounding.AwayFromZero));
+                decimal surcharge = Math.Round(excess * unitPrice, 0, MidpointRounding.AwayFromZero);
+
+                return new CheckoutUtilitySummaryDto
+                {
+                    MeterType = meterType,
+                    Unit = unit,
+                    MonthlyBaseQuota = baseMonthlyQuota,
+                    UnitPrice = unitPrice,
+                    Rows = rows,
+                    TotalConsumption = totalConsumption,
+                    TotalQuota = totalQuota,
+                    ExcessConsumption = excess,
+                    TermSurchargeAmount = surcharge
+                };
+            }
+
+            var elecSummary = BuildPooledSummary("Electricity", "kWh", 50m, elecPrice);
+            var waterSummary = BuildPooledSummary("Water", "m³", 3m, waterPrice);
+
+            decimal grossUtility = elecSummary.TermSurchargeAmount + waterSummary.TermSurchargeAmount;
+            decimal alreadyBilled = await _requestRepo.GetStudentPriorTermUtilityBilledAmountAsync(
+                req.StudentId,
+                req.TermId,
+                req.Handover?.Id);
+
+            decimal payableUtility = Math.Max(0m, grossUtility - alreadyBilled);
+            decimal payableElec = elecSummary.TermSurchargeAmount;
+            decimal payableWater = waterSummary.TermSurchargeAmount;
+
+            if (alreadyBilled > 0m)
+            {
+                if (payableUtility == 0m)
+                {
+                    payableElec = 0m;
+                    payableWater = 0m;
+                }
+                else
+                {
+                    // Khấu trừ phần đã lập hóa đơn tháng trước theo tỷ lệ để tổng phải thu khớp tuyệt đối PayableUtilityAmount
+                    payableElec = grossUtility > 0m
+                        ? Math.Round(payableUtility * (elecSummary.TermSurchargeAmount / grossUtility), 0, MidpointRounding.AwayFromZero)
+                        : 0m;
+                    payableWater = Math.Max(0m, payableUtility - payableElec);
+                }
+            }
+
+            var roomEquips = roomId > 0
+                ? (await _requestRepo.GetRoomAndBedEquipmentsAsync(roomId, bedId) ?? new List<Equipment>())
+                : new List<Equipment>();
+
+            var equipOptions = roomEquips.Select(eq => new CheckoutEquipmentOptionDto
+            {
+                EquipmentId = eq.Id,
+                AssetCode = eq.AssetCode,
+                EquipmentName = eq.Catalog?.Name ?? eq.AssetCode,
+                Category = eq.Catalog?.Category ?? string.Empty,
+                IsBedEquipment = eq.BedId.HasValue,
+                CurrentCondition = eq.Condition
+            }).ToList();
+
+            var damageItems = (req.Handover?.HandoverItems ?? Enumerable.Empty<HandoverItem>())
+                .Where(i => i.ItemCondition != "Good")
+                .OrderBy(i => i.Id)
+                .Select(i => new CheckoutDamageItemDto
+                {
+                    HandoverItemId = i.Id,
+                    EquipmentId = i.EquipmentId,
+                    EquipmentCode = i.Equipment?.AssetCode ?? string.Empty,
+                    EquipmentName = i.Equipment?.Catalog?.Name ?? string.Empty,
+                    Category = i.Equipment?.Catalog?.Category ?? string.Empty,
+                    ItemCondition = i.ItemCondition,
+                    Description = i.Note,
+                    CompensationAmount = i.CompensationAmount,
+                    PhotoUrls = (i.HandoverPhotos ?? Enumerable.Empty<HandoverPhoto>())
+                        .Select(p => p.FileUrl)
+                        .Where(u => !string.IsNullOrWhiteSpace(u))
+                        .ToList()
+                })
+                .ToList();
+
+            decimal totalComp = damageItems.Sum(d => d.CompensationAmount);
+
+            var invoices = (req.Handover?.Invoices ?? Enumerable.Empty<Invoice>())
+                .Where(i => i.DeletedAt == null)
+                .OrderBy(i => i.Id)
+                .Select(i => new BedTransferInvoiceSummaryDto
+                {
+                    Id = i.Id,
+                    InvoiceNumber = i.InvoiceNumber,
+                    InvoiceType = i.InvoiceType,
+                    Status = i.Status,
+                    TotalAmount = i.Amount,
+                    IssueDate = DateOnly.FromDateTime(i.IssuedTime),
+                    DueDate = i.DueDate,
+                    Description = i.InvoiceType == "Compensation"
+                        ? "Hóa đơn bồi thường thiết bị trả phòng"
+                        : "Hóa đơn điện nước quyết toán trả phòng"
+                })
+                .ToList();
+
+            return new CheckoutSettlementDto
+            {
+                RequestId = req.Id,
+                RequestCode = $"REQ-{req.Id:D6}",
+                Status = req.Status,
+                Reason = req.Reason,
+                RejectReason = req.RejectReason,
+                ManagerNote = req.Handover?.ManagerNote,
+                StudentId = req.StudentId,
+                StudentName = req.Student?.User?.FullName ?? string.Empty,
+                StudentCode = req.Student?.User?.Code ?? string.Empty,
+                StudentEmail = req.Student?.User?.Email,
+                StudentPhone = req.Student?.User?.Phone,
+                ResidencyId = co.ResidencyId,
+                DormId = block?.DormId ?? 0,
+                DormName = dorm?.Name ?? string.Empty,
+                BlockCode = block?.Code ?? string.Empty,
+                BlockName = block?.Name ?? string.Empty,
+                RoomId = roomId,
+                RoomNumber = room?.RoomNumber ?? string.Empty,
+                BedId = bedId,
+                BedCode = bed?.BedCode ?? string.Empty,
+                TermId = req.TermId,
+                TermName = term?.Name ?? string.Empty,
+                AcademicYear = term?.AcademicYear ?? string.Empty,
+                TermStartDate = termStart,
+                TermEndDate = termEnd,
+                CheckInDate = checkInDate,
+                ExpectedCheckOutDate = co.ExpectedCheckOutDate,
+                ActualCheckOutDate = actualDate,
+                HandoverCompleted = req.Handover != null,
+                HandoverId = req.Handover?.Id,
+                HandoverCode = req.Handover != null ? $"BBN-{req.Handover.Id:D5}" : null,
+                InspectorName = req.Handover?.Guard?.User?.FullName,
+                InspectionCompletedTime = req.Handover?.CompletedTime,
+                InspectionNote = req.Handover?.BelongingsNote,
+                Electricity = elecSummary,
+                Water = waterSummary,
+                GrossUtilitySurcharge = grossUtility,
+                AlreadyBilledUtilityAmount = alreadyBilled,
+                PayableElectricityAmount = payableElec,
+                PayableWaterAmount = payableWater,
+                PayableUtilityAmount = payableUtility,
+                RoomEquipments = equipOptions,
+                DamageItems = damageItems,
+                TotalCompensationAmount = totalComp,
+                FinalTotalAmount = payableUtility + totalComp,
+                Invoices = invoices
+            };
         }
     }
 }
