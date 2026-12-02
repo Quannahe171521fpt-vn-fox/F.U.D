@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://fudapi.somee.com/api/:path*"
+      "destination": "http://fudapi.somee.com/api/:path*"
     },
     {
       "source": "/(.*)",

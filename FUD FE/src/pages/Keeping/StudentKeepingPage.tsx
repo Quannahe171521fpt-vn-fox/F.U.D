@@ -81,7 +81,18 @@ export const StudentKeepingPage: React.FC = () => {
     setSubmitting(true);
     setErrorMsg('');
     try {
-      setResult(await keepingApi.create(true));
+      const created = await keepingApi.create(true);
+      if (created.requiresPayment) {
+        navigateToStudentPayment({
+          invoiceId: created.invoiceId,
+          sourceType: 'Keeping',
+          sourceId: created.requestId,
+          tabFilter: 'RoomFee',
+          autoOpenQr: true,
+        });
+        return;
+      }
+      setResult(created);
       await load();
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi giữ phòng');
@@ -143,6 +154,7 @@ export const StudentKeepingPage: React.FC = () => {
                   sourceType: 'Keeping',
                   sourceId: result.requestId,
                   tabFilter: 'RoomFee',
+                  autoOpenQr: true,
                 })
               }
               style={{

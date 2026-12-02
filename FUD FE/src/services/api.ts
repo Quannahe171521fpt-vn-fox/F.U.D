@@ -2294,6 +2294,51 @@ export interface CreateAccountPayload {
   roles: string[];
 }
 
+export interface BatchImportPreviewRow {
+  rowNumber: number;
+  username: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  gender?: string;
+  role: string;
+  password?: string;
+  isValid: boolean;
+  errors: string[];
+}
+
+export interface BatchImportPreviewResponse {
+  fileName: string;
+  totalRows: number;
+  validRows: number;
+  errorRows: number;
+  rows: BatchImportPreviewRow[];
+}
+
+export interface BatchImportConfirmPayload {
+  skipInvalidRows: boolean;
+  totalScannedRows: number;
+  skippedErrorRows: number;
+  rows: {
+    rowNumber: number;
+    username: string;
+    fullName: string;
+    email: string;
+    phone?: string;
+    gender?: string;
+    role: string;
+    password?: string;
+  }[];
+}
+
+export interface BatchImportConfirmResponse {
+  totalRows: number;
+  createdCount: number;
+  skippedCount: number;
+  createdAccounts: AccountItem[];
+  skippedRows: BatchImportPreviewRow[];
+}
+
 async function adminAccountRequest<T>(url: string, init: RequestInit | undefined, defaultError: string): Promise<T> {
   const res = await authFetch(url, init);
   const json = await safeParseResponse<T>(res, defaultError);
@@ -2336,6 +2381,39 @@ export const accountApi = {
 
   restore: (id: number, payload: { reason?: string }) =>
     adminAccountRequest<AccountItem>(`${BASE_URL}/admin/users/${id}/restore`, jsonInit('POST', payload), 'Lỗi khi khôi phục tài khoản'),
+
+  downloadImportTemplate: async (): Promise<void> => {
+    const res = await authFetch(`${BASE_URL}/admin/users/import/template`);
+    if (!res.ok) {
+      throw new Error('Không thể tải file Excel mẫu.');
+    }
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'FUD_Account_Import_Template.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  previewImport: async (file: File): Promise<BatchImportPreviewResponse> => {
+    const form = new FormData();
+    form.append('file', file);
+    return adminAccountRequest<BatchImportPreviewResponse>(
+      `${BASE_URL}/admin/users/import/preview`,
+      { method: 'POST', body: form },
+      'Không thể đọc hoặc kiểm tra file Excel/CSV'
+    );
+  },
+
+  confirmImport: (payload: BatchImportConfirmPayload) =>
+    adminAccountRequest<BatchImportConfirmResponse>(
+      `${BASE_URL}/admin/users/import/confirm`,
+      jsonInit('POST', payload),
+      'Lỗi khi xác nhận nhập dữ liệu tài khoản'
+    ),
 };
 
 // ── Audit Log API (Admin) ───────────────────────────────────
@@ -2942,6 +3020,7 @@ export interface PaymentNavigationParams {
   sourceType?: PaymentSourceType;
   sourceId?: number;
   tabFilter?: InvoiceType;
+  autoOpenQr?: boolean;
 }
 
 /**
@@ -2959,6 +3038,9 @@ export function navigateToStudentPayment(params?: PaymentNavigationParams): void
   }
   if (params?.tabFilter) {
     search.set('invoiceType', params.tabFilter);
+  }
+  if (params?.autoOpenQr) {
+    search.set('autoOpenQr', '1');
   }
   const qs = search.toString();
   const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;

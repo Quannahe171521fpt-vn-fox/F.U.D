@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   accountApi,
   type AccountItem,
   type AccountDetail,
   type CreateAccountPayload,
+  type BatchImportPreviewResponse,
+  type BatchImportConfirmResponse,
+  type BatchImportPreviewRow,
 } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
 import { formatDateTime } from '../../utils/dateUtils';
@@ -96,7 +99,12 @@ const EMPTY_CREATE: CreateAccountPayload & { roles: string[] } = {
   roles: ['Student'],
 };
 
-type ModalKind = 'create' | 'detail' | 'roles' | 'suspend' | 'restore' | null;
+type ModalKind = 'create' | 'detail' | 'roles' | 'suspend' | 'restore' | 'import' | null;
+type ImportStep = 'upload' | 'preview' | 'complete';
+
+interface AccountManagementProps {
+  onGoToAudit?: () => void;
+}
 
 const Modal: React.FC<{ title: string; subtitle: string; onClose: () => void; maxWidth?: number; children: React.ReactNode }> = ({
   title,
@@ -205,7 +213,7 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   );
 };
 
-export const AccountManagement: React.FC = () => {
+export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudit }) => {
   const { currentUser } = useAuth();
 
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
@@ -235,6 +243,16 @@ export const AccountManagement: React.FC = () => {
   const [suspendReason, setSuspendReason] = useState('violation');
   const [suspendNotes, setSuspendNotes] = useState('');
   const [restoreReason, setRestoreReason] = useState('');
+
+  // Batch Import (OR-04 / UC34) state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importStep, setImportStep] = useState<ImportStep>('upload');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [importPreview, setImportPreview] = useState<BatchImportPreviewResponse | null>(null);
+  const [skipInvalidRows, setSkipInvalidRows] = useState(true);
+  const [importResult, setImportResult] = useState<BatchImportConfirmResponse | null>(null);
+  const [previewErrorsSnapshot, setPreviewErrorsSnapshot] = useState<BatchImportPreviewRow[]>([]);
 
   // Debounce tìm kiếm
   useEffect(() => {
@@ -281,6 +299,138 @@ export const AccountManagement: React.FC = () => {
     setModalError('');
     setSuccessMsg('');
     setModal('create');
+  };
+
+  const openImportModal = () => {
+    setImportStep('upload');
+    setImportFile(null);
+    setImportPreview(null);
+    setImportResult(null);
+    setPreviewErrorsSnapshot([]);
+    setSkipInvalidRows(true);
+    setModalError('');
+    setSuccessMsg('');
+    setModal('import');
+  };
+
+  const handleSelectImportFile = (file: File | null) => {
+    setModalError('');
+    if (!file) {
+      setImportFile(null);
+      return;
+    }
+    const ext = file.name.toLowerCase();
+    if (!ext.endsWith('.xlsx') && !ext.endsWith('.csv')) {
+      setModalError('Invalid file format or template. Please use the standard template (.xlsx or .csv, max 10 MB).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setModalError('Invalid file format or template. Please use the standard template (max 10 MB).');
+      return;
+    }
+    setImportFile(file);
+  };
+
+  const handleUploadAndPreview = async () => {
+    if (!importFile) {
+      setModalError('Vui lòng chọn file Excel (.xlsx) hoặc CSV (.csv) trước khi tiếp tục.');
+      return;
+    }
+    setSubmitting(true);
+    setModalError('');
+    try {
+      const preview = await accountApi.previewImport(importFile);
+      setImportPreview(preview);
+      setPreviewErrorsSnapshot(preview.rows.filter(r => !r.isValid));
+      setSkipInvalidRows(true);
+      setImportStep('preview');
+    } catch (err: any) {
+      setModalError(err.message || 'Không thể kiểm tra file đã tải lên.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmBatchImport = async () => {
+    if (!importPreview) return;
+    const validRows = importPreview.rows.filter(r => r.isValid);
+    if (validRows.length === 0) {
+      setModalError('Không có dòng hợp lệ nào để nhập vào hệ thống. Vui lòng sửa file và tải lại.');
+      return;
+    }
+    if (importPreview.errorRows > 0 && !skipInvalidRows) {
+      setModalError('File có dòng bị lỗi. Vui lòng tích chọn "Bỏ qua các dòng lỗi và chỉ nhập các dòng hợp lệ" hoặc tải lại file đã sửa.');
+      return;
+    }
+
+    setSubmitting(true);
+    setModalError('');
+    try {
+      const res = await accountApi.confirmImport({
+        skipInvalidRows: true,
+        totalScannedRows: importPreview.totalRows,
+        skippedErrorRows: importPreview.errorRows,
+        rows: validRows.map(r => ({
+          rowNumber: r.rowNumber,
+          username: r.username,
+          fullName: r.fullName,
+          email: r.email,
+          phone: r.phone,
+          gender: r.gender,
+          role: r.role,
+          password: r.password,
+        })),
+      });
+      setImportResult(res);
+      setImportStep('complete');
+      setSuccessMsg(`Đã nạp thành công ${res.createdCount} tài khoản từ file ${importPreview.fileName}.`);
+      await loadAccounts();
+    } catch (err: any) {
+      setModalError(err.message || 'Lỗi khi nhập dữ liệu vào hệ thống.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDownloadErrorCsv = () => {
+    const errRows = [
+      ...previewErrorsSnapshot,
+      ...(importResult?.skippedRows || []),
+    ];
+    if (errRows.length === 0) return;
+
+    const escapeCsv = (val?: string | number | null) => {
+      const s = String(val ?? '');
+      if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const header = 'RowNumber,Username,FullName,Email,Role,Gender,Phone,ErrorNotes';
+    const lines = errRows.map(r =>
+      [
+        r.rowNumber,
+        escapeCsv(r.username),
+        escapeCsv(r.fullName),
+        escapeCsv(r.email),
+        escapeCsv(r.role),
+        escapeCsv(r.gender),
+        escapeCsv(r.phone),
+        escapeCsv((r.errors || []).join(' | ')),
+      ].join(',')
+    );
+
+    const csvContent = '\uFEFF' + [header, ...lines].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'FUD_Import_Error_Rows.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
   };
 
   const openDetail = async (acc: AccountItem) => {
@@ -419,12 +569,29 @@ export const AccountManagement: React.FC = () => {
             Quản lý tài khoản người dùng
           </h1>
           <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
-            Tạo tài khoản, phân quyền vai trò, tạm ngưng và khôi phục tài khoản trong hệ thống KTX FUD
+            Tạo tài khoản, nạp dữ liệu ban đầu bằng Excel (OR-04), phân quyền vai trò, tạm ngưng và khôi phục tài khoản
           </p>
         </div>
-        <button type="button" style={primaryBtn} onClick={openCreate}>
-          + Tạo tài khoản
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            style={{
+              ...secondaryBtn,
+              backgroundColor: '#FFF7ED',
+              color: '#C2410C',
+              border: '1px solid #FDBA74',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+            onClick={openImportModal}
+          >
+            📥 Nhập từ Excel (OR-04)
+          </button>
+          <button type="button" style={primaryBtn} onClick={openCreate}>
+            + Tạo tài khoản
+          </button>
+        </div>
       </div>
 
       {errorMsg && <div className="violation-alert violation-alert-error">{errorMsg}</div>}
@@ -832,6 +999,483 @@ export const AccountManagement: React.FC = () => {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Modal Nhập tài khoản hàng loạt từ Excel / CSV (OR-04 / UC34) */}
+      {modal === 'import' && (
+        <Modal
+          title={
+            importStep === 'upload'
+              ? 'Bước 1/3: Tải lên file Excel / CSV nạp tài khoản'
+              : importStep === 'preview'
+              ? 'Bước 2/3: Xem trước kết quả kiểm tra dữ liệu'
+              : 'Bước 3/3: Hoàn tất nạp dữ liệu ban đầu'
+          }
+          subtitle="Nạp dữ liệu ban đầu trước kỳ đăng ký đầu tiên (OR-04 / UC34)"
+          onClose={closeModal}
+          maxWidth={importStep === 'preview' ? 960 : 640}
+        >
+          {/* Thanh tiến trình 3 bước */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr 1fr',
+              gap: 8,
+              marginBottom: 18,
+              padding: '10px 12px',
+              backgroundColor: '#F8FAFC',
+              borderRadius: 8,
+              border: '1px solid #E2E8F0',
+              fontSize: 12,
+              fontWeight: 700,
+            }}
+          >
+            <div style={{ color: importStep === 'upload' ? '#EA580C' : '#15803D' }}>
+              1. Upload file Excel / CSV
+            </div>
+            <div style={{ color: importStep === 'preview' ? '#EA580C' : importStep === 'complete' ? '#15803D' : '#94A3B8' }}>
+              2. Xem trước & Kiểm tra lỗi
+            </div>
+            <div style={{ color: importStep === 'complete' ? '#15803D' : '#94A3B8' }}>
+              3. Hoàn tất nhập dữ liệu
+            </div>
+          </div>
+
+          {modalErrorBox}
+
+          {/* BƯỚC 1: UPLOAD FILE */}
+          {importStep === 'upload' && (
+            <div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  backgroundColor: '#FFF7ED',
+                  border: '1px solid #FED7AA',
+                  borderRadius: 8,
+                  padding: '12px 16px',
+                  marginBottom: 16,
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ fontSize: 12.5, color: '#9A3412', lineHeight: 1.5 }}>
+                  <strong>File mẫu chuẩn (.xlsx):</strong> Gồm các cột{' '}
+                  <code>Username, FullName, Email, Role, Gender, Phone, Password</code>.
+                </div>
+                <button
+                  type="button"
+                  style={smallBtn('#EA580C', '#FFFFFF')}
+                  onClick={() => {
+                    accountApi.downloadImportTemplate().catch((err: any) => {
+                      setModalError(err.message || 'Không thể tải file mẫu');
+                    });
+                  }}
+                >
+                  ⬇ Tải file Excel mẫu (.xlsx)
+                </button>
+              </div>
+
+              {/* Khu vực Kéo & Thả file */}
+              <div
+                onDragOver={e => {
+                  e.preventDefault();
+                  setIsDraggingFile(true);
+                }}
+                onDragLeave={e => {
+                  e.preventDefault();
+                  setIsDraggingFile(false);
+                }}
+                onDrop={e => {
+                  e.preventDefault();
+                  setIsDraggingFile(false);
+                  const dropped = e.dataTransfer.files?.[0] || null;
+                  handleSelectImportFile(dropped);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                style={{
+                  border: `2px dashed ${isDraggingFile ? '#EA580C' : '#CBD5E1'}`,
+                  backgroundColor: isDraggingFile ? '#FFF7ED' : '#F8FAFC',
+                  borderRadius: 12,
+                  padding: '32px 20px',
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  marginBottom: 16,
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.csv"
+                  style={{ display: 'none' }}
+                  onChange={e => handleSelectImportFile(e.target.files?.[0] || null)}
+                />
+                <div style={{ fontSize: 32, marginBottom: 8 }}>📄</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
+                  {importFile ? `Đã chọn: ${importFile.name}` : 'Kéo & thả file Excel (.xlsx) hoặc CSV (.csv) vào đây'}
+                </div>
+                <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>
+                  {importFile
+                    ? `Dung lượng: ${(importFile.size / 1024).toFixed(1)} KB`
+                    : 'Hoặc bấm để chọn file từ máy tính của bạn (Tối đa 10 MB)'}
+                </div>
+                <button
+                  type="button"
+                  style={secondaryBtn}
+                  onClick={e => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  Chọn File
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" style={secondaryBtn} onClick={closeModal} disabled={submitting}>
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  style={{ ...primaryBtn, opacity: !importFile || submitting ? 0.6 : 1 }}
+                  disabled={!importFile || submitting}
+                  onClick={handleUploadAndPreview}
+                >
+                  {submitting ? 'Đang kiểm tra file...' : 'Tiếp tục →'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* BƯỚC 2: XEM TRƯỚC KẾT QUẢ KIỂM TRA (HỢP LỆ / LỖI) */}
+          {importStep === 'preview' && importPreview && (
+            <div>
+              {/* 3 Thẻ tổng hợp (Summary Cards) */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <div
+                  style={{
+                    backgroundColor: '#F8FAFC',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: 10,
+                    padding: '12px 16px',
+                  }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    Tổng số dòng đã quét
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
+                    {importPreview.totalRows}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: '#F0FDF4',
+                    border: '1px solid #86EFAC',
+                    borderRadius: 10,
+                    padding: '12px 16px',
+                  }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>
+                    Dòng hợp lệ (Sẵn sàng nhập)
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#15803D', marginTop: 2 }}>
+                    {importPreview.validRows}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: importPreview.errorRows > 0 ? '#FEF2F2' : '#F8FAFC',
+                    border: `1px solid ${importPreview.errorRows > 0 ? '#FCA5A5' : '#CBD5E1'}`,
+                    borderRadius: 10,
+                    padding: '12px 16px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: importPreview.errorRows > 0 ? '#991B1B' : '#64748B',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Dòng lỗi / Trùng lặp
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 22,
+                      fontWeight: 800,
+                      color: importPreview.errorRows > 0 ? '#DC2626' : '#64748B',
+                      marginTop: 2,
+                    }}
+                  >
+                    {importPreview.errorRows}
+                  </div>
+                </div>
+              </div>
+
+              {/* Cảnh báo MSG25 nếu có dòng lỗi */}
+              {importPreview.errorRows > 0 && (
+                <div
+                  style={{
+                    backgroundColor: '#FFFBEB',
+                    border: '1px solid #FCD34D',
+                    borderRadius: 8,
+                    padding: '12px 14px',
+                    fontSize: 12.5,
+                    color: '#92400E',
+                    marginBottom: 14,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <strong>Phát hiện {importPreview.errorRows} dòng có lỗi hoặc trùng lặp.</strong> Bạn có thể tích chọn{' '}
+                    <strong>bỏ qua dòng lỗi</strong> để chỉ nhập {importPreview.validRows} dòng hợp lệ, hoặc sửa lại file rồi tải lên lại.
+                  </div>
+                  <button
+                    type="button"
+                    style={smallBtn('#FEF3C7', '#92400E', '1px solid #F59E0B')}
+                    onClick={handleDownloadErrorCsv}
+                  >
+                    ⬇ Tải danh sách dòng lỗi (.csv)
+                  </button>
+                </div>
+              )}
+
+              {/* Bảng xem trước chi tiết từng dòng */}
+              <div
+                className="fud-table-wrapper"
+                style={{ maxHeight: '340px', overflowY: 'auto', marginBottom: 14, border: '1px solid #E2E8F0', borderRadius: 8 }}
+              >
+                <table className="fud-table" style={{ fontSize: 12.5 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ width: '55px' }}>Dòng</th>
+                      <th style={{ width: '13%' }}>Mã định danh</th>
+                      <th style={{ width: '18%' }}>Họ và tên</th>
+                      <th style={{ width: '21%' }}>Email</th>
+                      <th style={{ width: '11%' }}>Vai trò</th>
+                      <th style={{ width: '12%' }}>Trạng thái</th>
+                      <th>Ghi chú kiểm tra / Lỗi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.rows.map(row => (
+                      <tr
+                        key={row.rowNumber}
+                        style={{
+                          backgroundColor: row.isValid ? '#FFFFFF' : '#FEF2F2',
+                        }}
+                      >
+                        <td style={{ fontWeight: 700, color: '#475569' }}>#{row.rowNumber}</td>
+                        <td style={{ fontWeight: 700, color: '#C2410C' }}>{row.username || '—'}</td>
+                        <td>{row.fullName || '—'}</td>
+                        <td>{row.email || '—'}</td>
+                        <td>{ROLE_LABELS[row.role] || row.role || '—'}</td>
+                        <td>
+                          {row.isValid ? (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '3px 8px',
+                                borderRadius: 9999,
+                                backgroundColor: '#DCFCE7',
+                                color: '#15803D',
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              ✓ Hợp lệ
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '3px 8px',
+                                borderRadius: 9999,
+                                backgroundColor: '#FEE2E2',
+                                color: '#B91C1C',
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              ✕ Lỗi
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ color: row.isValid ? '#15803D' : '#B91C1C', fontSize: 12 }}>
+                          {row.isValid ? 'Sẵn sàng nhập vào hệ thống' : row.errors.join('; ')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Checkbox Bỏ qua dòng lỗi */}
+              {importPreview.errorRows > 0 && (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: '#0F172A',
+                    cursor: 'pointer',
+                    marginBottom: 16,
+                    padding: '10px 12px',
+                    backgroundColor: '#F8FAFC',
+                    borderRadius: 8,
+                    border: '1px solid #CBD5E1',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={skipInvalidRows}
+                    onChange={e => setSkipInvalidRows(e.target.checked)}
+                  />
+                  Bỏ qua {importPreview.errorRows} dòng lỗi và chỉ nhập {importPreview.validRows} dòng hợp lệ (Skip invalid rows)
+                </label>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  style={secondaryBtn}
+                  disabled={submitting}
+                  onClick={() => {
+                    setImportStep('upload');
+                    setModalError('');
+                  }}
+                >
+                  ← Hủy / Tải lại file khác
+                </button>
+
+                <button
+                  type="button"
+                  style={{
+                    ...primaryBtn,
+                    backgroundColor: '#15803D',
+                    opacity:
+                      submitting ||
+                      importPreview.validRows === 0 ||
+                      (importPreview.errorRows > 0 && !skipInvalidRows)
+                        ? 0.5
+                        : 1,
+                  }}
+                  disabled={
+                    submitting ||
+                    importPreview.validRows === 0 ||
+                    (importPreview.errorRows > 0 && !skipInvalidRows)
+                  }
+                  onClick={handleConfirmBatchImport}
+                >
+                  {submitting
+                    ? 'Đang nhập dữ liệu...'
+                    : `✓ Xác nhận nhập dữ liệu (${importPreview.validRows} dòng hợp lệ)`}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* BƯỚC 3: MÀN HÌNH HOÀN TẤT */}
+          {importStep === 'complete' && importResult && (
+            <div style={{ textAlign: 'center', padding: '12px 8px' }}>
+              <div
+                style={{
+                  width: 60,
+                  height: 60,
+                  borderRadius: '50%',
+                  backgroundColor: '#DCFCE7',
+                  color: '#15803D',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 30,
+                  fontWeight: 800,
+                  margin: '0 auto 14px',
+                  border: '2px solid #86EFAC',
+                }}
+              >
+                ✓
+              </div>
+              <h3 style={{ fontSize: 20, fontWeight: 800, color: '#0F172A', margin: '0 0 6px' }}>
+                Hoàn tất nạp dữ liệu tài khoản!
+              </h3>
+              <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 20px' }}>
+                Các tài khoản hợp lệ đã được tạo với trạng thái <strong>Hoạt động (Active)</strong> và ghi nhận vào Nhật ký kiểm toán (Audit Log).
+              </p>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: 12,
+                  marginBottom: 20,
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: 10, padding: '12px 16px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B' }}>TỔNG SỐ DÒNG</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>{importResult.totalRows}</div>
+                </div>
+                <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: 10, padding: '12px 16px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#166534' }}>ĐÃ TẠO THÀNH CÔNG</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#15803D' }}>{importResult.createdCount}</div>
+                </div>
+                <div style={{ backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 10, padding: '12px 16px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#991B1B' }}>ĐÃ BỎ QUA (DÒNG LỖI)</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#DC2626' }}>{importResult.skippedCount}</div>
+                </div>
+              </div>
+
+              {(previewErrorsSnapshot.length > 0 || (importResult.skippedRows && importResult.skippedRows.length > 0)) && (
+                <div style={{ marginBottom: 18 }}>
+                  <button
+                    type="button"
+                    style={smallBtn('#FFF7ED', '#C2410C', '1px solid #FDBA74')}
+                    onClick={handleDownloadErrorCsv}
+                  >
+                    ⬇ Tải xuống danh sách các dòng bị lỗi (.csv)
+                  </button>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                {onGoToAudit && (
+                  <button
+                    type="button"
+                    style={secondaryBtn}
+                    onClick={() => {
+                      closeModal();
+                      onGoToAudit();
+                    }}
+                  >
+                    📜 Xem nhật ký kiểm toán (Audit Log)
+                  </button>
+                )}
+                <button type="button" style={primaryBtn} onClick={closeModal}>
+                  Quay lại danh sách tài khoản
+                </button>
+              </div>
+            </div>
+          )}
         </Modal>
       )}
     </div>

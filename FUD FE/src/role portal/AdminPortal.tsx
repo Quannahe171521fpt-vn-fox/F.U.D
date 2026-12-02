@@ -40,7 +40,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onLogout }) => {
       {/* Vùng nội dung chính */}
       <main className="manager-main-content">
         {activeTab === 'accounts' ? (
-          <AccountManagement />
+          <AccountManagement onGoToAudit={() => setActiveTab('audit')} />
         ) : activeTab === 'audit' ? (
           <AuditLogPage />
         ) : (

@@ -59,11 +59,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     const invId = Number(search.get('invoiceId') || 0);
     const srcType = search.get('sourceType') || undefined;
     const srcId = Number(search.get('sourceId') || 0);
+    const autoOpenQr = search.get('autoOpenQr') === '1';
     if (invId > 0 || (srcType && srcId > 0) || window.location.pathname.includes('/payment')) {
       setPaymentNavParams({
         invoiceId: invId > 0 ? invId : undefined,
         sourceType: srcType,
         sourceId: srcId > 0 ? srcId : undefined,
+        autoOpenQr,
       });
       setActiveTab('payment');
     }

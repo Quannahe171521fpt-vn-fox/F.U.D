@@ -31,11 +31,12 @@ export async function loginWithCredentials(account: string, password: string) {
 }
 
 export async function loginWithGoogle(idToken: string) {
+  const cleanToken = (idToken || '').trim().replace(/^["']+|["']+$/g, '');
   const res = await fetch(`${env.apiBaseUrl}/auth/google-login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ idToken }),
+    body: JSON.stringify({ idToken: cleanToken }),
   });
 
   const json = await parseAuthResponse(res, 'Lỗi máy chủ khi đăng nhập Google');
