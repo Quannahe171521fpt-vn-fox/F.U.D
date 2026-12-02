@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   keepingApi,
+  paymentApi,
   navigateToStudentPayment,
   type KeepingEligibility,
   type KeepingRequestResult,
+  type PaymentTransactionDto,
 } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
@@ -96,12 +98,21 @@ export const StudentKeepingPage: React.FC = () => {
     try {
       const created = await keepingApi.create(true);
       if (created.requiresPayment) {
+        let initialTransaction: PaymentTransactionDto | undefined;
+        if (created.invoiceId && created.invoiceId > 0) {
+          try {
+            initialTransaction = await paymentApi.createTransaction([created.invoiceId]);
+          } catch {
+            // Fallback: ChoosePaidItemPage will create/resume QR while showing the QR loading view
+          }
+        }
         navigateToStudentPayment({
           invoiceId: created.invoiceId,
           sourceType: 'Keeping',
           sourceId: created.requestId,
           tabFilter: 'RoomFee',
           autoOpenQr: true,
+          initialTransaction,
         });
         return;
       }
