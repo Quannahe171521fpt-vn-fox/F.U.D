@@ -7,7 +7,7 @@ import { CheckoutSettlementPage } from './CheckoutSettlementPage';
 import { formatDateTime } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import {
   type DBRequestType,
   type DBRequestStatus,
@@ -112,9 +112,9 @@ export const ManagerRequestManagement: React.FC = () => {
     loadRequests(true);
   }, [filterStatus, filterType]);
 
-  useIdleAwarePolling(() => {
-    void loadRequests(false);
-  }, 15000);
+  useRealtimeRefresh(['Request', 'Invoice'], () => loadRequests(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleOpenProcess = async (req: RequestItemDto) => {
     setSelectedRequest(req);
@@ -250,6 +250,7 @@ export const ManagerRequestManagement: React.FC = () => {
       setSuccessMsg(`Đã cập nhật trạng thái đơn ${selectedRequest.requestCode} thành "${REQUEST_STATUS_LABELS[decision as DBRequestStatus] || decision}" thành công.`);
       handleCloseModal();
       await loadRequests();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi cập nhật trạng thái đơn');
     } finally {
@@ -278,6 +279,7 @@ export const ManagerRequestManagement: React.FC = () => {
       );
       handleCloseModal();
       await loadRequests();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi hoàn tất chuyển giường');
     } finally {

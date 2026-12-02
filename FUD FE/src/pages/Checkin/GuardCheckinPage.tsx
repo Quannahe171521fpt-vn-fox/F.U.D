@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { Pagination } from '../../components/Pagination';
 import {
   checkinApi,
   facilityCommonApi,
@@ -9,6 +10,7 @@ import {
   type RoomEquipmentCheckin,
   type CheckinHandoverDetail,
 } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/checkin.css';
 import '../../styles/violation.css';
 
@@ -27,6 +29,8 @@ const CONDITION_LABELS: Record<'Good' | 'Damaged' | 'Missing', string> = {
   Damaged: 'Hư hỏng',
   Missing: 'Thiếu',
 };
+
+const PAGE_SIZE = 10;
 
 export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavigateHistory }) => {
   const { currentUser } = useAuth();
@@ -51,6 +55,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   const [completedHandover, setCompletedHandover] = useState<CheckinHandoverDetail | null>(null);
   const [historyList, setHistoryList] = useState<CheckinHandoverDetail[]>([]);
   const [viewingHandover, setViewingHandover] = useState<CheckinHandoverDetail | null>(null);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // UI feedback
   const [loading, setLoading] = useState<boolean>(false);
@@ -88,9 +93,11 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   }, [selectedBlockId]);
 
   // Load Pending Students or History when filters or mode change
-  const loadData = async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const loadData = async (showLoadingIndicator = true) => {
+    if (showLoadingIndicator) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const bId = selectedBlockId ? parseInt(selectedBlockId, 10) : undefined;
       const rId = selectedRoomId ? parseInt(selectedRoomId, 10) : undefined;
@@ -111,13 +118,18 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         setHistoryList(list);
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Không thể tải dữ liệu Check-in.');
+      if (showLoadingIndicator) {
+        setErrorMsg(err.message || 'Không thể tải dữ liệu Check-in.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     setSelectedStudent(null);
     setCompletedHandover(null);
     setViewingHandover(null);
@@ -125,8 +137,14 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setModalErrorMsg('');
     setErrorMsg('');
     setSuccessMsg('');
-    loadData();
+    void loadData(true);
   }, [mode, selectedBlockId, selectedRoomId]);
+
+  useRealtimeRefresh(['Checkin', 'Booking'], () => {
+    if (!selectedStudent) {
+      void loadData(false);
+    }
+  });
 
   const closeCreateModal = () => {
     if (submitting) return;
@@ -257,6 +275,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         search: searchKeyword.trim() || undefined,
       });
       setPendingStudents(updatedPending);
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setModalErrorMsg(err.message || 'Lỗi khi hoàn tất biên bản Check-in.');
     } finally {
@@ -282,6 +301,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
       setSuccessMsg(
         `Đã xác nhận hoàn tất Check-in (Confirm check-in -> Save record & Bed Occupied) cho sinh viên ${updated.studentName} (${updated.studentCode})! Biên bản đã chuyển cho Ban Quản lý kiểm tra (Check record).`
       );
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi xác nhận hoàn tất Check-in.');
     } finally {
@@ -393,6 +413,16 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   };
 
   const now = new Date();
+  const safePendingPage = Math.min(currentPage, Math.max(1, Math.ceil(pendingStudents.length / PAGE_SIZE)));
+  const pagedPendingStudents = pendingStudents.slice(
+    (safePendingPage - 1) * PAGE_SIZE,
+    safePendingPage * PAGE_SIZE
+  );
+  const safeHistoryPage = Math.min(currentPage, Math.max(1, Math.ceil(historyList.length / PAGE_SIZE)));
+  const pagedHistoryList = historyList.slice(
+    (safeHistoryPage - 1) * PAGE_SIZE,
+    safeHistoryPage * PAGE_SIZE
+  );
 
   return (
     <div className="checkin-page-wrapper">
@@ -469,7 +499,14 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
             />
           </div>
 
-          <button type="button" className="btn-secondary" onClick={loadData}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setCurrentPage(1);
+              void loadData(true);
+            }}
+          >
             {loading ? 'Đang tải...' : 'Tìm kiếm'}
           </button>
         </div>
@@ -500,7 +537,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       </td>
                     </tr>
                   ) : (
-                    pendingStudents.map(st => {
+                    pagedPendingStudents.map(st => {
                       const isBlocked = st.canCheckin === false;
                       const isSelected =
                         selectedStudent?.studentId === st.studentId && selectedStudent?.bedId === st.bedId;
@@ -581,6 +618,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={safePendingPage}
+              totalItems={pendingStudents.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemName="sinh viên"
+            />
           </div>
         )}
       </div>
@@ -863,7 +907,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       </td>
                     </tr>
                   ) : (
-                    historyList.map(h => (
+                    pagedHistoryList.map(h => (
                       <tr
                         key={h.id}
                         className={viewingHandover?.id === h.id ? 'selected-row' : ''}
@@ -930,6 +974,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={safeHistoryPage}
+              totalItems={historyList.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemName="biên bản"
+            />
           </div>
 
           {viewingHandover && (

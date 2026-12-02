@@ -7,6 +7,7 @@ import {
   type NotificationItem,
   type NotificationReadStatusFilter,
 } from '../../services/api';
+import { subscribeNotificationRealtime } from '../../services/notificationRealtime';
 import { formatDateTime } from '../../utils/dateUtils';
 import {
   getNotificationCategoryMeta,
@@ -54,6 +55,26 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
   const [selectedItem, setSelectedItem] = useState<NotificationItem | null>(null);
 
   const requestSeqRef = useRef(0);
+  const unreadCountRef = useRef(0);
+
+  useEffect(() => {
+    unreadCountRef.current = unreadCount;
+  }, [unreadCount]);
+
+  useEffect(() => {
+    return subscribeNotificationRealtime({
+      onUnreadCountUpdated: ({ unreadCount: nextUnread }) => {
+        const normalized = Math.max(0, nextUnread);
+        if (normalized !== unreadCountRef.current) {
+          setUnreadCount(normalized);
+          setReloadToken((t) => t + 1);
+        }
+      },
+      onReconnected: () => {
+        setReloadToken((t) => t + 1);
+      },
+    });
+  }, []);
 
   const categoryOptions = useMemo(
     () => getNotificationFilterCategories(userRole),

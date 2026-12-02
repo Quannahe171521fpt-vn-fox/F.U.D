@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ewApi, navigateToStudentPayment, type StudentTermOptionDto, type StudentEwReportDto, type StudentEwMonthlyRowDto } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/management.css';
 
 export const StudentEwUsagePage: React.FC = () => {

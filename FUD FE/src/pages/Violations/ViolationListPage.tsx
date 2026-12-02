@@ -5,7 +5,7 @@ import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -50,10 +50,9 @@ export const ViolationListPage: React.FC = () => {
     loadViolations(true);
   }, []);
 
-  // Tự động polling cập nhật danh sách vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadViolations(false);
-  }, 15000, { immediate: false });
+  useRealtimeRefresh(['Violation', 'Request'], () => loadViolations(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const filteredViolations = violations
     .filter(v => {
