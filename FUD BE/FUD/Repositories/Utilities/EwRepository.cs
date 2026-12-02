@@ -250,6 +250,56 @@ namespace FUD.Repositories.Utilities
             return grouped;
         }
 
+        public async Task EnsureCurrentBillingPeriodAsync(DateOnly? referenceDate = null)
+        {
+            var today = referenceDate ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+
+            var alreadyExists = await _ctx.BillingPeriods
+                .AsNoTracking()
+                .AnyAsync(bp => bp.TargetMonth == today.Month && bp.TargetYear == today.Year);
+
+            if (alreadyExists)
+            {
+                return;
+            }
+
+            var activeTerm = await _ctx.Terms
+                .AsNoTracking()
+                .Where(t => t.StartDate <= today && t.EndDate >= today)
+                .OrderByDescending(t => t.StartDate)
+                .FirstOrDefaultAsync();
+
+            if (activeTerm == null)
+            {
+                return;
+            }
+
+            var newPeriod = new BillingPeriod
+            {
+                TermId = activeTerm.Id,
+                TargetMonth = today.Month,
+                TargetYear = today.Year,
+                Status = "Open"
+            };
+
+            await _ctx.BillingPeriods.AddAsync(newPeriod);
+            try
+            {
+                await _ctx.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                _ctx.Entry(newPeriod).State = EntityState.Detached;
+                var createdConcurrently = await _ctx.BillingPeriods
+                    .AsNoTracking()
+                    .AnyAsync(bp => bp.TargetMonth == today.Month && bp.TargetYear == today.Year);
+                if (!createdConcurrently)
+                {
+                    throw;
+                }
+            }
+        }
+
         public async Task<List<BillingPeriod>> GetAllBillingPeriodsAsync()
         {
             return await _ctx.BillingPeriods
