@@ -2995,10 +2995,8 @@ namespace FUD.Services.Requests
                         bool isCheckoutMonth = (y == checkoutTargetYM.Year && m == checkoutTargetYM.Month);
                         bool isPartialMonth = stayedDays < daysInMonth;
 
-                        // Quy tắc 1b: Định mức tháng lẻ = Định mức tháng × (số ngày ở / số ngày thực của tháng)
-                        decimal appliedQuota = isPartialMonth
-                            ? Math.Round(baseMonthlyQuota * stayedDays / daysInMonth, 2, MidpointRounding.AwayFromZero)
-                            : baseMonthlyQuota;
+                        // Định mức hàng tháng của sinh viên luôn cố định (Điện: 50 kWh/tháng, Nước: 3 m³/tháng)
+                        decimal appliedQuota = baseMonthlyQuota;
 
                         List<MeterReading> monthSegments;
                         if (isCheckoutMonth)

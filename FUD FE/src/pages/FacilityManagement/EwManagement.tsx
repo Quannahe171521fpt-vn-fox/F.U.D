@@ -1647,11 +1647,6 @@ export const EwManagement: React.FC = () => {
             )}
           </div>
 
-          {/* Kết quả banner */}
-          <div style={{ fontSize: '18px', fontWeight: 700, color: '#1D4ED8', margin: '4px 0 0 2px' }}>
-            Kết quả: <span style={{ fontWeight: 800 }}>{filteredUsageRows.length}</span>
-          </div>
-
           {/* Usage table */}
           <div
             style={{

@@ -4,7 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { CheckoutSettlementPage } from './CheckoutSettlementPage';
-import { formatDateTime } from '../../utils/dateUtils';
+import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
 import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
@@ -1013,89 +1013,22 @@ export const ManagerRequestManagement: React.FC = () => {
                 <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ backgroundColor: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 13, lineHeight: 1.6 }}>
                     <div style={{ fontWeight: 700, color: '#9A3412', marginBottom: 4 }}>
-                      Thông tin Trả phòng KTX (Check-out)
+                      Thông tin Trả phòng KTX
                     </div>
                     <div>
-                      <strong>Phòng / Giường trả:</strong> {co.dormName} · {co.blockName} · P.{co.roomNumber} · Giường <strong>{co.bedCode}</strong>
+                      <strong>Giường:</strong> {co.bedCode}
                     </div>
                     <div>
-                      <strong>Ngày dự kiến trả phòng:</strong> {co.expectedCheckOutDate}
+                      <strong>Ngày trả phòng:</strong>  {formatDate(co.expectedCheckOutDate)}
                       {co.actualCheckOutDate && <> · <strong>Ngày trả thực tế:</strong> {co.actualCheckOutDate}</>}
                     </div>
                     {co.assignedGuardName && (
                       <div>
-                        <strong>Bảo vệ phụ trách:</strong> {co.assignedGuardName} ({co.assignedGuardCode || 'Guard'})
+                        <strong>Bảo vệ:</strong> {co.assignedGuardName} ({co.assignedGuardCode || 'Guard'})
                       </div>
                     )}
                   </div>
 
-                  {co.handover && (
-                    <div style={{ backgroundColor: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '8px', padding: '12px', fontSize: 12.5, lineHeight: 1.6 }}>
-                      <div style={{ fontWeight: 700, color: '#047857', marginBottom: 6 }}>
-                        Biên bản Kiểm tra trả phòng của Bảo vệ ({co.handover.handoverCode})
-                      </div>
-                      <div>
-                        <strong>Người lập:</strong> {co.handover.inspectorName} · <strong>Đồ cá nhân:</strong> Đã xác nhận dọn sạch ·{' '}
-                        <strong>Thời gian:</strong> {formatDateTime(co.handover.completedTime || '')}
-                      </div>
-                      {co.meterReadings && co.meterReadings.length > 0 && (
-                        <div style={{ marginTop: 6 }}>
-                          <strong>Chỉ số Điện &amp; Nước chốt trả phòng:</strong>
-                          {co.meterReadings.map((mr) => (
-                            <div key={mr.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 3 }}>
-                              <span>
-                                • {mr.meterType === 'Electricity' ? 'Điện' : 'Nước'}: {mr.previousValue} → <strong>{mr.currentValue}</strong> (Dùng {mr.consumption}, chia {mr.residentCount} SV:{' '}
-                                <strong>{mr.studentShareCost.toLocaleString('vi-VN')} đ</strong>)
-                              </span>
-                              {mr.evidenceImageUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setMeterLightbox({
-                                      url: mr.evidenceImageUrl!,
-                                      title: `Ảnh công tơ ${mr.meterType === 'Electricity' ? 'Điện' : 'Nước'} — P.${co.roomNumber}`,
-                                      subtitle: `Chỉ số: ${mr.previousValue} → ${mr.currentValue}`,
-                                    })
-                                  }
-                                  style={{
-                                    padding: '2px 8px',
-                                    borderRadius: 6,
-                                    border: '1px solid #BFDBFE',
-                                    background: '#EFF6FF',
-                                    color: '#1D4ED8',
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  Xem ảnh công tơ
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      <div style={{ marginTop: 6 }}>
-                        <strong>Bồi thường thiết bị:</strong> {(co.equipmentCompensationAmount ?? co.handover.totalCompensation).toLocaleString('vi-VN')} đ
-                      </div>
-                      {co.handover.items.filter(i => i.itemCondition !== 'Good').length > 0 && (
-                        <div style={{ marginTop: 4, paddingLeft: 10 }}>
-                          {co.handover.items
-                            .filter(i => i.itemCondition !== 'Good')
-                            .map(i => (
-                              <div key={i.id}>
-                                • {i.equipmentName} ({i.equipmentCode}): <strong>{i.itemCondition}</strong> — {i.compensationAmount.toLocaleString('vi-VN')} đ {i.description ? `(${i.description})` : ''}
-                              </div>
-                            ))}
-                        </div>
-                      )}
-                      {co.totalOutstandingAmount != null && (
-                        <div style={{ marginTop: 6, color: '#991B1B', fontWeight: 700 }}>
-                          Tổng công nợ phát sinh trả phòng (điện/nước + bồi thường): {co.totalOutstandingAmount.toLocaleString('vi-VN')} đ
-                        </div>
-                      )}
-                    </div>
-                  )}
 
                   {co.invoices && co.invoices.length > 0 && (
                     <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '10px 12px', fontSize: 12.5 }}>
@@ -1123,7 +1056,7 @@ export const ManagerRequestManagement: React.FC = () => {
             {/* Lý do / Căn cứ sinh viên trình bày */}
             <div style={{ marginBottom: 16 }}>
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Nội dung đề xuất / Căn cứ của sinh viên:
+                Lý do:
               </div>
               <div style={{ backgroundColor: '#F1F5F9', padding: '12px', borderRadius: '6px', fontSize: '13px', wordBreak: 'break-word', whiteSpace: 'pre-line' }}>
                 {selectedRequest.reason || 'Không có mô tả chi tiết'}

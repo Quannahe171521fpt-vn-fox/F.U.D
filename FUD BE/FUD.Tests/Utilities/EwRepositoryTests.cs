@@ -426,5 +426,184 @@ public class EwRepositoryTests
         report.Rows.Should().Contain(r => r.RawType == "Electricity" && r.YourOverUsage == 190.00m && r.YourOverUsagePayment == 665000m);
     }
 
+    [Fact]
+    public async Task GetLatestReadingBeforePeriodAsync_WhenMidMonthCheckoutCutoffExistsAfterPriorPeriod_ReturnsCheckoutReading3626_8InsteadOf470()
+    {
+        // Arrange: Phòng 101R chốt tháng 10 = 470, giữa tháng 11 có SV Check-out chốt công tơ = 3626.8 (BillingPeriodId = null)
+        using var ctx = CreateInMemoryContext();
+        var (_, periodOct, periodNov, _, roomR) = await SeedStandardDormAndTermAsync(ctx);
+
+        await ctx.MeterReadings.AddRangeAsync(
+            new MeterReading
+            {
+                Id = 10,
+                BillingPeriodId = periodOct.Id,
+                RoomId = roomR.Id,
+                MeterType = "Electricity",
+                PreviousValue = 289m,
+                CurrentValue = 470m,
+                Consumption = 181m,
+                Source = "Import",
+                Status = "Recorded",
+                RecordedById = 10,
+                RecordedTime = new DateTime(2026, 11, 1, 1, 0, 0, DateTimeKind.Utc)
+            },
+            new MeterReading
+            {
+                Id = 11,
+                BillingPeriodId = null,
+                CheckoutRequestId = 12,
+                RoomId = roomR.Id,
+                MeterType = "Electricity",
+                PreviousValue = 470m,
+                CurrentValue = 3626.8m,
+                Consumption = 3156.8m,
+                Source = "Handover",
+                Status = "Recorded",
+                RecordedById = 10,
+                RecordedTime = new DateTime(2026, 11, 15, 8, 0, 0, DateTimeKind.Utc)
+            });
+        await ctx.SaveChangesAsync();
+
+        var sut = new EwRepository(ctx);
+
+        // Act: Khi Bảo vệ mở màn nhập chỉ số định kỳ Tháng 11/2026
+        var latestOld = await sut.GetLatestReadingBeforePeriodAsync(roomR.Id, "Electricity", periodNov.TargetMonth, periodNov.TargetYear);
+        var periodicNovReading = await sut.GetReadingForPeriodAsync(periodNov.Id, roomR.Id, "Electricity");
+
+        // Assert: Chỉ số cũ phải là 3626.8 (mốc Check-out), nhưng kỳ tháng 11 vẫn chưa tính là đã chốt để cho phép chốt lần 2 ngày 30
+        latestOld.Should().NotBeNull();
+        latestOld!.CurrentValue.Should().Be(3626.8m);
+        latestOld.CheckoutRequestId.Should().Be(12);
+        periodicNovReading.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CalculateAndPublishRoomSurchargeAndStudentReport_WhenRoommateCheckedOutMidMonth_SplitsByPersonDaysAndConsolidatesTermInvoice()
+    {
+        // Arrange: Phòng 01L có 2 SV (701 Check-out ngày 15/11/2026 -> Status = Ended, 702 ở hết tháng -> Active)
+        // Tháng 10: Điện 120 kWh (chia 2 SV = 60 kWh/người)
+        // Tháng 11 chặng 1 (01/11–15/11, Check-out SV 701): 120 -> 180 = 60 kWh (chia 2 SV = 30 kWh/người)
+        // Tháng 11 chặng 2 (16/11–30/11, chốt cuối tháng): 180 -> 250 = 70 kWh (chỉ còn SV 702 ở = 70 kWh cho SV 702, 0 kWh cho SV 701)
+        using var ctx = CreateInMemoryContext();
+        var (term, periodOct, periodNov, roomL, _) = await SeedStandardDormAndTermAsync(ctx);
+        await SeedCheckedInStudentsAsync(ctx, roomL.Id, term.Id, 701, 702);
+
+        var res701 = await ctx.Residencies.FirstAsync(r => r.StudentId == 701);
+        res701.CheckInDate = new DateOnly(2026, 9, 1);
+        res701.Status = "Ended";
+        res701.ActualCheckOutDate = new DateOnly(2026, 11, 15);
+
+        var res702 = await ctx.Residencies.FirstAsync(r => r.StudentId == 702);
+        res702.CheckInDate = new DateOnly(2026, 9, 1);
+
+        var coReqEntity = new Request
+        {
+            Id = 88,
+            StudentId = 701,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Completed",
+            CreatedTime = new DateTime(2026, 11, 10)
+        };
+        var coDetail = new CheckoutRequest
+        {
+            RequestId = 88,
+            ResidencyId = res701.Id,
+            ExpectedCheckOutDate = new DateOnly(2026, 11, 15),
+            Residency = res701,
+            Request = coReqEntity
+        };
+        coReqEntity.CheckoutRequest = coDetail;
+        await ctx.Requests.AddAsync(coReqEntity);
+        await ctx.CheckoutRequests.AddAsync(coDetail);
+
+        await ctx.MeterReadings.AddRangeAsync(
+            new MeterReading
+            {
+                Id = 21,
+                BillingPeriodId = periodOct.Id,
+                RoomId = roomL.Id,
+                MeterType = "Electricity",
+                PreviousValue = 0m,
+                CurrentValue = 120m,
+                Consumption = 120m,
+                Source = "Manual",
+                Status = "Recorded",
+                RecordedById = 10,
+                RecordedTime = new DateTime(2026, 10, 31, 8, 0, 0, DateTimeKind.Utc)
+            },
+            new MeterReading
+            {
+                Id = 22,
+                BillingPeriodId = null,
+                CheckoutRequestId = 88,
+                CheckoutRequest = coDetail,
+                RoomId = roomL.Id,
+                MeterType = "Electricity",
+                PreviousValue = 120m,
+                CurrentValue = 180m,
+                Consumption = 60m,
+                Source = "Handover",
+                Status = "Recorded",
+                RecordedById = 10,
+                RecordedTime = new DateTime(2026, 11, 15, 8, 0, 0, DateTimeKind.Utc)
+            },
+            new MeterReading
+            {
+                Id = 23,
+                BillingPeriodId = periodNov.Id,
+                RoomId = roomL.Id,
+                MeterType = "Electricity",
+                PreviousValue = 180m,
+                CurrentValue = 250m,
+                Consumption = 70m,
+                Source = "Manual",
+                Status = "Recorded",
+                RecordedById = 10,
+                RecordedTime = new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)
+            });
+        await ctx.SaveChangesAsync();
+
+        var sut = new EwRepository(ctx);
+
+        // Act 1: Báo cáo EW của SV 701 (đã Check-out ngày 15/11)
+        var reportCheckedOut = await sut.GetStudentEwReportAsync(701, term.Id);
+
+        // Act 2: Báo cáo EW của SV 702 (ở lại hết tháng 11) + phát hành hóa đơn gộp kỳ
+        var reportRemaining = await sut.GetStudentEwReportAsync(702, term.Id);
+        await sut.CalculateAndPublishRoomSurchargeAsync(periodOct.Id, roomL.Id);
+        await sut.CalculateAndPublishRoomSurchargeAsync(periodNov.Id, roomL.Id);
+
+        // Assert 1: SV 701 thấy rõ cả tháng 10 (60 kWh / định mức 50) VÀ đợt Check-out tháng 11 (30 kWh / định mức cố định 50)
+        // Tổng dùng = 90 kWh, Tổng định mức 2 tháng = 100 kWh -> Trong định mức (Vượt 0 kWh = 0 đ, KHÔNG bị cộng 70 kWh chặng sau khi rời phòng)
+        reportCheckedOut.Should().NotBeNull();
+        reportCheckedOut!.IsCheckedOut.Should().BeTrue();
+        reportCheckedOut.NumberOfCheckedInResidents.Should().Be(2);
+        reportCheckedOut.Rows.Should().HaveCount(2);
+        reportCheckedOut.Rows.Should().Contain(r => r.TargetMonth == 11 && r.IsCheckoutCutoff && r.YourUsage == 30m && r.QuotaMonthly == 50m);
+        reportCheckedOut.TotalElectricUsage.Should().Be(90m);
+        reportCheckedOut.TotalElectricQuota.Should().Be(100m);
+        reportCheckedOut.TotalElectricOverUsage.Should().Be(0m);
+        reportCheckedOut.ElectricOverUsagePayment.Should().Be(0m);
+
+        // Assert 2: SV 702 có Tháng 10 = 60 kWh (chia 2 SV, không bị chia cho 1 SV!) + Tháng 11 = 30 + 70 = 100 kWh
+        // Tổng dùng = 160 kWh, Tổng định mức 2 tháng = 100 kWh -> Vượt 60 kWh * 3000 = 180,000 đ
+        reportRemaining.Should().NotBeNull();
+        reportRemaining!.NumberOfCheckedInResidents.Should().Be(2);
+        reportRemaining.TotalElectricUsage.Should().Be(160m);
+        reportRemaining.TotalElectricQuota.Should().Be(100m);
+        reportRemaining.TotalElectricOverUsage.Should().Be(60m);
+        reportRemaining.ElectricOverUsagePayment.Should().Be(180000m);
+
+        // Assert 3: Chỉ có ĐÚNG 1 hóa đơn điện nước tổng hợp cả kỳ Unpaid cho SV 702 (khớp 180,000 đ), SV 701 không bị lập hóa đơn định kỳ
+        var activeUtilInvoices = await ctx.Invoices
+            .Where(i => i.InvoiceType == "Utility" && i.Status == "Unpaid")
+            .ToListAsync();
+        activeUtilInvoices.Should().ContainSingle();
+        activeUtilInvoices[0].StudentId.Should().Be(702);
+        activeUtilInvoices[0].Amount.Should().Be(180000m);
+    }
+
     #endregion
 }

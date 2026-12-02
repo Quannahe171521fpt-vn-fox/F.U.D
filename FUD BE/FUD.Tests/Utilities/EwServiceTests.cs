@@ -888,5 +888,67 @@ public class EwServiceTests
         actualReport.Should().BeSameAs(report);
     }
 
+    [Fact]
+    public async Task GetBlockProgressAndFormDataAsync_WhenCheckoutCutoff3626_8Recorded_ReturnsOldReading3626_8AndKeepsBlockIncompleteForDay30Entry()
+    {
+        // Arrange: Block A101 có phòng A101R vừa chốt Check-out ở chỉ số 3626.8 (BillingPeriodId = null), chưa chốt định kỳ tháng 11
+        var periodNov = CreatePeriod(id: 11, termId: 1, month: 11, year: 2026);
+        var (_, _, roomL, roomR, guard) = CreateStandardBlockSetup(dormId: 1, dormCode: "A", blockCode: "A101", guardUserId: 10);
+
+        var checkoutCutoff = new MeterReading
+        {
+            Id = 50,
+            BillingPeriodId = null,
+            CheckoutRequestId = 12,
+            RoomId = roomR.Id,
+            MeterType = "Electricity",
+            PreviousValue = 470m,
+            CurrentValue = 3626.8m,
+            Source = "Handover",
+            Status = "Recorded",
+            RecordedTime = new DateTime(2026, 11, 15, 14, 0, 0, DateTimeKind.Utc),
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 12,
+                Request = new Request
+                {
+                    Id = 12,
+                    Student = new Student
+                    {
+                        UserId = 7,
+                        User = new User { Id = 7, FullName = "Bùi Tuấn Kiệt", Code = "SE180007" }
+                    }
+                }
+            }
+        };
+
+        _ewRepoMock.Setup(r => r.GetBillingPeriodByIdAsync(11)).ReturnsAsync(periodNov);
+        _ewRepoMock.Setup(r => r.GetGuardDormIdAsync(10)).ReturnsAsync(1);
+        _ewRepoMock.Setup(r => r.GetGuardByUserIdAsync(10)).ReturnsAsync(guard);
+        _ewRepoMock.Setup(r => r.GetAllActiveRoomsWithBlockAsync()).ReturnsAsync(new List<Room> { roomL, roomR });
+        _ewRepoMock.Setup(r => r.GetRoomsByBlockCodeAsync("A101")).ReturnsAsync(new List<Room> { roomL, roomR });
+        _ewRepoMock.Setup(r => r.GetReadingsByPeriodAsync(11)).ReturnsAsync(new List<MeterReading>());
+        _ewRepoMock.Setup(r => r.GetReadingForPeriodAsync(11, It.IsAny<int>(), It.IsAny<string>())).ReturnsAsync((MeterReading?)null);
+        _ewRepoMock.Setup(r => r.GetLatestReadingBeforePeriodAsync(roomR.Id, "Electricity", 11, 2026)).ReturnsAsync(checkoutCutoff);
+
+        var sut = CreateSut();
+
+        // Act
+        var progress = await sut.GetBlockProgressAsync(11, userId: 10, isManager: false);
+        var formData = await sut.GetBlockFormDataAsync("A101", 11, userId: 10, isManager: false);
+
+        // Assert: Block vẫn nằm trong diện Chưa đủ (MissingBlocks = 1) để chốt lần 2 cuối tháng, nhưng OldReading đã nhảy lên 3626.8
+        progress.CompletedBlocks.Should().Be(0);
+        progress.MissingBlocks.Should().Be(1);
+        progress.Blocks.Should().ContainSingle();
+        progress.Blocks[0].ElectricityRight!.HasReading.Should().BeFalse();
+
+        formData.ElectricityRight.Should().NotBeNull();
+        formData.ElectricityRight!.OldReading.Should().Be(3626.8m);
+        formData.ElectricityRight.OldReadingSource.Should().Be("Checkout");
+        formData.ElectricityRight.OldReadingNote.Should().Contain("Check-out").And.Contain("Bùi Tuấn Kiệt");
+        formData.ElectricityRight.AlreadyRecorded.Should().BeFalse();
+    }
+
     #endregion
 }

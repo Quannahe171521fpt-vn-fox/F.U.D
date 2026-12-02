@@ -261,7 +261,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
             </h3>
             <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
               Định mức chuẩn: <strong>{summary.monthlyBaseQuota} {summary.unit}/SV/tháng</strong> · Đơn giá học kỳ:{' '}
-              <strong>{formatVnd(summary.unitPrice)}/{summary.unit}</strong> · Bù trừ gộp cả kỳ (Pooled)
+              <strong>{formatVnd(summary.unitPrice)}/{summary.unit}</strong>
             </div>
           </div>
           <span
@@ -285,7 +285,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ backgroundColor: '#F8FAFC', color: '#334155', textAlign: 'left' }}>
-                <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Tháng / Khoảng</th>
+                <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Tháng</th>
                 <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Chỉ số đầu</th>
                 <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Chỉ số cuối</th>
                 <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>
@@ -330,7 +330,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
                     </td>
                     <td style={{ padding: '10px 12px', color: '#475569', fontSize: 12.5 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                        <span>{row.note || '—'}</span>
+                       
                         {row.evidenceImageUrl && (
                           <button
                             type="button"
@@ -441,7 +441,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
               ? 'Đã tạo thanh toán & Hoàn tất'
               : settlement.status === 'Rejected'
                 ? 'Đã từ chối'
-                : 'Đang chờ tạo thanh toán (Pending)'}
+                : 'Đang chờ tạo thanh toán'}
           </span>
         )}
       </div>
@@ -551,45 +551,11 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
               </div>
             </div>
 
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-                Ngày Check-out thực tế {recalculatingDate ? '(Đang tính lại...)' : ''}
-              </div>
-              {isReadOnly ? (
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#047857', marginTop: 4 }}>
-                  {settlement.actualCheckOutDate}
-                </div>
-              ) : (
-                <input
-                  type="date"
-                  value={actualDateInput}
-                  min={settlement.checkInDate}
-                  onChange={(e) => handleActualDateChange(e.target.value)}
-                  style={{
-                    marginTop: 4,
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 7,
-                    border: '1px solid #CBD5E1',
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    color: '#0F172A',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              )}
-              {settlement.handoverCompleted && (
-                <div style={{ fontSize: 11.5, color: '#047857', marginTop: 3 }}>
-                  Biên bản {settlement.handoverCode} · Bảo vệ: {settlement.inspectorName || '—'}
-                  {settlement.inspectionCompletedTime ? ` (${formatDateTime(settlement.inspectionCompletedTime)})` : ''}
-                </div>
-              )}
-            </div>
           </div>
 
           {/* Bảng Điện & Bảng Nước (cùng cấu trúc, chỉ hiện Vượt ở dòng Tổng) */}
-          {renderUtilityTable(settlement.electricity, '1. Bảng đối soát Điện (kWh)', '#C2410C', '#FFF7ED')}
-          {renderUtilityTable(settlement.water, '2. Bảng đối soát Nước (m³)', '#1D4ED8', '#EFF6FF')}
+          {renderUtilityTable(settlement.electricity, '1. Bảng điện tiêu thụ (kWh)', '#C2410C', '#FFF7ED')}
+          {renderUtilityTable(settlement.water, '2. Bảng nước tiêu thụ (m³)', '#1D4ED8', '#EFF6FF')}
 
           {/* Danh sách Hư hỏng & Bồi thường thiết bị */}
           <div
@@ -611,25 +577,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
                   Tự động nạp từ biên bản kiểm tra của Bảo vệ; Quản lý có thể thêm/xóa hạng mục, nhập số tiền và đính kèm ảnh minh chứng.
                 </div>
               </div>
-              {!isReadOnly && settlement.handoverCompleted && (
-                <button
-                  type="button"
-                  onClick={handleAddDamageRow}
-                  disabled={availableEquipmentsForAdd.length === 0}
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: 7,
-                    border: '1px solid #EA580C',
-                    backgroundColor: availableEquipmentsForAdd.length === 0 ? '#F1F5F9' : '#FFF7ED',
-                    color: availableEquipmentsForAdd.length === 0 ? '#94A3B8' : '#C2410C',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    cursor: availableEquipmentsForAdd.length === 0 ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  + Thêm dòng hư hỏng
-                </button>
-              )}
+              
             </div>
 
             {damageRows.length === 0 ? (
@@ -655,7 +603,6 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: '13%' }}>Hiện trạng</th>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: '25%' }}>Mô tả chi tiết</th>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: '16%', textAlign: 'right' }}>Số tiền (VNĐ)</th>
-                      <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: '16%' }}>Ảnh minh chứng</th>
                       {!isReadOnly && (
                         <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: '6%', textAlign: 'center' }}>Xóa</th>
                       )}
@@ -688,7 +635,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
                                 .filter((eq) => eq.equipmentId === row.equipmentId || !usedEquipmentIds.has(eq.equipmentId))
                                 .map((eq) => (
                                   <option key={eq.equipmentId} value={eq.equipmentId}>
-                                    {eq.equipmentName} ({eq.assetCode})
+                                    {} ({eq.assetCode})
                                   </option>
                                 ))}
                             </select>
@@ -696,59 +643,19 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
                         </td>
 
                         <td style={{ padding: '10px 12px' }}>
-                          {isReadOnly ? (
+
                             <span style={{ fontWeight: 700, color: '#B91C1C' }}>
                               {row.itemCondition === 'Missing' ? 'Mất / Thiếu' : 'Hư hỏng'}
                             </span>
-                          ) : (
-                            <select
-                              value={row.itemCondition}
-                              onChange={(e) =>
-                                setDamageRows((prev) =>
-                                  prev.map((r) =>
-                                    r.rowKey === row.rowKey
-                                      ? { ...r, itemCondition: e.target.value === 'Missing' ? 'Missing' : 'Damaged' }
-                                      : r
-                                  )
-                                )
-                              }
-                              style={{
-                                width: '100%',
-                                padding: '6px 8px',
-                                borderRadius: 6,
-                                border: '1px solid #CBD5E1',
-                                fontSize: 12.5,
-                              }}
-                            >
-                              <option value="Damaged">Hư hỏng</option>
-                              <option value="Missing">Mất / Thiếu</option>
-                            </select>
-                          )}
+    
+                            
                         </td>
 
                         <td style={{ padding: '10px 12px' }}>
-                          {isReadOnly ? (
+    
                             <span>{row.description || '—'}</span>
-                          ) : (
-                            <input
-                              type="text"
-                              value={row.description}
-                              placeholder="Mô tả mức độ hư hỏng..."
-                              onChange={(e) =>
-                                setDamageRows((prev) =>
-                                  prev.map((r) => (r.rowKey === row.rowKey ? { ...r, description: e.target.value } : r))
-                                )
-                              }
-                              style={{
-                                width: '100%',
-                                padding: '6px 8px',
-                                borderRadius: 6,
-                                border: '1px solid #CBD5E1',
-                                fontSize: 12.5,
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          )}
+                          
+                            
                         </td>
 
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>
@@ -778,90 +685,6 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
                               }}
                             />
                           )}
-                        </td>
-
-                        <td style={{ padding: '10px 12px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            {row.photoUrls.map((url, pIdx) => {
-                              const safeUrl = toSafeHref(url);
-                              if (!safeUrl) return null;
-                              return (
-                                <div key={pIdx} style={{ position: 'relative', display: 'inline-block' }}>
-                                  <img
-                                    src={safeUrl}
-                                    alt="damage-evidence"
-                                    onClick={() =>
-                                      setLightbox({
-                                        url: safeUrl,
-                                        title: `Minh chứng hư hỏng — ${row.equipmentName}`,
-                                        subtitle: row.description || row.equipmentCode,
-                                      })
-                                    }
-                                    style={{
-                                      width: 38,
-                                      height: 38,
-                                      objectFit: 'cover',
-                                      borderRadius: 6,
-                                      border: '1px solid #CBD5E1',
-                                      cursor: 'pointer',
-                                    }}
-                                  />
-                                  {!isReadOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveDamagePhoto(row.rowKey, url)}
-                                      title="Xóa ảnh"
-                                      style={{
-                                        position: 'absolute',
-                                        top: -5,
-                                        right: -5,
-                                        width: 16,
-                                        height: 16,
-                                        borderRadius: '50%',
-                                        border: 'none',
-                                        backgroundColor: '#DC2626',
-                                        color: '#FFF',
-                                        fontSize: 10,
-                                        lineHeight: '16px',
-                                        padding: 0,
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      ×
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                            {!isReadOnly && (
-                              <label
-                                style={{
-                                  display: 'inline-block',
-                                  padding: '4px 8px',
-                                  borderRadius: 6,
-                                  border: '1px dashed #94A3B8',
-                                  backgroundColor: '#F8FAFC',
-                                  color: '#334155',
-                                  fontSize: 11,
-                                  fontWeight: 600,
-                                  cursor: row.uploadingPhoto ? 'wait' : 'pointer',
-                                }}
-                              >
-                                {row.uploadingPhoto ? 'Đang tải...' : '+ Ảnh'}
-                                <input
-                                  type="file"
-                                  accept="image/jpeg,image/png,image/webp"
-                                  disabled={row.uploadingPhoto}
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0] || null;
-                                    e.target.value = '';
-                                    void handleUploadDamagePhoto(row.rowKey, f);
-                                  }}
-                                  style={{ display: 'none' }}
-                                />
-                              </label>
-                            )}
-                          </div>
                         </td>
 
                         {!isReadOnly && (

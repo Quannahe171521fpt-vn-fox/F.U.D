@@ -728,4 +728,283 @@ public class CheckoutRequestServiceTests
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*#500*Ended*");
     }
+
+    // ==================== Checkout Pooled EW Settlement & Anti-Double-Click Tests ====================
+
+    [Fact]
+    public async Task GetCheckoutSettlementAsync_CanonicalMidMonthCheckout_CalculatesPooledExcessWithFixedMonthlyQuota()
+    {
+        // Arrange: Định mức hàng tháng cố định Điện = 50 kWh/tháng, Nước = 3 m³/tháng:
+        // T9: 60 kWh / định mức 50 kWh
+        // T10: 70 kWh / định mức 50 kWh
+        // T11 (01/11–15/11, Check-out ngày 15/11): 30 kWh / định mức 50 kWh
+        // Tổng dùng = 160 kWh, Tổng định mức = 150 kWh -> Vượt = 10 kWh * 3,000 đ = 30,000 đ
+        var sut = CreateSut();
+        var (studentUser, residency, term, _, room, _, _) = BuildActiveStay();
+        term.StartDate = new DateOnly(2026, 9, 1);
+        term.EndDate = new DateOnly(2026, 12, 31);
+        residency.CheckInDate = new DateOnly(2026, 9, 1);
+
+        var periodSep = new BillingPeriod { Id = 9, TermId = term.Id, TargetMonth = 9, TargetYear = 2026, Status = "Calculated" };
+        var periodOct = new BillingPeriod { Id = 10, TermId = term.Id, TargetMonth = 10, TargetYear = 2026, Status = "Calculated" };
+
+        var req = new Request
+        {
+            Id = 201,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Pending",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            Handover = new Handover
+            {
+                Id = 801,
+                HandoverType = "Checkout",
+                RequestId = 201,
+                RoomId = room.Id,
+                Status = "Completed",
+                CompletedTime = new DateTime(2026, 11, 15, 3, 0, 0, DateTimeKind.Utc)
+            },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 201,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = new DateOnly(2026, 11, 15),
+                Residency = residency
+            }
+        };
+
+        var readings = new List<MeterReading>
+        {
+            new() { Id = 1, BillingPeriodId = 9, BillingPeriod = periodSep, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 100m, CurrentValue = 160m, Consumption = 60m, Status = "Recorded", RecordedTime = new DateTime(2026, 9, 30) },
+            new() { Id = 2, BillingPeriodId = 10, BillingPeriod = periodOct, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 160m, CurrentValue = 230m, Consumption = 70m, Status = "Recorded", RecordedTime = new DateTime(2026, 10, 31) },
+            new() { Id = 3, BillingPeriodId = null, CheckoutRequestId = 201, CheckoutRequest = req.CheckoutRequest, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 230m, CurrentValue = 260m, Consumption = 30m, Status = "Recorded", Source = "Handover", RecordedTime = new DateTime(2026, 11, 15) },
+            new() { Id = 4, BillingPeriodId = 9, BillingPeriod = periodSep, RoomId = room.Id, MeterType = "Water", PreviousValue = 10m, CurrentValue = 14m, Consumption = 4m, Status = "Recorded", RecordedTime = new DateTime(2026, 9, 30) },
+            new() { Id = 5, BillingPeriodId = 10, BillingPeriod = periodOct, RoomId = room.Id, MeterType = "Water", PreviousValue = 14m, CurrentValue = 16m, Consumption = 2m, Status = "Recorded", RecordedTime = new DateTime(2026, 10, 31) },
+            new() { Id = 6, BillingPeriodId = null, CheckoutRequestId = 201, CheckoutRequest = req.CheckoutRequest, RoomId = room.Id, MeterType = "Water", PreviousValue = 16m, CurrentValue = 21m, Consumption = 5m, Status = "Recorded", Source = "Handover", RecordedTime = new DateTime(2026, 11, 15) }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(201)).ReturnsAsync(req);
+        _requestRepoMock.Setup(r => r.GetRoomTermReadingsForSettlementAsync(room.Id, term.Id, 201)).ReturnsAsync(readings);
+        _requestRepoMock.Setup(r => r.GetRoomTermResidenciesAsync(room.Id, term.Id)).ReturnsAsync(new List<Residency> { residency });
+        _requestRepoMock.Setup(r => r.GetStudentPriorTermUtilityBilledAmountAsync(10, term.Id, 801)).ReturnsAsync(0m);
+
+        // Act
+        var settlement = await sut.GetCheckoutSettlementAsync(201, callerUserId: 5, isManagerOrAdmin: true);
+
+        // Assert: Điện 160 - (50*3 = 150) = 10 kWh * 3000 = 30,000 đ; Nước (4 + 2 + 5 = 11) - (3*3 = 9) = 2 m³ * 15000 = 30,000 đ
+        settlement.Electricity.Rows.Should().OnlyContain(r => r.AppliedQuota == 50m);
+        settlement.Electricity.TotalConsumption.Should().Be(160m);
+        settlement.Electricity.TotalQuota.Should().Be(150m);
+        settlement.Electricity.ExcessConsumption.Should().Be(10m);
+        settlement.Electricity.TermSurchargeAmount.Should().Be(30000m);
+
+        settlement.Water.Rows.Should().OnlyContain(r => r.AppliedQuota == 3m);
+        settlement.Water.TotalConsumption.Should().Be(11m);
+        settlement.Water.TotalQuota.Should().Be(9m);
+        settlement.Water.ExcessConsumption.Should().Be(2m);
+        settlement.Water.TermSurchargeAmount.Should().Be(30000m);
+
+        settlement.PayableUtilityAmount.Should().Be(60000m);
+    }
+
+    [Fact]
+    public async Task GetCheckoutSettlementAsync_UnderQuotaElectricity_ClampsNegativeExcessToZeroWithoutCrossOffsettingWater()
+    {
+        // Arrange: 2 tháng T9, T10 -> Tổng định mức Điện = 100 kWh, dùng chỉ 40 kWh -> âm (-60) đưa về 0, KHÔNG được bù sang tiền Nước!
+        // Tổng định mức Nước = 6 m³, dùng 8 m³ -> vượt 2 m³ * 15,000 = 30,000 đ
+        var sut = CreateSut();
+        var (studentUser, residency, term, _, room, _, _) = BuildActiveStay();
+        term.StartDate = new DateOnly(2026, 9, 1);
+        term.EndDate = new DateOnly(2026, 12, 31);
+        residency.CheckInDate = new DateOnly(2026, 9, 16);
+
+        var periodSep = new BillingPeriod { Id = 9, TermId = term.Id, TargetMonth = 9, TargetYear = 2026, Status = "Calculated" };
+
+        var req = new Request
+        {
+            Id = 202,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Pending",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            Handover = new Handover
+            {
+                Id = 802,
+                HandoverType = "Checkout",
+                RequestId = 202,
+                RoomId = room.Id,
+                Status = "Completed",
+                CompletedTime = new DateTime(2026, 10, 31, 3, 0, 0, DateTimeKind.Utc)
+            },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 202,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = new DateOnly(2026, 10, 31),
+                Residency = residency
+            }
+        };
+
+        var readings = new List<MeterReading>
+        {
+            new() { Id = 1, BillingPeriodId = 9, BillingPeriod = periodSep, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 0m, CurrentValue = 15m, Consumption = 15m, Status = "Recorded", RecordedTime = new DateTime(2026, 9, 30) },
+            new() { Id = 2, BillingPeriodId = null, CheckoutRequestId = 202, CheckoutRequest = req.CheckoutRequest, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 15m, CurrentValue = 40m, Consumption = 25m, Status = "Recorded", Source = "Handover", RecordedTime = new DateTime(2026, 10, 31) },
+            new() { Id = 3, BillingPeriodId = 9, BillingPeriod = periodSep, RoomId = room.Id, MeterType = "Water", PreviousValue = 0m, CurrentValue = 3.5m, Consumption = 3.5m, Status = "Recorded", RecordedTime = new DateTime(2026, 9, 30) },
+            new() { Id = 4, BillingPeriodId = null, CheckoutRequestId = 202, CheckoutRequest = req.CheckoutRequest, RoomId = room.Id, MeterType = "Water", PreviousValue = 3.5m, CurrentValue = 8.0m, Consumption = 4.5m, Status = "Recorded", Source = "Handover", RecordedTime = new DateTime(2026, 10, 31) }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(202)).ReturnsAsync(req);
+        _requestRepoMock.Setup(r => r.GetRoomTermReadingsForSettlementAsync(room.Id, term.Id, 202)).ReturnsAsync(readings);
+        _requestRepoMock.Setup(r => r.GetRoomTermResidenciesAsync(room.Id, term.Id)).ReturnsAsync(new List<Residency> { residency });
+        _requestRepoMock.Setup(r => r.GetStudentPriorTermUtilityBilledAmountAsync(10, term.Id, 802)).ReturnsAsync(0m);
+
+        // Act
+        var settlement = await sut.GetCheckoutSettlementAsync(202, callerUserId: 10, isManagerOrAdmin: false);
+
+        // Assert
+        settlement.Electricity.TotalQuota.Should().Be(100m);
+        settlement.Electricity.TotalConsumption.Should().Be(40m);
+        settlement.Electricity.ExcessConsumption.Should().Be(0m);
+        settlement.Electricity.TermSurchargeAmount.Should().Be(0m);
+
+        settlement.Water.TotalQuota.Should().Be(6m);
+        settlement.Water.TotalConsumption.Should().Be(8m);
+        settlement.Water.ExcessConsumption.Should().Be(2.0m);
+        settlement.Water.TermSurchargeAmount.Should().Be(30000m);
+
+        settlement.PayableUtilityAmount.Should().Be(30000m);
+    }
+
+    [Fact]
+    public async Task ProcessRequestAsync_CheckoutSettlement_DeductsPaidPriorInvoicesAndBlocksDoubleClickSubmission()
+    {
+        // Arrange: 3 tháng định mức Điện = 150 kWh, dùng 185 kWh -> Vượt 35 kWh * 3,000 = 105,000 đ, trừ đã Paid 40,000 đ -> còn 65,000 đ
+        var sut = CreateSut();
+        var (studentUser, residency, term, bed, room, _, _) = BuildActiveStay();
+        term.StartDate = new DateOnly(2026, 9, 1);
+        term.EndDate = new DateOnly(2026, 12, 31);
+        residency.CheckInDate = new DateOnly(2026, 9, 1);
+
+        var periodSep = new BillingPeriod { Id = 9, TermId = term.Id, TargetMonth = 9, TargetYear = 2026, Status = "Calculated" };
+        var periodOct = new BillingPeriod { Id = 10, TermId = term.Id, TargetMonth = 10, TargetYear = 2026, Status = "Calculated" };
+
+        var req = new Request
+        {
+            Id = 203,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Pending",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            Handover = new Handover
+            {
+                Id = 803,
+                HandoverType = "Checkout",
+                RequestId = 203,
+                RoomId = room.Id,
+                Status = "Completed",
+                CompletedTime = new DateTime(2026, 11, 15, 3, 0, 0, DateTimeKind.Utc)
+            },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 203,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = new DateOnly(2026, 11, 15),
+                Residency = residency
+            }
+        };
+
+        var readings = new List<MeterReading>
+        {
+            new() { Id = 1, BillingPeriodId = 9, BillingPeriod = periodSep, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 100m, CurrentValue = 160m, Consumption = 60m, Status = "Recorded", RecordedTime = new DateTime(2026, 9, 30) },
+            new() { Id = 2, BillingPeriodId = 10, BillingPeriod = periodOct, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 160m, CurrentValue = 230m, Consumption = 70m, Status = "Recorded", RecordedTime = new DateTime(2026, 10, 31) },
+            new() { Id = 3, BillingPeriodId = null, CheckoutRequestId = 203, CheckoutRequest = req.CheckoutRequest, RoomId = room.Id, MeterType = "Electricity", PreviousValue = 230m, CurrentValue = 285m, Consumption = 55m, Status = "Recorded", Source = "Handover", RecordedTime = new DateTime(2026, 11, 15) }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(203)).ReturnsAsync(req);
+        _requestRepoMock.Setup(r => r.GetRoomTermReadingsForSettlementAsync(room.Id, term.Id, 203)).ReturnsAsync(readings);
+        _requestRepoMock.Setup(r => r.GetRoomTermResidenciesAsync(room.Id, term.Id)).ReturnsAsync(new List<Residency> { residency });
+        _requestRepoMock.Setup(r => r.GetStudentPriorTermUtilityBilledAmountAsync(10, term.Id, 803)).ReturnsAsync(40000m);
+
+        List<Invoice>? capturedInvoices = null;
+        _requestRepoMock.Setup(r => r.CompleteCheckoutAsync(
+                It.IsAny<Request>(),
+                It.IsAny<CheckoutRequest>(),
+                residency.Id,
+                bed.Id,
+                It.IsAny<DateOnly>(),
+                It.IsAny<List<Invoice>>(),
+                803,
+                5,
+                It.IsAny<string?>(),
+                It.IsAny<RequestLog>(),
+                It.IsAny<Notification>(),
+                It.IsAny<List<Notification>?>()))
+            .Callback<Request, CheckoutRequest, int, int, DateOnly, List<Invoice>, int?, int, string?, RequestLog, Notification, List<Notification>?>(
+                (_, _, _, _, _, invs, _, _, _, _, _, _) => capturedInvoices = invs)
+            .Returns(Task.CompletedTask);
+
+        // Act 1: Bấm tạo thanh toán lần đầu
+        var result = await sut.ProcessRequestAsync(203, managerId: 5, new ProcessRequestDto
+        {
+            Decision = "Completed",
+            ActualCheckOutDate = new DateOnly(2026, 11, 15)
+        });
+
+        // Assert 1: Tạo đúng hóa đơn INV-CO-UTL = 65,000 đ (105,000 - 40,000) và tự chuyển trạng thái Completed
+        result.Status.Should().Be("Completed");
+        capturedInvoices.Should().ContainSingle();
+        capturedInvoices![0].InvoiceType.Should().Be("Utility");
+        capturedInvoices[0].Amount.Should().Be(65000m);
+        capturedInvoices[0].InvoiceItems.Should().HaveCount(2);
+
+        // Act & Assert 2: Bấm đúp lần 2 liên tiếp trên cùng đơn -> bị chặn ngay lập tức
+        var secondClick = () => sut.ProcessRequestAsync(203, managerId: 5, new ProcessRequestDto
+        {
+            Decision = "Completed",
+            ActualCheckOutDate = new DateOnly(2026, 11, 15)
+        });
+        await secondClick.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*Completed*không thể tạo thanh toán trùng lặp*");
+    }
+
+    [Fact]
+    public async Task ProcessRequestAsync_CheckoutRejectWithoutReason_ThrowsInvalidOperationException()
+    {
+        var sut = CreateSut();
+        var (studentUser, residency, term, _, _, _, _) = BuildActiveStay();
+        var req = new Request
+        {
+            Id = 204,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Pending",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 204,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = TodayVn.AddDays(10),
+                Residency = residency
+            }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(204)).ReturnsAsync(req);
+
+        var act = () => sut.ProcessRequestAsync(204, managerId: 5, new ProcessRequestDto
+        {
+            Decision = "Rejected",
+            Note = "   "
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*lý do từ chối*");
+    }
 }

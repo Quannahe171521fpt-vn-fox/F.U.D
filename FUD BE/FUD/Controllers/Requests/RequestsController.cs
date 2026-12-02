@@ -298,7 +298,7 @@ namespace FUD.Controllers.Requests
         /// Lấy bảng quyết toán Check-out theo kỳ (Pooled + Prorate ngày lẻ + danh sách hư hỏng) — chỉ đọc, không đổi trạng thái Pending
         /// </summary>
         [HttpGet("{id}/checkout-settlement")]
-        [Authorize(Roles = "Manager,Admin,Student")]
+        [Authorize(Roles = "Manager,Student")]
         public async Task<IActionResult> GetCheckoutSettlement(int id, [FromQuery] DateOnly? actualCheckOutDate = null)
         {
             var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub")?.Value;
@@ -336,7 +336,7 @@ namespace FUD.Controllers.Requests
         /// Tải ảnh minh chứng hư hỏng thiết bị trên màn Quyết toán Check-out
         /// </summary>
         [HttpPost("checkout/damage-photo")]
-        [Authorize(Roles = "Manager,Admin,Guard")]
+        [Authorize(Roles = "Manager,Guard")]
         [RequestSizeLimit(10 * 1024 * 1024)]
         public async Task<IActionResult> UploadCheckoutDamagePhoto(Microsoft.AspNetCore.Http.IFormFile photo)
         {

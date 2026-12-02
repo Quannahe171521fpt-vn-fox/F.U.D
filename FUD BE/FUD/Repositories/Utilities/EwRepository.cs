@@ -878,8 +878,8 @@ namespace FUD.Repositories.Utilities
                     int stayedDays = effEnd >= effStart ? (effEnd.DayNumber - effStart.DayNumber + 1) : daysInMonth;
                     if (stayedDays <= 0) stayedDays = daysInMonth;
 
-                    decimal stuElecQuota = 50m * stayedDays / daysInMonth;
-                    decimal stuWaterQuota = 3m * stayedDays / daysInMonth;
+                    decimal stuElecQuota = 50m;
+                    decimal stuWaterQuota = 3m;
 
                     decimal stuElecCost = Math.Max(0m, studentElecUsage[sid] - stuElecQuota) * elecPrice;
                     decimal stuWaterCost = Math.Max(0m, studentWaterUsage[sid] - stuWaterQuota) * waterPrice;
@@ -1473,21 +1473,12 @@ namespace FUD.Repositories.Utilities
                     int stayedDays = stayEnd >= stayStart ? (stayEnd.DayNumber - stayStart.DayNumber + 1) : 0;
                     if (stayedDays <= 0) continue;
 
-                    // Chỉ áp prorate ngày lẻ khi:
-                    // 1) Tháng Check-out giữa tháng, HOẶC
-                    // 2) Tháng chưa có bản ghi cuối tháng (chỉ mới tạm chốt giữa tháng), HOẶC
-                    // 3) Sinh viên vào ở giữa kỳ (sau ngày 10 của tháng đầu học kỳ hoặc tháng khác tháng đầu học kỳ)
-                    bool isMidTermCheckIn = myCheckIn > monthFirst && (myCheckIn.Month != termStart.Month || myCheckIn.Day > 10);
-                    bool isPartialQuota = (isCheckedOut && myCheckOut.HasValue && myCheckOut.Value < monthLast && isMyCheckoutMonth)
-                                       || !hasPeriodicEndOfMonth
-                                       || isMidTermCheckIn;
-
                     bool isElec = rawType == "Electricity";
                     decimal baseQuota = isElec ? 50m : 3m;
                     decimal unitPrice = isElec ? elecPrice : waterPrice;
-                    decimal appliedQuota = isPartialQuota
-                        ? Math.Round(baseQuota * stayedDays / daysInMonth, 2, MidpointRounding.AwayFromZero)
-                        : baseQuota;
+                    // Định mức hàng tháng luôn cố định (Điện: 50 kWh, Nước: 3 m³), tổng kỳ = tổng tiêu thụ trừ tổng định mức
+                    decimal appliedQuota = baseQuota;
+                    bool isPartialQuota = false;
 
                     // Tính tiêu thụ cá nhân theo từng chặng công tơ (person-days)
                     decimal myMonthCons = 0m;
