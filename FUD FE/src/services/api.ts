@@ -3087,6 +3087,7 @@ export interface BookingAvailableDormDto {
   dormName: string;
   dormCode: string;
   totalAvailableBeds: number;
+  termPrice?: number | null;
 }
 
 export interface BookingAvailableBlockDto {
@@ -3107,6 +3108,16 @@ export interface BookingAvailableRoomDto {
   bedCapacity: number;
   freeBeds: number;
   blockId: number;
+  termPrice?: number | null;
+}
+
+export interface BookingRoomTypePriceDto {
+  roomTypeId: number;
+  roomTypeName: string;
+  bedCapacity: number;
+  unitPrice?: number | null;
+  maxUnitPrice?: number | null;
+  totalAvailableBeds?: number | null;
 }
 
 export interface BookingAvailableBedDto {
@@ -3168,22 +3179,25 @@ export const bookingApi = {
     return json.data;
   },
 
-  getAvailableDorms: async (): Promise<BookingAvailableDormDto[]> => {
-    const res = await authFetch(`${BASE_URL}/booking/available-dorms`);
+  getAvailableDorms: async (roomTypeId?: number | null): Promise<BookingAvailableDormDto[]> => {
+    const query = roomTypeId != null ? `?roomTypeId=${roomTypeId}` : '';
+    const res = await authFetch(`${BASE_URL}/booking/available-dorms${query}`);
     const json = await safeParseResponse<BookingAvailableDormDto[]>(res);
     if (!res.ok || json.success === false) throw new Error(json.message || 'Không thể tải danh sách tòa KTX');
     return json.data || [];
   },
 
-  getAvailableBlocks: async (dormId: number): Promise<BookingAvailableBlockDto[]> => {
-    const res = await authFetch(`${BASE_URL}/booking/available-blocks?dormId=${dormId}`);
+  getAvailableBlocks: async (dormId: number, roomTypeId?: number | null): Promise<BookingAvailableBlockDto[]> => {
+    const query = roomTypeId != null ? `?dormId=${dormId}&roomTypeId=${roomTypeId}` : `?dormId=${dormId}`;
+    const res = await authFetch(`${BASE_URL}/booking/available-blocks${query}`);
     const json = await safeParseResponse<BookingAvailableBlockDto[]>(res);
     if (!res.ok || json.success === false) throw new Error(json.message || 'Không thể tải danh sách Block');
     return json.data || [];
   },
 
-  getAvailableRooms: async (blockId: number): Promise<BookingAvailableRoomDto[]> => {
-    const res = await authFetch(`${BASE_URL}/booking/available-rooms?blockId=${blockId}`);
+  getAvailableRooms: async (blockId: number, roomTypeId?: number | null): Promise<BookingAvailableRoomDto[]> => {
+    const query = roomTypeId != null ? `?blockId=${blockId}&roomTypeId=${roomTypeId}` : `?blockId=${blockId}`;
+    const res = await authFetch(`${BASE_URL}/booking/available-rooms${query}`);
     const json = await safeParseResponse<BookingAvailableRoomDto[]>(res);
     if (!res.ok || json.success === false) throw new Error(json.message || 'Không thể tải danh sách phòng');
     return json.data || [];
@@ -3193,6 +3207,13 @@ export const bookingApi = {
     const res = await authFetch(`${BASE_URL}/booking/available-beds?roomId=${roomId}`);
     const json = await safeParseResponse<BookingAvailableBedDto[]>(res);
     if (!res.ok || json.success === false) throw new Error(json.message || 'Không thể tải danh sách giường');
+    return json.data || [];
+  },
+
+  getRoomTypePrices: async (): Promise<BookingRoomTypePriceDto[]> => {
+    const res = await authFetch(`${BASE_URL}/booking/room-type-prices`);
+    const json = await safeParseResponse<BookingRoomTypePriceDto[]>(res);
+    if (!res.ok || json.success === false) throw new Error(json.message || 'Không thể tải bảng giá theo loại phòng');
     return json.data || [];
   },
 

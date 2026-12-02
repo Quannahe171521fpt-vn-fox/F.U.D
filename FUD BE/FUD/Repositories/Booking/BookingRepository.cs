@@ -78,7 +78,7 @@ public class BookingRepository : IBookingRepository
     public async Task<bool> IsBedAvailableForTermAsync(int bedId, int termId, int? excludeBookingId = null)
     {
         var bed = await _context.Beds.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bedId);
-        if (bed == null || bed.Status == "Maintenance") return false;
+        if (bed == null || bed.Status != "Free") return false;
 
         var hasResidency = await _context.Residencies.AsNoTracking()
             .AnyAsync(r => r.BedId == bedId && r.TermId == termId && (r.Status == "Active" || r.Status == "Reserved"));
@@ -88,8 +88,13 @@ public class BookingRepository : IBookingRepository
             .AnyAsync(b => b.BedId == bedId && b.TermId == termId 
                         && (excludeBookingId == null || b.Id != excludeBookingId) 
                         // 'Pending Payment' cũng chiếm chỗ: SV đã tạo đơn và đang chờ thanh toán.
-                        && (b.Status == "Pending Payment" || b.Status == "Pending" || b.Status == "Approved"));
+                        && (b.Status == "Pending Payment" || b.Status == "Pending" || b.Status == "Approved" || b.Status == "Completed"));
         if (hasBooking) return false;
+
+        var hasTransfer = await _context.BedTransferRequests.AsNoTracking()
+            .AnyAsync(bt => bt.ToBedId == bedId && bt.Request.TermId == termId
+                         && (bt.Request.Status == "Pending" || bt.Request.Status == "Approved"));
+        if (hasTransfer) return false;
 
         return true;
     }
@@ -113,7 +118,13 @@ public class BookingRepository : IBookingRepository
             .FirstOrDefaultAsync();
     }
 
-    public async Task<List<BookingAvailableDormDto>> GetAvailableDormsAsync(int termId, string gender)
+    public Task<List<BookingAvailableDormDto>> GetAvailableDormsAsync(int termId, string gender)
+        => GetAvailableDormsCoreAsync(termId, gender, null);
+
+    public Task<List<BookingAvailableDormDto>> GetAvailableDormsAsync(int termId, string gender, int roomTypeId)
+        => GetAvailableDormsCoreAsync(termId, gender, roomTypeId);
+
+    private async Task<List<BookingAvailableDormDto>> GetAvailableDormsCoreAsync(int termId, string gender, int? roomTypeId)
     {
         var unavailableBedIds = await GetUnavailableBedIdsAsync(termId);
 
@@ -128,17 +139,48 @@ public class BookingRepository : IBookingRepository
                 TotalAvailableBeds = d.Blocks
                     .Where(b => b.Status == "Active" && b.GenderType == gender)
                     .SelectMany(b => b.Rooms)
-                    .Where(r => r.Status == "Active")
+                    .Where(r => r.Status == "Active" && (!roomTypeId.HasValue || r.RoomTypeId == roomTypeId.Value))
                     .SelectMany(r => r.Beds)
-                    .Count(b => b.Status != "Maintenance" && !unavailableBedIds.Contains(b.Id))
+                    .Count(b => b.Status == "Free" && !unavailableBedIds.Contains(b.Id))
             })
             .Where(d => d.TotalAvailableBeds > 0)
             .ToListAsync();
 
+        if (roomTypeId.HasValue && dorms.Count > 0)
+        {
+            var dormIds = dorms.Select(d => d.DormId).ToList();
+            var priceByDorm = await _context.PriceItems
+                .AsNoTracking()
+                .Where(pi => pi.PriceList.TermId == termId
+                          && pi.PriceList.Status == "Published"
+                          && pi.RoomTypeId == roomTypeId.Value
+                          && dormIds.Contains(pi.DormId))
+                .Select(pi => new { pi.DormId, pi.UnitPrice })
+                .ToListAsync();
+
+            var priceLookup = priceByDorm
+                .GroupBy(x => x.DormId)
+                .ToDictionary(g => g.Key, g => g.First().UnitPrice);
+
+            foreach (var dorm in dorms)
+            {
+                if (priceLookup.TryGetValue(dorm.DormId, out var price))
+                {
+                    dorm.TermPrice = price;
+                }
+            }
+        }
+
         return dorms;
     }
 
-    public async Task<List<BookingAvailableBlockDto>> GetAvailableBlocksAsync(int dormId, string gender, int termId)
+    public Task<List<BookingAvailableBlockDto>> GetAvailableBlocksAsync(int dormId, string gender, int termId)
+        => GetAvailableBlocksCoreAsync(dormId, gender, termId, null);
+
+    public Task<List<BookingAvailableBlockDto>> GetAvailableBlocksAsync(int dormId, string gender, int termId, int roomTypeId)
+        => GetAvailableBlocksCoreAsync(dormId, gender, termId, roomTypeId);
+
+    private async Task<List<BookingAvailableBlockDto>> GetAvailableBlocksCoreAsync(int dormId, string gender, int termId, int? roomTypeId)
     {
         var unavailableBedIds = await GetUnavailableBedIdsAsync(termId);
 
@@ -153,9 +195,9 @@ public class BookingRepository : IBookingRepository
                 GenderType = b.GenderType,
                 DormId = b.DormId,
                 TotalAvailableBeds = b.Rooms
-                    .Where(r => r.Status == "Active")
+                    .Where(r => r.Status == "Active" && (!roomTypeId.HasValue || r.RoomTypeId == roomTypeId.Value))
                     .SelectMany(r => r.Beds)
-                    .Count(bed => bed.Status != "Maintenance" && !unavailableBedIds.Contains(bed.Id))
+                    .Count(bed => bed.Status == "Free" && !unavailableBedIds.Contains(bed.Id))
             })
             .Where(b => b.TotalAvailableBeds > 0)
             .ToListAsync();
@@ -163,14 +205,40 @@ public class BookingRepository : IBookingRepository
         return blocks;
     }
 
-    public async Task<List<BookingAvailableRoomDto>> GetAvailableRoomsAsync(int blockId, int termId)
+    public Task<List<BookingAvailableRoomDto>> GetAvailableRoomsAsync(int blockId, int termId)
+        => GetAvailableRoomsCoreAsync(blockId, termId, null);
+
+    public Task<List<BookingAvailableRoomDto>> GetAvailableRoomsAsync(int blockId, int termId, int roomTypeId)
+        => GetAvailableRoomsCoreAsync(blockId, termId, roomTypeId);
+
+    private async Task<List<BookingAvailableRoomDto>> GetAvailableRoomsCoreAsync(int blockId, int termId, int? roomTypeId)
     {
         var unavailableBedIds = await GetUnavailableBedIdsAsync(termId);
+
+        var dormId = await _context.Blocks
+            .AsNoTracking()
+            .Where(b => b.Id == blockId)
+            .Select(b => (int?)b.DormId)
+            .FirstOrDefaultAsync();
+
+        var priceByRoomType = new Dictionary<int, decimal>();
+        if (dormId.HasValue)
+        {
+            var priceItems = await _context.PriceItems
+                .AsNoTracking()
+                .Where(pi => pi.PriceList.TermId == termId && pi.PriceList.Status == "Published" && pi.DormId == dormId.Value)
+                .Select(pi => new { pi.RoomTypeId, pi.UnitPrice })
+                .ToListAsync();
+
+            priceByRoomType = priceItems
+                .GroupBy(pi => pi.RoomTypeId)
+                .ToDictionary(g => g.Key, g => g.First().UnitPrice);
+        }
 
         var rooms = await _context.Rooms
             .AsNoTracking()
             .Include(r => r.RoomType)
-            .Where(r => r.BlockId == blockId && r.Status == "Active")
+            .Where(r => r.BlockId == blockId && r.Status == "Active" && (!roomTypeId.HasValue || r.RoomTypeId == roomTypeId.Value))
             .Select(r => new BookingAvailableRoomDto
             {
                 RoomId = r.Id,
@@ -180,10 +248,18 @@ public class BookingRepository : IBookingRepository
                 RoomTypeName = r.RoomType != null ? r.RoomType.Name : string.Empty,
                 BedCapacity = r.RoomType != null ? r.RoomType.BedCapacity : 0,
                 BlockId = r.BlockId,
-                FreeBeds = r.Beds.Count(bed => bed.Status != "Maintenance" && !unavailableBedIds.Contains(bed.Id))
+                FreeBeds = r.Beds.Count(bed => bed.Status == "Free" && !unavailableBedIds.Contains(bed.Id))
             })
             .Where(r => r.FreeBeds > 0)
             .ToListAsync();
+
+        foreach (var room in rooms)
+        {
+            if (priceByRoomType.TryGetValue(room.RoomTypeId, out var price))
+            {
+                room.TermPrice = price;
+            }
+        }
 
         return rooms;
     }
@@ -207,7 +283,7 @@ public class BookingRepository : IBookingRepository
 
         var beds = await _context.Beds
             .AsNoTracking()
-            .Where(b => b.RoomId == roomId && b.Status != "Maintenance" && !unavailableBedIds.Contains(b.Id))
+            .Where(b => b.RoomId == roomId && b.Status == "Free" && !unavailableBedIds.Contains(b.Id))
             .Select(b => new BookingAvailableBedDto
             {
                 BedId = b.Id,
@@ -220,6 +296,75 @@ public class BookingRepository : IBookingRepository
             .ToListAsync();
 
         return beds;
+    }
+
+    public Task<List<BookingRoomTypePriceDto>> GetRoomTypePricesAsync(int termId)
+        => GetRoomTypePricesCoreAsync(termId, null);
+
+    public Task<List<BookingRoomTypePriceDto>> GetRoomTypePricesAsync(int termId, string gender)
+        => GetRoomTypePricesCoreAsync(termId, gender);
+
+    private async Task<List<BookingRoomTypePriceDto>> GetRoomTypePricesCoreAsync(int termId, string? gender)
+    {
+        var roomTypes = await _context.RoomTypes
+            .AsNoTracking()
+            .OrderBy(rt => rt.BedCapacity)
+            .ThenBy(rt => rt.Name)
+            .ToListAsync();
+
+        var priceItems = await _context.PriceItems
+            .AsNoTracking()
+            .Where(pi => pi.PriceList.TermId == termId && pi.PriceList.Status == "Published")
+            .Select(pi => new { pi.RoomTypeId, pi.UnitPrice })
+            .ToListAsync();
+
+        var priceLookup = priceItems
+            .GroupBy(pi => pi.RoomTypeId)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Min = g.Min(x => x.UnitPrice),
+                    Max = g.Max(x => x.UnitPrice)
+                });
+
+        Dictionary<int, int>? availableBedsByRoomType = null;
+        if (!string.IsNullOrWhiteSpace(gender))
+        {
+            var unavailableBedIds = await GetUnavailableBedIdsAsync(termId);
+            var counts = await _context.Beds
+                .AsNoTracking()
+                .Where(b => b.Status == "Free"
+                         && !unavailableBedIds.Contains(b.Id)
+                         && b.Room.Status == "Active"
+                         && b.Room.Block.Status == "Active"
+                         && b.Room.Block.Dorm.Status == "Active"
+                         && b.Room.Block.GenderType == gender)
+                .GroupBy(b => b.Room.RoomTypeId)
+                .Select(g => new { RoomTypeId = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            availableBedsByRoomType = counts.ToDictionary(x => x.RoomTypeId, x => x.Count);
+        }
+
+        return roomTypes.Select(rt =>
+        {
+            priceLookup.TryGetValue(rt.Id, out var prices);
+            int? totalAvailable = null;
+            if (availableBedsByRoomType != null)
+            {
+                totalAvailable = availableBedsByRoomType.TryGetValue(rt.Id, out var c) ? c : 0;
+            }
+            return new BookingRoomTypePriceDto
+            {
+                RoomTypeId = rt.Id,
+                RoomTypeName = rt.Name,
+                BedCapacity = rt.BedCapacity,
+                UnitPrice = prices?.Min,
+                MaxUnitPrice = prices?.Max,
+                TotalAvailableBeds = totalAvailable
+            };
+        }).ToList();
     }
 
     public async Task<BookingRequest> CreateBookingRequestAsync(BookingRequest request)
@@ -357,11 +502,17 @@ public class BookingRepository : IBookingRepository
 
         var bookingBeds = await _context.BookingRequests
             .AsNoTracking()
-            .Where(b => b.TermId == termId && (b.Status == "Pending" || b.Status == "Approved"))
+            .Where(b => b.TermId == termId && (b.Status == "Pending Payment" || b.Status == "Pending" || b.Status == "Approved" || b.Status == "Completed"))
             .Select(b => b.BedId)
             .ToListAsync();
 
-        return residencyBeds.Concat(bookingBeds).Distinct().ToList();
+        var transferBeds = await _context.BedTransferRequests
+            .AsNoTracking()
+            .Where(bt => bt.Request.TermId == termId && (bt.Request.Status == "Pending" || bt.Request.Status == "Approved"))
+            .Select(bt => bt.ToBedId)
+            .ToListAsync();
+
+        return residencyBeds.Concat(bookingBeds).Concat(transferBeds).Distinct().ToList();
     }
 }
 

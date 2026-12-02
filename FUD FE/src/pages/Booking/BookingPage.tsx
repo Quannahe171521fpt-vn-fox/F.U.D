@@ -8,6 +8,7 @@ import {
   type BookingAvailableBlockDto,
   type BookingAvailableRoomDto,
   type BookingAvailableBedDto,
+  type BookingRoomTypePriceDto,
   type BookingRequestItemDto,
   type PaymentTransactionDto,
 } from '../../services/api';
@@ -29,7 +30,11 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [eligibility, setEligibility] = useState<BookingEligibilityDto | null>(null);
 
-  // Cascading selections
+  // Room type selection & pricing (Step 1)
+  const [roomTypePrices, setRoomTypePrices] = useState<BookingRoomTypePriceDto[]>([]);
+  const [selectedRoomTypeId, setSelectedRoomTypeId] = useState<number | null>(null);
+
+  // Cascading selections (Dorm -> Block -> Room -> Bed)
   const [dorms, setDorms] = useState<BookingAvailableDormDto[]>([]);
   const [selectedDormId, setSelectedDormId] = useState<number | null>(null);
 
@@ -61,12 +66,18 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       const data = await bookingApi.getEligibility();
       setEligibility(data);
 
-      if (data.eligible && (showLoadingIndicator || dorms.length === 0)) {
-        // Load dorms
-        const dormList = await bookingApi.getAvailableDorms();
-        setDorms(dormList);
-        if (dormList.length > 0) {
-          setSelectedDormId((prev) => prev ?? dormList[0].dormId);
+      if (data.eligible && (showLoadingIndicator || roomTypePrices.length === 0)) {
+        const priceList = await bookingApi.getRoomTypePrices().catch(() => [] as BookingRoomTypePriceDto[]);
+        setRoomTypePrices(priceList);
+
+        if (priceList.length > 0) {
+          const firstAvailable =
+            priceList.find((rt) => rt.totalAvailableBeds == null || rt.totalAvailableBeds > 0) ?? priceList[0];
+          setSelectedRoomTypeId((prev) =>
+            prev != null && priceList.some((rt) => rt.roomTypeId === prev) ? prev : firstAvailable.roomTypeId
+          );
+        } else {
+          setSelectedRoomTypeId(null);
         }
       }
     } catch (err: any) {
@@ -86,7 +97,84 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     }
   });
 
-  // 2. Load blocks when selectedDormId changes
+  // Selection handlers that cleanly reset downstream steps
+  const handleSelectRoomType = (roomTypeId: number) => {
+    if (roomTypeId === selectedRoomTypeId) return;
+    setSelectedRoomTypeId(roomTypeId);
+    setSelectedDormId(null);
+    setSelectedBlockId(null);
+    setSelectedRoomId(null);
+    setSelectedBedId(null);
+    setDorms([]);
+    setBlocks([]);
+    setRooms([]);
+    setBeds([]);
+  };
+
+  const handleSelectDorm = (dormId: number) => {
+    if (dormId === selectedDormId) return;
+    setSelectedDormId(dormId);
+    setSelectedBlockId(null);
+    setSelectedRoomId(null);
+    setSelectedBedId(null);
+    setBlocks([]);
+    setRooms([]);
+    setBeds([]);
+  };
+
+  const handleSelectBlock = (blockId: number) => {
+    if (blockId === selectedBlockId) return;
+    setSelectedBlockId(blockId);
+    setSelectedRoomId(null);
+    setSelectedBedId(null);
+    setRooms([]);
+    setBeds([]);
+  };
+
+  const handleSelectRoom = (roomId: number) => {
+    if (roomId === selectedRoomId) return;
+    setSelectedRoomId(roomId);
+    setSelectedBedId(null);
+    setBeds([]);
+  };
+
+  // 2. Load dorms when eligibility or selectedRoomTypeId changes
+  useEffect(() => {
+    if (!eligibility?.eligible) return;
+    if (roomTypePrices.length > 0 && selectedRoomTypeId == null) {
+      setDorms([]);
+      setSelectedDormId(null);
+      return;
+    }
+
+    let cancelled = false;
+    const loadDorms = async () => {
+      try {
+        const dormList = await bookingApi.getAvailableDorms(selectedRoomTypeId);
+        if (cancelled) return;
+        setDorms(dormList);
+        if (dormList.length > 0) {
+          setSelectedDormId((prev) =>
+            prev != null && dormList.some((d) => d.dormId === prev) ? prev : dormList[0].dormId
+          );
+        } else {
+          setSelectedDormId(null);
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        console.error('Lỗi tải danh sách tòa KTX:', err);
+        setDorms([]);
+        setSelectedDormId(null);
+      }
+    };
+
+    void loadDorms();
+    return () => {
+      cancelled = true;
+    };
+  }, [eligibility?.eligible, selectedRoomTypeId, roomTypePrices.length]);
+
+  // 3. Load blocks when selectedDormId or selectedRoomTypeId changes
   useEffect(() => {
     if (!selectedDormId) {
       setBlocks([]);
@@ -94,26 +182,34 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       return;
     }
 
+    let cancelled = false;
     const loadBlocks = async () => {
       try {
-        const blockList = await bookingApi.getAvailableBlocks(selectedDormId);
+        const blockList = await bookingApi.getAvailableBlocks(selectedDormId, selectedRoomTypeId);
+        if (cancelled) return;
         setBlocks(blockList);
         if (blockList.length > 0) {
-          setSelectedBlockId(blockList[0].blockId);
+          setSelectedBlockId((prev) =>
+            prev != null && blockList.some((b) => b.blockId === prev) ? prev : blockList[0].blockId
+          );
         } else {
           setSelectedBlockId(null);
         }
       } catch (err: any) {
+        if (cancelled) return;
         console.error('Lỗi tải danh sách block:', err);
         setBlocks([]);
         setSelectedBlockId(null);
       }
     };
 
-    loadBlocks();
-  }, [selectedDormId]);
+    void loadBlocks();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDormId, selectedRoomTypeId]);
 
-  // 3. Load rooms when selectedBlockId changes
+  // 4. Load rooms when selectedBlockId or selectedRoomTypeId changes
   useEffect(() => {
     if (!selectedBlockId) {
       setRooms([]);
@@ -121,26 +217,34 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       return;
     }
 
+    let cancelled = false;
     const loadRooms = async () => {
       try {
-        const roomList = await bookingApi.getAvailableRooms(selectedBlockId);
+        const roomList = await bookingApi.getAvailableRooms(selectedBlockId, selectedRoomTypeId);
+        if (cancelled) return;
         setRooms(roomList);
         if (roomList.length > 0) {
-          setSelectedRoomId(roomList[0].roomId);
+          setSelectedRoomId((prev) =>
+            prev != null && roomList.some((r) => r.roomId === prev) ? prev : roomList[0].roomId
+          );
         } else {
           setSelectedRoomId(null);
         }
       } catch (err: any) {
+        if (cancelled) return;
         console.error('Lỗi tải danh sách phòng:', err);
         setRooms([]);
         setSelectedRoomId(null);
       }
     };
 
-    loadRooms();
-  }, [selectedBlockId]);
+    void loadRooms();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBlockId, selectedRoomTypeId]);
 
-  // 4. Load beds when selectedRoomId changes
+  // 5. Load beds when selectedRoomId changes
   useEffect(() => {
     if (!selectedRoomId) {
       setBeds([]);
@@ -148,9 +252,11 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       return;
     }
 
+    let cancelled = false;
     const loadBeds = async () => {
       try {
         const bedList = await bookingApi.getAvailableBeds(selectedRoomId);
+        if (cancelled) return;
         setBeds(bedList);
         if (bedList.length > 0) {
           setSelectedBedId(bedList[0].bedId);
@@ -158,16 +264,24 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
           setSelectedBedId(null);
         }
       } catch (err: any) {
+        if (cancelled) return;
         console.error('Lỗi tải danh sách giường:', err);
         setBeds([]);
         setSelectedBedId(null);
       }
     };
 
-    loadBeds();
+    void loadBeds();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedRoomId]);
 
   // Find currently selected objects
+  const selectedRoomType = useMemo(
+    () => roomTypePrices.find((rt) => rt.roomTypeId === selectedRoomTypeId),
+    [roomTypePrices, selectedRoomTypeId]
+  );
   const selectedDorm = useMemo(() => dorms.find((d) => d.dormId === selectedDormId), [dorms, selectedDormId]);
   const selectedBlock = useMemo(() => blocks.find((b) => b.blockId === selectedBlockId), [blocks, selectedBlockId]);
   const selectedRoom = useMemo(() => rooms.find((r) => r.roomId === selectedRoomId), [rooms, selectedRoomId]);
@@ -517,14 +631,67 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       <div className="booking-wizard-grid">
         {/* Main Wizard Form */}
         <div className="booking-wizard-main">
-          {/* BƯỚC 1: CHỌN TÒA (DORM) */}
+          {/* BƯỚC 1: CHỌN LOẠI PHÒNG & XEM GIÁ (ĐẦU TIÊN) */}
           <div className="wizard-step-section">
             <div className="wizard-step-header">
               <span className="wizard-step-num">1</span>
+              <h3 className="wizard-step-title">
+                Chọn Loại phòng & Giá phòng — {eligibility.nextTermName}
+              </h3>
+            </div>
+            {roomTypePrices.length === 0 ? (
+              <p style={{ color: '#64748B', fontSize: 13 }}>Chưa có thông tin bảng giá cho học kỳ này.</p>
+            ) : (
+              <div className="room-type-price-grid">
+                {roomTypePrices.map((rt) => {
+                  const isSelected = selectedRoomTypeId === rt.roomTypeId;
+                  const isSoldOut = rt.totalAvailableBeds != null && rt.totalAvailableBeds <= 0;
+                  const hasPrice = rt.unitPrice != null && rt.unitPrice > 0;
+                  const priceLabel = hasPrice
+                    ? rt.maxUnitPrice != null && rt.maxUnitPrice !== rt.unitPrice
+                      ? `${rt.unitPrice!.toLocaleString('vi-VN')} - ${rt.maxUnitPrice.toLocaleString('vi-VN')} VNĐ`
+                      : `${rt.unitPrice!.toLocaleString('vi-VN')} VNĐ`
+                    : 'Chưa thiết lập giá';
+
+                  return (
+                    <button
+                      key={rt.roomTypeId}
+                      type="button"
+                      disabled={isSoldOut}
+                      className={`room-type-price-card ${isSelected ? 'active' : ''}`}
+                      onClick={() => handleSelectRoomType(rt.roomTypeId)}
+                    >
+                      <div className="room-type-price-name">{rt.roomTypeName}</div>
+                      <div className="room-type-price-cap">
+                        {rt.bedCapacity} giường / phòng
+                        {rt.totalAvailableBeds != null && (
+                          <span className={`room-type-avail ${isSoldOut ? 'soldout' : ''}`}>
+                            {' · '}
+                            {isSoldOut ? 'Hết chỗ' : `Còn ${rt.totalAvailableBeds} giường`}
+                          </span>
+                        )}
+                      </div>
+                      <div className={`room-type-price-amount ${hasPrice ? '' : 'unset'}`}>
+                        {priceLabel}
+                        {hasPrice && <span className="room-type-price-unit"> / kỳ</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* BƯỚC 2: CHỌN TÒA (DORM) */}
+          <div className="wizard-step-section">
+            <div className="wizard-step-header">
+              <span className="wizard-step-num">2</span>
               <h3 className="wizard-step-title">Chọn Ký túc xá (Dorm)</h3>
             </div>
             {dorms.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>Hiện không có tòa nào còn chỗ trống phù hợp.</p>
+              <p style={{ color: '#64748B', fontSize: 13 }}>
+                Hiện không có tòa nào còn giường trống thuộc loại phòng này.
+              </p>
             ) : (
               <div className="booking-select-grid">
                 {dorms.map((dorm) => (
@@ -532,26 +699,31 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                     key={dorm.dormId}
                     type="button"
                     className={`booking-pill-btn ${selectedDormId === dorm.dormId ? 'active' : ''}`}
-                    onClick={() => setSelectedDormId(dorm.dormId)}
+                    onClick={() => handleSelectDorm(dorm.dormId)}
                   >
                     <span className="booking-pill-name">{dorm.dormName}</span>
-                    <span className="booking-pill-sub">{dorm.totalAvailableBeds} giường trống</span>
+                    <span className="booking-pill-sub">
+                      {dorm.totalAvailableBeds} giường trống
+                      {dorm.termPrice != null && dorm.termPrice > 0
+                        ? ` · ${dorm.termPrice.toLocaleString('vi-VN')} đ`
+                        : ''}
+                    </span>
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          {/* BƯỚC 2: CHỌN BLOCK */}
+          {/* BƯỚC 3: CHỌN BLOCK */}
           <div className="wizard-step-section">
             <div className="wizard-step-header">
-              <span className="wizard-step-num">2</span>
+              <span className="wizard-step-num">3</span>
               <h3 className="wizard-step-title">
                 Chọn Block ({eligibility.studentGender === 'Female' ? 'Khu Nữ' : 'Khu Nam'})
               </h3>
             </div>
             {blocks.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>Không có Block nào còn giường trống trong tòa này.</p>
+              <p style={{ color: '#64748B', fontSize: 13 }}>Không có Block nào còn giường trống phù hợp trong tòa này.</p>
             ) : (
               <div className="booking-select-grid">
                 {blocks.map((block) => (
@@ -559,7 +731,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                     key={block.blockId}
                     type="button"
                     className={`booking-pill-btn ${selectedBlockId === block.blockId ? 'active' : ''}`}
-                    onClick={() => setSelectedBlockId(block.blockId)}
+                    onClick={() => handleSelectBlock(block.blockId)}
                   >
                     <span className="booking-pill-name">{block.blockName}</span>
                     <span className="booking-pill-sub">
@@ -571,14 +743,14 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             )}
           </div>
 
-          {/* BƯỚC 3: CHỌN PHÒNG */}
+          {/* BƯỚC 4: CHỌN PHÒNG */}
           <div className="wizard-step-section">
             <div className="wizard-step-header">
-              <span className="wizard-step-num">3</span>
+              <span className="wizard-step-num">4</span>
               <h3 className="wizard-step-title">Chọn Phòng</h3>
             </div>
             {rooms.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>Chưa có phòng khả dụng trong block này.</p>
+              <p style={{ color: '#64748B', fontSize: 13 }}>Chưa có phòng khả dụng phù hợp trong block này.</p>
             ) : (
               <div className="booking-select-grid">
                 {rooms.map((room) => (
@@ -586,7 +758,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                     key={room.roomId}
                     type="button"
                     className={`booking-pill-btn ${selectedRoomId === room.roomId ? 'active' : ''}`}
-                    onClick={() => setSelectedRoomId(room.roomId)}
+                    onClick={() => handleSelectRoom(room.roomId)}
                   >
                     <span className="booking-pill-name">Phòng {room.roomNumber}</span>
                     <span className="booking-pill-sub">
@@ -594,6 +766,9 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                     </span>
                     <span style={{ fontSize: 11, color: '#16A34A', fontWeight: 600 }}>
                       Còn {room.freeBeds} giường
+                      {room.termPrice != null && room.termPrice > 0
+                        ? ` · ${room.termPrice.toLocaleString('vi-VN')} đ`
+                        : ''}
                     </span>
                   </button>
                 ))}
@@ -601,10 +776,10 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             )}
           </div>
 
-          {/* BƯỚC 4: CHỌN GIƯỜNG */}
+          {/* BƯỚC 5: CHỌN GIƯỜNG */}
           <div className="wizard-step-section">
             <div className="wizard-step-header">
-              <span className="wizard-step-num">4</span>
+              <span className="wizard-step-num">5</span>
               <h3 className="wizard-step-title">Chọn Giường</h3>
             </div>
             {beds.length === 0 ? (
@@ -681,6 +856,10 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             <strong>{eligibility.nextTermName}</strong>
           </div>
           <div className="summary-row">
+            <span>Loại phòng:</span>
+            <strong>{selectedRoomType?.roomTypeName || selectedRoom?.roomTypeName || '—'}</strong>
+          </div>
+          <div className="summary-row">
             <span>Ký túc xá:</span>
             <strong>{selectedDorm?.dormName || '—'}</strong>
           </div>
@@ -691,10 +870,6 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
           <div className="summary-row">
             <span>Phòng:</span>
             <strong>{selectedRoom ? `Phòng ${selectedRoom.roomNumber}` : '—'}</strong>
-          </div>
-          <div className="summary-row">
-            <span>Loại phòng:</span>
-            <strong>{selectedRoom?.roomTypeName || (selectedRoom ? `${selectedRoom.bedCapacity} chỗ` : '—')}</strong>
           </div>
           <div className="summary-row">
             <span>Giường chọn:</span>
