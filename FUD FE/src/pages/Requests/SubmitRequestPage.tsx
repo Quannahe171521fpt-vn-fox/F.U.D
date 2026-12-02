@@ -4,11 +4,13 @@ import {
   requestApi,
   type ViolationItem,
   type BedTransferContextDto,
+  type CheckoutContextDto,
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
+import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
 
 // ── Mapping chuẩn CHECK CONSTRAINT DB CSDL FUD ──────────────────
@@ -18,7 +20,7 @@ export type DBRequestType = 'BedTransfer' | 'Checkout' | 'Complaint' | 'Others';
 export const REQUEST_TYPE_LABELS: Record<DBRequestType, string> = {
   BedTransfer: 'Yêu cầu chuyển giường / đổi phòng (Bed Transfer)',
   Checkout: 'Yêu cầu trả phòng / rời KTX (Checkout)',
-  Complaint: 'Khiếu nại / Kháng cáo vi phạm (Complaint)',
+  Complaint: 'Kháng cáo vi phạm (Complaint)',
   Others: 'Yêu cầu & Kiến nghị khác (Others)',
 };
 
@@ -48,6 +50,7 @@ export const REQUEST_STATUS_COLORS: Record<string, { bg: string; color: string }
 
 interface SubmitRequestPageProps {
   onSubmitted?: () => void;
+  initialRequestType?: DBRequestType;
 }
 
 function getLocalDateOffsetYmd(offsetDays: number): string {
@@ -59,20 +62,34 @@ function getLocalDateOffsetYmd(offsetDays: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitted }) => {
+function offsetYmd(ymd: string, offsetDays: number): string {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + offsetDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitted, initialRequestType }) => {
   const { currentUser, impersonation } = useAuth();
   const activeUser = impersonation?.student || currentUser;
   const isSuspended = activeUser?.accountStatus === 'Suspended';
-  const [requestType, setRequestType] = useState<DBRequestType>(() => isSuspended ? 'Complaint' : 'BedTransfer');
+  const [requestType, setRequestType] = useState<DBRequestType>(() => initialRequestType || (isSuspended ? 'Complaint' : 'BedTransfer'));
   const [violations, setViolations] = useState<ViolationItem[]>([]);
   const [selectedViolationId, setSelectedViolationId] = useState<number | ''>('');
   const [transferContext, setTransferContext] = useState<BedTransferContextDto | null>(null);
   const [loadingTransferContext, setLoadingTransferContext] = useState(false);
+  const [checkoutContext, setCheckoutContext] = useState<CheckoutContextDto | null>(null);
+  const [loadingCheckoutContext, setLoadingCheckoutContext] = useState(false);
+  const [expectedCheckOutDate, setExpectedCheckOutDate] = useState<string>('');
   const [selectedDormFilter, setSelectedDormFilter] = useState<string>('');
   const [selectedBlockFilter, setSelectedBlockFilter] = useState<string>('');
   const [selectedToBedId, setSelectedToBedId] = useState<number | ''>('');
   const [transferDate, setTransferDate] = useState<string>('');
   const [content, setContent] = useState('');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [, setRecentCheckoutReq] = useState<{ id: number; requestCode: string; createdTime: string } | null>(null);
+  const [fileError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -81,8 +98,33 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   useEffect(() => {
     if (requestType === 'BedTransfer' && !isSuspended) {
       loadBedTransferContext();
+    } else if (requestType === 'Checkout' && !isSuspended) {
+      loadCheckoutContext();
     }
   }, [requestType, isSuspended]);
+
+  const loadCheckoutContext = async () => {
+    setLoadingCheckoutContext(true);
+    try {
+      const ctx = await requestApi.getCheckoutContext();
+      setCheckoutContext(ctx);
+      if (ctx.eligible && ctx.currentResidency?.termEndDate) {
+        const minStr = getLocalDateOffsetYmd(7);
+        const maxStr = offsetYmd(ctx.currentResidency.termEndDate, -14);
+        setExpectedCheckOutDate(minStr <= maxStr ? minStr : '');
+      } else {
+        setExpectedCheckOutDate('');
+      }
+    } catch (err: any) {
+      setCheckoutContext({
+        eligible: false,
+        ineligibleReason: err.message || 'Không thể tải thông tin trả phòng.',
+      });
+      setExpectedCheckOutDate('');
+    } finally {
+      setLoadingCheckoutContext(false);
+    }
+  };
 
   const loadBedTransferContext = async () => {
     setLoadingTransferContext(true);
@@ -155,6 +197,15 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     : '';
   const isLessThan7DaysLeftInTerm = Boolean(termEndDateStr && minTransferDateStr > termEndDateStr);
 
+  const checkoutTermEndStr = checkoutContext?.currentResidency?.termEndDate
+    ? checkoutContext.currentResidency.termEndDate.slice(0, 10)
+    : '';
+  const maxCheckOutDateStr = useMemo(
+    () => (checkoutTermEndStr ? offsetYmd(checkoutTermEndStr, -14) : ''),
+    [checkoutTermEndStr]
+  );
+  const isCheckoutWindowInvalid = Boolean(maxCheckOutDateStr && minTransferDateStr > maxCheckOutDateStr);
+
   // Cập nhật tự động loại bỏ biên bản hết hạn mỗi giây
   useEffect(() => {
     const tick = setInterval(() => {
@@ -194,10 +245,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     }
   };
 
-  // Polling mỗi 5 giây để đồng bộ danh sách biên bản có thể khiếu nại (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadViolationsForAppeal();
-  }, 5000, { enabled: requestType === 'Complaint', immediate: false });
+  useRealtimeRefresh(
+    ['Request', 'Violation', 'Invoice'],
+    () => loadViolationsForAppeal(),
+    { enabled: requestType === 'Complaint', fallbackPollingMs: 30000 }
+  );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -213,6 +265,25 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const handleRemoveFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index));
   };
+
+  useEffect(() => {
+    if (requestType !== 'Checkout') {
+      setRecentCheckoutReq(null);
+      return;
+    }
+    let cancelled = false;
+    requestApi.getMyRequests().then(list => {
+      if (cancelled) return;
+      const now = Date.now();
+      const found = list.find(r =>
+        r.requestType === 'Checkout' &&
+        r.status === 'Pending' &&
+        (now - new Date(r.createdTime).getTime()) <= 24 * 60 * 60 * 1000
+      );
+      setRecentCheckoutReq(found ? { id: found.id, requestCode: found.requestCode, createdTime: found.createdTime } : null);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [requestType]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -312,6 +383,59 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         }
       } catch (err: any) {
         setErrorMsg(err.message || 'Lỗi khi gửi đơn chuyển giường');
+      } finally {
+        setSubmitting(false);
+      }
+    } else if (requestType === 'Checkout') {
+      if (!checkoutContext?.eligible) {
+        setErrorMsg(checkoutContext?.ineligibleReason || 'Bạn chưa đủ điều kiện gửi đơn trả phòng.');
+        return;
+      }
+      if (isCheckoutWindowInvalid) {
+        setErrorMsg(
+          `Thời gian còn lại của học kỳ không đủ để đăng ký trả phòng (phải sau ít nhất 1 tuần kể từ hôm nay và trước ngày kết thúc học kỳ ${formatDate(checkoutTermEndStr)} ít nhất 2 tuần).`
+        );
+        return;
+      }
+      if (!expectedCheckOutDate) {
+        setErrorMsg('Vui lòng chọn ngày dự kiến trả phòng.');
+        return;
+      }
+      if (expectedCheckOutDate < minTransferDateStr) {
+        setErrorMsg(
+          `Ngày dự kiến trả phòng phải sau ít nhất 1 tuần kể từ ngày tạo đơn (từ ngày ${formatDate(minTransferDateStr)} trở đi).`
+        );
+        return;
+      }
+      if (maxCheckOutDateStr && expectedCheckOutDate > maxCheckOutDateStr) {
+        setErrorMsg(
+          `Ngày dự kiến trả phòng phải trước ngày kết thúc học kỳ ít nhất 2 tuần (chậm nhất ngày ${formatDate(maxCheckOutDateStr)}).`
+        );
+        return;
+      }
+      if (!content.trim()) {
+        setErrorMsg('Vui lòng nhập lý do trả phòng.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const formData = new FormData();
+        formData.append('requestType', 'Checkout');
+        formData.append('expectedCheckOutDate', expectedCheckOutDate);
+        formData.append('reason', content.trim());
+
+        await requestApi.create(formData);
+        setSuccessMsg(`Đã gửi đơn trả phòng thành công với trạng thái: ${REQUEST_STATUS_LABELS['Pending']}!`);
+        setContent('');
+        setExpectedCheckOutDate('');
+        setFiles([]);
+        loadCheckoutContext();
+        if (onSubmitted) {
+          setTimeout(() => onSubmitted(), 1200);
+        }
+      } catch (err: any) {
+        setErrorMsg(err.message || 'Lỗi khi gửi đơn trả phòng');
       } finally {
         setSubmitting(false);
       }
@@ -578,6 +702,70 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
               </div>
             )}
 
+            {/* Nếu chọn loại Checkout: Hiển thị phòng hiện tại & chọn ngày dự kiến trả phòng */}
+            {requestType === 'Checkout' && (
+              <div style={{ marginBottom: 18 }}>
+                {loadingCheckoutContext ? (
+                  <div style={{ padding: '14px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '13px', color: '#64748B' }}>
+                    Đang kiểm tra thông tin lưu trú và điều kiện trả phòng...
+                  </div>
+                ) : (
+                  <>
+                    {checkoutContext?.currentResidency && (
+                      <div style={{ padding: '12px 14px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid #CBD5E1', marginBottom: 12, fontSize: '13px', lineHeight: 1.6 }}>
+                        <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>Chỗ ở hiện tại cần trả phòng:</div>
+                        <div>
+                          <strong>{checkoutContext.currentResidency.dormName}</strong> · Block {checkoutContext.currentResidency.blockName} · Phòng{' '}
+                          <strong>{checkoutContext.currentResidency.roomNumber}</strong> · Giường <strong>{checkoutContext.currentResidency.bedCode}</strong>
+                        </div>
+                        <div style={{ color: '#475569', fontSize: '12px' }}>
+                          Học kỳ: {checkoutContext.currentResidency.termName} ({checkoutContext.currentResidency.academicYear}) · Kết thúc kỳ:{' '}
+                          <strong>{formatDate(checkoutContext.currentResidency.termEndDate)}</strong>
+                        </div>
+                      </div>
+                    )}
+
+                    {checkoutContext?.hasOverdueInvoices && (
+                      <div style={{ padding: '10px 14px', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '8px', color: '#92400E', fontSize: '12.5px', marginBottom: 12 }}>
+                        <strong>Lưu ý:</strong> Bạn đang có hóa đơn quá hạn chưa thanh toán. Bạn vẫn có thể gửi đơn trả phòng và thanh toán các khoản công nợ tại mục <strong>Thanh toán hóa đơn</strong>.
+                      </div>
+                    )}
+
+                    {!checkoutContext?.eligible ? (
+                      <div style={{ padding: '12px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#991B1B', fontSize: '13px' }}>
+                        {checkoutContext?.ineligibleReason || 'Bạn hiện chưa đủ điều kiện gửi yêu cầu trả phòng.'}
+                      </div>
+                    ) : (
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
+                          Ngày dự kiến trả phòng <span style={{ color: '#DC2626' }}>*</span>
+                        </label>
+                        {isCheckoutWindowInvalid ? (
+                          <div style={{ padding: '10px 12px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#991B1B', fontSize: '12.5px' }}>
+                            Thời gian còn lại của học kỳ không đủ để chọn ngày trả phòng (phải sau ít nhất 1 tuần kể từ hôm nay và trước ngày kết thúc học kỳ {formatDate(checkoutTermEndStr)} ít nhất 2 tuần).
+                          </div>
+                        ) : (
+                          <>
+                            <TransferDatePicker
+                              value={expectedCheckOutDate}
+                              minDate={minTransferDateStr}
+                              maxDate={maxCheckOutDateStr || undefined}
+                              fullWidth
+                              onChange={setExpectedCheckOutDate}
+                            />
+                            <div style={{ fontSize: '12px', color: '#64748B', marginTop: 4 }}>
+                              Khoảng ngày hợp lệ: từ <strong>{formatDate(minTransferDateStr)}</strong> (sau 1 tuần kể từ hôm nay) đến chậm nhất{' '}
+                              <strong>{formatDate(maxCheckOutDateStr)}</strong> (trước ngày kết thúc học kỳ 2 tuần).
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Nếu chọn loại Complaint: Chọn biên bản vi phạm hoặc khiếu nại riêng */}
             {requestType === 'Complaint' && (
               <div style={{ marginBottom: 18 }}>
@@ -615,7 +803,6 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                       <div style={{ marginTop: 10, padding: '12px', backgroundColor: '#FFF7ED', borderRadius: '8px', border: '1px solid #FED7AA', fontSize: '12px', lineHeight: 1.6 }}>
                         <div><strong>Hành vi vi phạm:</strong> {selectedViolation.violationTypeName}</div>
                         <div><strong>Phòng:</strong> P.{selectedViolation.roomNumber} ({selectedViolation.blockName})</div>
-                        <div><strong>Mức độ đề xuất:</strong> <span style={{ color: '#EA580C', fontWeight: 700 }}>{selectedViolation.initialLevel || 'Chưa định mức'}</span></div>
                         <div>
                           <strong>Hạn nộp khiếu nại (24h):</strong>{' '}
                           <span style={{ color: '#C2410C' }}>{selectedViolation.requestDeadline ? formatDateTime(selectedViolation.requestDeadline) : 'Trong vòng 24h'}</span>
@@ -682,25 +869,86 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                 onChange={handleFileChange}
                 style={{ fontSize: '13px' }}
               />
+              {fileError && (
+                <div style={{ color: '#DC2626', fontSize: '12px', marginTop: 6, fontWeight: 500 }}>
+                  {fileError}
+                </div>
+              )}
               {files.length > 0 && (
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 10 }}>
-                  {files.map((f, idx) => (
-                    <span key={idx} style={{ padding: '4px 10px', backgroundColor: '#F1F5F9', borderRadius: '6px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {f.name}
-                      <button type="button" onClick={() => handleRemoveFile(idx)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#EF4444', fontWeight: 'bold' }}>✕</button>
-                    </span>
-                  ))}
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: 10 }}>
+                  {files.map((f, idx) => {
+                    const thumbUrl = URL.createObjectURL(f);
+                    return (
+                      <div key={idx} style={{ position: 'relative', width: 76, height: 76, borderRadius: '8px', overflow: 'hidden', border: '1px solid #CBD5E1', backgroundColor: '#F8FAFC' }}>
+                        <img
+                          src={thumbUrl}
+                          alt={f.name}
+                          onClick={() => setPreviewImageUrl(thumbUrl)}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }}
+                          title={`Bấm để xem ảnh: ${f.name}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveFile(idx)}
+                          style={{
+                            position: 'absolute',
+                            top: 2,
+                            right: 2,
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            border: 'none',
+                            backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                            color: '#FFFFFF',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                          title="Xóa ảnh"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              {requestType === 'Checkout' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContent('');
+                    setFiles([]);
+                    setErrorMsg('');
+                    setSuccessMsg('');
+                    onSubmitted?.();
+                  }}
+                  style={{
+                    padding: '10px 20px',
+                    backgroundColor: '#F1F5F9',
+                    color: '#334155',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Hủy
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={
                   submitting
                   || (requestType === 'Complaint' && violations.length === 0)
                   || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
+                  || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                 }
                 style={{
                   padding: '10px 24px',
@@ -714,11 +962,13 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                     submitting
                     || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
+                    || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 'not-allowed' : 'pointer',
                   opacity: (
                     submitting
                     || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
+                    || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 0.6 : 1,
                 }}
               >
@@ -728,6 +978,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
           </form>
         </div>
       )}
+
+      <ImageLightboxModal
+        imageUrl={previewImageUrl}
+        title="Ảnh minh chứng đính kèm"
+        onClose={() => setPreviewImageUrl(null)}
+      />
     </div>
   );
 };

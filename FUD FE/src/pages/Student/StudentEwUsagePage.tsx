@@ -54,23 +54,33 @@ export const StudentEwUsagePage: React.FC = () => {
     fetchReport();
   }, [selectedTermId]);
 
-  // Gom nhóm các dòng theo Tháng - Năm để gộp ô (rowSpan)
+  // Gom nhóm các dòng theo Tháng / Giai đoạn để gộp ô (rowSpan)
   const groupedByMonth = React.useMemo(() => {
     if (!report || !report.rows || report.rows.length === 0) return [];
 
     const map = new Map<string, StudentEwMonthlyRowDto[]>();
     for (const row of report.rows) {
-      const key = row.monthYear;
+      const key = `${row.targetYear}-${row.targetMonth}-${row.isCheckoutCutoff ? 'co' : 'm'}`;
       if (!map.has(key)) {
         map.set(key, []);
       }
       map.get(key)!.push(row);
     }
-    return Array.from(map.entries()).map(([monthYear, rows]) => ({
-      monthYear,
+    return Array.from(map.entries()).map(([key, rows]) => ({
+      key,
+      periodLabel: rows[0]?.periodLabel || rows[0]?.monthYear || '',
+      isCheckoutCutoff: Boolean(rows[0]?.isCheckoutCutoff),
+      note: rows[0]?.note || '',
       rows,
     }));
   }, [report]);
+
+  const grossSurcharge =
+    report?.grossTermSurchargeAmount ??
+    (report ? Number(report.electricOverUsagePayment || 0) + Number(report.waterOverUsagePayment || 0) : 0);
+
+  const paidInTerm = report?.paidUtilityAmountInTerm ?? 0;
+  const payableRemaining = report?.payableUtilityAmount ?? Math.max(0, grossSurcharge - paidInTerm);
 
   return (
     <div style={{ padding: '28px 32px', maxWidth: '1200px', margin: '0 auto' }}>
@@ -206,6 +216,61 @@ export const StudentEwUsagePage: React.FC = () => {
       {/* ── Báo cáo chi tiết ────────────────────────────────── */}
       {!loading && !error && report && (
         <>
+          {/* Banner trạng thái trả phòng (Check-out) nếu sinh viên đã trả phòng trong kỳ này */}
+          {report.isCheckedOut && (
+            <div
+              style={{
+                backgroundColor: '#FFF7ED',
+                border: '1.5px solid #FDBA74',
+                borderRadius: '12px',
+                padding: '14px 18px',
+                marginBottom: '20px',
+                color: '#9A3412',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
+              <div style={{ fontSize: '13.5px', lineHeight: 1.6 }}>
+                <div style={{ fontWeight: 800, fontSize: '14.5px', marginBottom: '2px' }}>
+                  Bạn đã hoàn tất thủ tục trả phòng (Check-out{report.actualCheckOutDate ? ` ngày ${report.actualCheckOutDate}` : ''})
+                </div>
+                <div>
+                  Bảng dưới đây hiển thị đầy đủ chỉ số điện nước của tất cả các tháng bạn đã lưu trú và đợt chốt công tơ tại thời điểm Check-out.
+                  {' '}
+                  <strong>Vui lòng hoàn tất thanh toán hóa đơn trả phòng / điện nước trước khi sang học kỳ mới để không bị khóa quyền đăng ký Đặt phòng (Booking) kỳ tiếp theo.</strong>
+                </div>
+              </div>
+              {payableRemaining > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateToStudentPayment(
+                      report.checkoutHandoverId
+                        ? { sourceType: 'Checkout', sourceId: report.checkoutHandoverId }
+                        : { tabFilter: 'Utility' }
+                    )
+                  }
+                  style={{
+                    padding: '9px 16px',
+                    backgroundColor: '#C2410C',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Thanh toán hóa đơn trả phòng
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Thông tin phòng & Thành viên cùng phòng */}
           <div
             style={{
@@ -227,9 +292,23 @@ export const StudentEwUsagePage: React.FC = () => {
               <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', marginBottom: '6px' }}>
                 Phòng / Cụm phòng
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <span>{report.blockCode || report.roomNumber}</span>
                 <span style={{ fontSize: '14px', fontWeight: 500, color: '#64748B' }}>({report.blockName})</span>
+                {report.isCheckedOut && (
+                  <span
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#FED7AA',
+                      color: '#9A3412',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Đã Check-out
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: '13px', color: '#64748B', marginTop: '4px' }}>
                 Học kỳ: <strong>{report.termName}</strong> ({report.academicYear})
@@ -246,7 +325,7 @@ export const StudentEwUsagePage: React.FC = () => {
               }}
             >
               <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', marginBottom: '6px' }}>
-                Thành viên chia sẻ (Đã Check-in)
+                Thành viên lưu trú trong kỳ
               </div>
               <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span>{report.numberOfCheckedInResidents} bạn</span>
@@ -255,7 +334,7 @@ export const StudentEwUsagePage: React.FC = () => {
                 {report.roommates && report.roommates.length > 0 ? (
                   <span>Danh sách: {report.roommates.join(', ')}</span>
                 ) : (
-                  <span>Định mức được chia đều cho số sinh viên đã check-in thực tế.</span>
+                  <span>Tiêu thụ từng chặng được chia theo số ngày ở thực tế (person-days) của các thành viên trong phòng.</span>
                 )}
               </div>
             </div>
@@ -270,16 +349,16 @@ export const StudentEwUsagePage: React.FC = () => {
               }}
             >
               <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', marginBottom: '6px' }}>
-                Định mức miễn phí cá nhân
+                Định mức miễn phí cá nhân (Gộp kỳ)
               </div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <div> Điện: <span style={{ color: '#D97706' }}>50 kWh / tháng</span> (200 kWh / kỳ)</div>
-                <div> Nước: <span style={{ color: '#0284C7' }}>3 m³ / tháng</span> (12 m³ / kỳ)</div>
+                <div> Điện: <span style={{ color: '#D97706' }}>50 kWh / tháng</span> (200 kWh / kỳ 4 tháng)</div>
+                <div> Nước: <span style={{ color: '#0284C7' }}>3 m³ / tháng</span> (12 m³ / kỳ 4 tháng)</div>
               </div>
             </div>
           </div>
 
-          {/* Bảng dữ liệu chi tiết theo mockup người dùng */}
+          {/* Bảng dữ liệu chi tiết theo từng tháng & đợt chốt Check-out */}
           <div
             style={{
               backgroundColor: '#FFFFFF',
@@ -294,18 +373,19 @@ export const StudentEwUsagePage: React.FC = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center', fontSize: '14px' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#1E293B', fontWeight: 700 }}>
-                    <th style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', minWidth: '120px' }}>Phòng</th>
-                    <th style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', minWidth: '130px' }}>Tháng - Năm</th>
-                    <th style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', minWidth: '130px' }}>Ngày ghi</th>
-                    <th style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', minWidth: '110px' }}>Loại</th>
-                    <th style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', minWidth: '150px' }}>Tiêu thụ của bạn</th>
-                    <th style={{ padding: '14px 16px', minWidth: '150px' }}>Vượt định mức</th>
+                    <th style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', minWidth: '90px' }}>Phòng</th>
+                    <th style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', minWidth: '170px' }}>Tháng</th>
+                    <th style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', minWidth: '110px' }}>Ngày chốt</th>
+                    <th style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', minWidth: '90px' }}>Loại</th>
+                    <th style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', minWidth: '165px' }}>Chỉ số công tơ</th>
+                    <th style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', minWidth: '140px' }}>Tiêu thụ của bạn</th>
+                    <th style={{ padding: '14px 14px', minWidth: '165px' }}>Định mức áp dụng</th>
                   </tr>
                 </thead>
                 <tbody>
                   {groupedByMonth.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: '36px', color: '#94A3B8' }}>
+                      <td colSpan={7} style={{ padding: '36px', color: '#94A3B8' }}>
                         Chưa có chỉ số nào được ghi nhận cho phòng trong học kỳ này.
                       </td>
                     </tr>
@@ -314,15 +394,15 @@ export const StudentEwUsagePage: React.FC = () => {
                       const rowCount = group.rows.length;
                       return group.rows.map((row, index) => {
                         const isFirstInMonth = index === 0;
-                        const isOver = row.yourOverUsage > 0;
                         const isElec = row.rawType === 'Electricity';
+                        const unit = isElec ? 'kWh' : 'm³';
 
                         return (
                           <tr
-                            key={`${row.monthYear}-${row.rawType}-${index}`}
+                            key={`${group.key}-${row.rawType}-${index}`}
                             style={{
                               borderBottom: index === rowCount - 1 ? '1px solid #E2E8F0' : '1px solid #F8FAFC',
-                              backgroundColor: '#FFFFFF',
+                              backgroundColor: group.isCheckoutCutoff ? '#FFFBEB' : '#FFFFFF',
                             }}
                           >
                             {/* Gộp ô Phòng theo tháng */}
@@ -330,7 +410,7 @@ export const StudentEwUsagePage: React.FC = () => {
                               <td
                                 rowSpan={rowCount}
                                 style={{
-                                  padding: '14px 16px',
+                                  padding: '14px 14px',
                                   borderRight: '1px solid #F1F5F9',
                                   fontWeight: 700,
                                   color: '#334155',
@@ -341,24 +421,29 @@ export const StudentEwUsagePage: React.FC = () => {
                               </td>
                             )}
 
-                            {/* Gộp ô Tháng - Năm theo tháng */}
+                            {/* Gộp ô Tháng / Giai đoạn */}
                             {isFirstInMonth && (
                               <td
                                 rowSpan={rowCount}
                                 style={{
-                                  padding: '14px 16px',
+                                  padding: '14px 14px',
                                   borderRight: '1px solid #F1F5F9',
                                   fontWeight: 600,
                                   color: '#334155',
                                   verticalAlign: 'middle',
                                 }}
                               >
-                                {row.monthYear}
+                                <div>{group.periodLabel}</div>
+                                {group.isCheckoutCutoff 
+                                 
+                                   
+                                }
+                                
                               </td>
                             )}
 
-                            {/* Ngày ghi */}
-                            <td style={{ padding: '12px 16px', borderRight: '1px solid #F1F5F9', color: '#475569' }}>
+                            {/* Ngày chốt */}
+                            <td style={{ padding: '12px 14px', borderRight: '1px solid #F1F5F9', color: '#475569' }}>
                               {row.recordDate
                                 ? new Date(row.recordDate).toLocaleDateString('vi-VN', {
                                     day: '2-digit',
@@ -369,7 +454,7 @@ export const StudentEwUsagePage: React.FC = () => {
                             </td>
 
                             {/* Loại (Điện / Nước) */}
-                            <td style={{ padding: '12px 16px', borderRight: '1px solid #F1F5F9' }}>
+                            <td style={{ padding: '12px 14px', borderRight: '1px solid #F1F5F9' }}>
                               <span
                                 style={{
                                   display: 'inline-flex',
@@ -379,24 +464,40 @@ export const StudentEwUsagePage: React.FC = () => {
                                   color: isElec ? '#D97706' : '#0284C7',
                                 }}
                               >
-                                {isElec ? ' Điện' : ' Nước'}
+                                {isElec ? 'Điện' : 'Nước'}
                               </span>
                             </td>
 
-                            {/* Tiêu thụ của bạn */}
-                            <td style={{ padding: '12px 16px', borderRight: '1px solid #F1F5F9', fontWeight: 700, color: '#0F172A' }}>
-                              {row.yourUsage.toFixed(2)} {isElec ? 'kWh' : 'm³'}
+                            {/* Chỉ số Đầu -> Cuối & Tổng phòng */}
+                            <td style={{ padding: '12px 14px', borderRight: '1px solid #F1F5F9', color: '#334155', fontSize: '13px' }}>
+                              {row.startReading != null && row.endReading != null ? (
+                                <>
+                                  <div>
+                                    <strong>{Number(row.endReading).toFixed(2)}</strong>
+                                  </div>
+                                  
+                                </>
+                              ) : (
+                                <span>Phòng: {Number(row.roomTotalUsage || 0).toFixed(2)} {unit}</span>
+                              )}
                             </td>
 
-                            {/* Vượt định mức */}
+                            {/* Tiêu thụ của bạn */}
+                            <td style={{ padding: '12px 14px', borderRight: '1px solid #F1F5F9', fontWeight: 700, color: '#0F172A' }}>
+                              {row.yourUsage.toFixed(2)} {unit}
+                            </td>
+
+                            {/* Định mức áp dụng (cố định 50 kWh / 3 m³ mỗi tháng, tổng vượt tính ở dòng tổng kỳ) */}
                             <td
                               style={{
-                                padding: '12px 16px',
-                                fontWeight: 700,
-                                color: isOver ? '#DC2626' : '#475569',
+                                padding: '12px 14px',
+                                fontWeight: 600,
+                                color: '#475569',
                               }}
                             >
-                              {isOver ? `+${row.yourOverUsage.toFixed(2)}` : row.yourOverUsage.toFixed(2)} {isElec ? 'kWh' : 'm³'}
+                              <div>
+                                {Number(row.quotaMonthly || 0).toFixed(2)} {unit}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -404,13 +505,13 @@ export const StudentEwUsagePage: React.FC = () => {
                     })
                   )}
 
-                  {/* ── 2 Hàng tổng kết Điện & Nước theo đúng mockup ── */}
+                  {/* ── 2 Hàng tổng kết Điện & Nước gộp cả kỳ (Pooled) ── */}
                   {report.rows && report.rows.length > 0 && (
                     <>
-                      {/* Tổng điện */}
+                      {/* Tổng điện cả kỳ */}
                       <tr style={{ backgroundColor: '#F8FAFC', borderTop: '2px solid #E2E8F0', fontWeight: 800 }}>
                         <td
-                          colSpan={4}
+                          colSpan={5}
                           style={{
                             padding: '14px 20px',
                             textAlign: 'right',
@@ -419,29 +520,28 @@ export const StudentEwUsagePage: React.FC = () => {
                             borderRight: '1px solid #F1F5F9',
                           }}
                         >
-                          Tổng điện (Định mức cá nhân: {report.electricQuota} kWh/tháng)
+                          Tổng số điện
                         </td>
-                        <td style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', color: '#0F172A', fontSize: '15px' }}>
+                        <td style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', color: '#0F172A', fontSize: '15px' }}>
                           {report.totalElectricUsage.toFixed(2)} kWh
                         </td>
                         <td
                           style={{
-                            padding: '14px 16px',
-                            fontSize: '15px',
+                            padding: '14px 14px',
+                            fontSize: '14.5px',
                             color: report.totalElectricOverUsage > 0 ? '#DC2626' : '#16A34A',
                           }}
                         >
                           {report.totalElectricOverUsage > 0
-                            ? `+${report.totalElectricOverUsage.toFixed(2)}`
-                            : report.totalElectricOverUsage.toFixed(2)}{' '}
-                          kWh
+                            ? `Vượt: +${report.totalElectricOverUsage.toFixed(2)} kWh`
+                            : '0.00 kWh (Trong định mức)'}
                         </td>
                       </tr>
 
-                      {/* Tổng nước */}
+                      {/* Tổng nước cả kỳ */}
                       <tr style={{ backgroundColor: '#F8FAFC', borderTop: '1px solid #E2E8F0', fontWeight: 800 }}>
                         <td
-                          colSpan={4}
+                          colSpan={5}
                           style={{
                             padding: '14px 20px',
                             textAlign: 'right',
@@ -450,22 +550,21 @@ export const StudentEwUsagePage: React.FC = () => {
                             borderRight: '1px solid #F1F5F9',
                           }}
                         >
-                          Tổng nước (Định mức cá nhân: {report.waterQuota} m³/tháng)
+                          Tổng số nước 
                         </td>
-                        <td style={{ padding: '14px 16px', borderRight: '1px solid #F1F5F9', color: '#0F172A', fontSize: '15px' }}>
+                        <td style={{ padding: '14px 14px', borderRight: '1px solid #F1F5F9', color: '#0F172A', fontSize: '15px' }}>
                           {report.totalWaterUsage.toFixed(2)} m³
                         </td>
                         <td
                           style={{
-                            padding: '14px 16px',
-                            fontSize: '15px',
+                            padding: '14px 14px',
+                            fontSize: '14.5px',
                             color: report.totalWaterOverUsage > 0 ? '#DC2626' : '#16A34A',
                           }}
                         >
                           {report.totalWaterOverUsage > 0
-                            ? `+${report.totalWaterOverUsage.toFixed(2)}`
-                            : report.totalWaterOverUsage.toFixed(2)}{' '}
-                          m³
+                            ? `Vượt: +${report.totalWaterOverUsage.toFixed(2)} m³`
+                            : '0.00 m³ (Trong định mức)'}
                         </td>
                       </tr>
                     </>
@@ -475,7 +574,7 @@ export const StudentEwUsagePage: React.FC = () => {
             </div>
           </div>
 
-          {/* ── Khối kết quả số tiền phụ trội vượt định mức ─────── */}
+          {/* ── Khối kết quả số tiền phụ trội vượt định mức gộp kỳ ─────── */}
           <div
             style={{
               backgroundColor: '#FFFFFF',
@@ -487,12 +586,18 @@ export const StudentEwUsagePage: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: '16px' }}>
               <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#1E293B', margin: 0 }}>
-                Tổng kết phí phụ trội vượt định mức
+                Tổng kết phí phụ trội vượt định mức cả kỳ {report.isCheckedOut ? '(Chốt Check-out)' : '(Gộp định mức học kỳ)'}
               </h3>
-              {(report.electricOverUsagePayment > 0 || report.waterOverUsagePayment > 0) && (
+              {payableRemaining > 0 && (
                 <button
                   type="button"
-                  onClick={() => navigateToStudentPayment({ tabFilter: 'Utility' })}
+                  onClick={() =>
+                    navigateToStudentPayment(
+                      report.isCheckedOut && report.checkoutHandoverId
+                        ? { sourceType: 'Checkout', sourceId: report.checkoutHandoverId }
+                        : { tabFilter: 'Utility' }
+                    )
+                  }
                   style={{
                     padding: '8px 16px',
                     backgroundColor: '#EA580C',
@@ -504,14 +609,14 @@ export const StudentEwUsagePage: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  💳 Thanh toán ngay hóa đơn điện nước
+                  {report.isCheckedOut ? 'Thanh toán ngay hóa đơn trả phòng' : 'Thanh toán ngay hóa đơn điện nước kỳ'}
                 </button>
               )}
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '8px' }}>
               {/* Tiền điện phụ trội */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px', fontSize: '16px' }}>
                 <span style={{ fontWeight: 600, color: '#334155' }}>
                   Tiền phụ trội vượt định mức (Điện):
                 </span>
@@ -527,7 +632,7 @@ export const StudentEwUsagePage: React.FC = () => {
               </div>
 
               {/* Tiền nước phụ trội */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px', fontSize: '16px' }}>
                 <span style={{ fontWeight: 600, color: '#334155' }}>
                   Tiền phụ trội vượt định mức (Nước):
                 </span>
@@ -541,22 +646,28 @@ export const StudentEwUsagePage: React.FC = () => {
                   {report.waterOverUsagePayment.toLocaleString('vi-VN')} VNĐ
                 </span>
               </div>
-            </div>
 
-            <div
-              style={{
-                fontSize: '13px',
-                color: '#64748B',
-                lineHeight: 1.6,
-                backgroundColor: '#F8FAFC',
-                padding: '12px 16px',
-                borderRadius: '8px',
-                borderLeft: '4px solid #3B82F6',
-              }}
-            >
-               <strong>Quy định thanh toán:</strong> Đơn giá điện phụ trội là{' '}
-              <strong>{report.electricUnitPrice.toLocaleString('vi-VN')} đ/kWh</strong>, đơn giá nước phụ trội là{' '}
-              <strong>{report.waterUnitPrice.toLocaleString('vi-VN')} đ/m³</strong>. Tiền phụ trội sẽ được thông báo và thu vào cuối mỗi kỳ học nếu mức tiêu thụ thực tế vượt định mức miễn phí của kỳ.
+              {/* Tổng cộng Điện + Nước lũy kế kỳ */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  fontSize: '16px',
+                  paddingTop: '10px',
+                  borderTop: '1px dashed #E2E8F0',
+                }}
+              >
+                <span style={{ fontWeight: 700, color: '#0F172A' }}>
+                  Tổng phí phụ trội vượt định mức cả kỳ:
+                </span>
+                <span style={{ fontWeight: 800, fontSize: '18px', color: grossSurcharge > 0 ? '#DC2626' : '#16A34A' }}>
+                  {grossSurcharge.toLocaleString('vi-VN')} VNĐ
+                </span>
+              </div>
+
+              
             </div>
           </div>
         </>

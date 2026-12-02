@@ -19,6 +19,12 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        '/hubs': {
+          target: env.VITE_BACKEND_TARGET || 'http://localhost:5145',
+          changeOrigin: true,
+          secure: false,
+          ws: true,
+        },
       },
     },
   };

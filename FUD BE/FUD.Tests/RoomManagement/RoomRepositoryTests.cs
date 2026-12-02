@@ -607,4 +607,177 @@ public class RoomRepositoryTests
     }
 
     #endregion
+
+    #region Guard Room Management & Detail Tests
+
+    [Fact]
+    public async Task GetAllAsync_WhenFilteredByDormBlockFloorAndExactRoomNumber_ReturnsMatchingRooms()
+    {
+        // Arrange
+        using var context = CreateInMemoryContext();
+        await SeedBasicFacilitiesAsync(context);
+        var dormB = new Dorm { Id = 2, Name = "Dorm B", Code = "DB", CampusId = 1, Status = "Active" };
+        var blockB = new Block { Id = 3, DormId = 2, Name = "Block 301", Code = "B301", FloorLevel = 3, GenderType = "Male", Status = "Active", Dorm = dormB };
+        var roomB = new Room { Id = 50, BlockId = 3, RoomTypeId = 2, RoomNumber = "101L", FloorLevel = 1, Status = "Active", Block = blockB };
+        await context.Dorms.AddAsync(dormB);
+        await context.Blocks.AddAsync(blockB);
+        await context.Rooms.AddAsync(roomB);
+        await context.SaveChangesAsync();
+
+        var sut = new RoomRepository(context);
+        var query = new RoomQueryDto
+        {
+            DormId = 1,
+            BlockId = 1,
+            FloorLevel = 1,
+            ExactRoomNumber = "101L",
+            Page = 1,
+            PageSize = 10
+        };
+
+        // Act
+        var (items, totalCount) = await sut.GetAllAsync(query);
+
+        // Assert
+        totalCount.Should().Be(1);
+        var matched = items.Single();
+        matched.Id.Should().Be(10);
+        matched.Block.DormId.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetGuardDormIdAsync_WhenGuardExists_ReturnsAssignedDormId()
+    {
+        // Arrange
+        using var context = CreateInMemoryContext();
+        await SeedBasicFacilitiesAsync(context);
+        context.Guards.Add(new Guard { UserId = 100, DormId = 1 });
+        await context.SaveChangesAsync();
+        var sut = new RoomRepository(context);
+
+        // Act
+        var dormId = await sut.GetGuardDormIdAsync(100);
+
+        // Assert
+        dormId.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetRoomDetailWithResidentsAsync_WhenRoomHasResidencies_LoadsStudentTermAndHandover()
+    {
+        // Arrange
+        using var context = CreateInMemoryContext();
+        await SeedBasicFacilitiesAsync(context);
+
+        var studentUser = new User
+        {
+            Id = 501,
+            Code = "SE180001",
+            FullName = "Nguyen Van A",
+            Gender = "Male",
+            Email = "anvse180001@fpt.edu.vn",
+            AccountStatus = "Active"
+        };
+        var student = new Student { UserId = 501, Major = "SE", Cohort = "K18", User = studentUser };
+        var term = new Term { Id = 1, Name = "Fall", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) };
+        var residency = new Residency
+        {
+            Id = 701,
+            StudentId = 501,
+            BedId = 1,
+            TermId = 1,
+            Status = "Active",
+            CheckInDate = new DateOnly(2026, 9, 2),
+            Student = student,
+            Term = term
+        };
+        var handover = new Handover
+        {
+            Id = 801,
+            HandoverType = "Checkin",
+            ResidencyId = 701,
+            RoomId = 10,
+            GuardId = 100,
+            Status = "Completed",
+            CreatedTime = DateTime.UtcNow
+        };
+
+        await context.Users.AddAsync(studentUser);
+        await context.Students.AddAsync(student);
+        await context.Terms.AddAsync(term);
+        await context.Residencies.AddAsync(residency);
+        await context.Handovers.AddAsync(handover);
+        await context.SaveChangesAsync();
+
+        var sut = new RoomRepository(context);
+
+        // Act
+        var detailRoom = await sut.GetRoomDetailWithResidentsAsync(10);
+
+        // Assert
+        detailRoom.Should().NotBeNull();
+        detailRoom!.Beds.Should().HaveCount(2);
+        var occupiedBed = detailRoom.Beds.Single(b => b.Id == 1);
+        occupiedBed.Residencies.Should().ContainSingle();
+        occupiedBed.Residencies.First().Student.User.Code.Should().Be("SE180001");
+        occupiedBed.Residencies.First().Handover!.Status.Should().Be("Completed");
+    }
+
+    [Fact]
+    public async Task GetAllAsync_WhenManagerFiltersByExactRoomFloorAndGenderAcrossAllDorms_ReturnsMatchingRooms()
+    {
+        // Arrange
+        using var context = CreateInMemoryContext();
+        await SeedBasicFacilitiesAsync(context);
+        var dormB = new Dorm { Id = 2, Name = "Dorm B", Code = "DB", CampusId = 1, Status = "Active" };
+        var blockBFemale = new Block { Id = 3, DormId = 2, Name = "Block 202 - Dorm B", Code = "B202", FloorLevel = 3, GenderType = "Female", Status = "Active", Dorm = dormB };
+        var roomBFemale = new Room { Id = 60, BlockId = 3, RoomTypeId = 2, RoomNumber = "201L", FloorLevel = 2, Status = "Active", Block = blockBFemale };
+        await context.Dorms.AddAsync(dormB);
+        await context.Blocks.AddAsync(blockBFemale);
+        await context.Rooms.AddAsync(roomBFemale);
+        await context.SaveChangesAsync();
+
+        var sut = new RoomRepository(context);
+        var query = new RoomQueryDto
+        {
+            ExactRoomNumber = "201L",
+            FloorLevel = 2,
+            GenderType = "Female",
+            Page = 1,
+            PageSize = 10
+        };
+
+        // Act
+        var (items, totalCount) = await sut.GetAllAsync(query);
+
+        // Assert
+        totalCount.Should().Be(2);
+        items.Select(r => r.Id).Should().BeEquivalentTo(new[] { 30, 60 });
+    }
+
+    [Fact]
+    public async Task GetBlocksWithRoomsAsync_WhenDormIdIsNullForManager_ReturnsAllBlocksAcrossAllDorms()
+    {
+        // Arrange
+        using var context = CreateInMemoryContext();
+        await SeedBasicFacilitiesAsync(context);
+        var dormB = new Dorm { Id = 2, Name = "Dorm B", Code = "DB", CampusId = 1, Status = "Active" };
+        var blockB = new Block { Id = 3, DormId = 2, Name = "Block 101 - Dorm B", Code = "B101", FloorLevel = 3, GenderType = "Male", Status = "Active", Dorm = dormB };
+        var roomB = new Room { Id = 55, BlockId = 3, RoomTypeId = 2, RoomNumber = "101L", FloorLevel = 1, Status = "Active", Block = blockB };
+        await context.Dorms.AddAsync(dormB);
+        await context.Blocks.AddAsync(blockB);
+        await context.Rooms.AddAsync(roomB);
+        await context.SaveChangesAsync();
+
+        var sut = new RoomRepository(context);
+
+        // Act
+        var blocks = (await sut.GetBlocksWithRoomsAsync(dormId: null)).ToList();
+
+        // Assert
+        blocks.Should().HaveCount(3);
+        blocks.Select(b => b.Dorm.Name).Distinct().Should().BeEquivalentTo(new[] { "Dorm A", "Dorm B" });
+    }
+
+    #endregion
 }

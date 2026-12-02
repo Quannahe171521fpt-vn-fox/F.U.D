@@ -1,7 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { LoginModal } from './components/LoginModal';
+import { NotificationDetailModal } from './components/NotificationDetailModal';
+import {
+  NotificationToast,
+  type ToastNotificationPayload,
+} from './components/NotificationToast';
 import { AdminPortal } from './role portal/AdminPortal';
 import { GuardPortal } from './role portal/GuardPortal';
 import { StudentPortal } from './role portal/StudentPortal';
@@ -15,7 +20,18 @@ import { AnnouncementsPage } from './pages/Announcements/AnnouncementsPage';
 import { NotificationsPage } from './pages/Notifications/NotificationsPage';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
 
-import { newsApi, navigateToStudentPayment, type NotificationItem } from './services/api';
+import {
+  newsApi,
+  navigateToStudentPayment,
+  notificationApi,
+  type NotificationItem,
+} from './services/api';
+import {
+  connectNotificationRealtime,
+  disconnectNotificationRealtime,
+  subscribeNotificationRealtime,
+} from './services/notificationRealtime';
+import { useRealtimeRefresh } from './utils/useRealtimeRefresh';
 import type { NewsItem } from './types/management';
 import {
   isManagerTab,
@@ -28,6 +44,7 @@ import {
 
 import './styles/dormitory.css';
 import './styles/management.css';
+import './styles/responsive.css';
 
 function getDefaultViewForRole(role: UserInfo['primaryRole']): AppView {
   if (role === 'Admin') return 'admin';
@@ -41,7 +58,7 @@ function getDefaultPortalTabs(): { guard: GuardTab; management: ManagerTab; stud
   return {
     guard: 'checkin',
     management: savedManagerTab && isManagerTab(savedManagerTab) ? savedManagerTab : 'terms',
-    student: 'profile',
+    student: 'announcements',
   };
 }
 
@@ -69,47 +86,105 @@ export function App() {
   const [previousView, setPreviousView] = useState<AppView | null>(null);
   const [bellSyncKey, setBellSyncKey] = useState(0);
   const [pageSyncKey, setPageSyncKey] = useState(0);
+  const [activeToast, setActiveToast] = useState<ToastNotificationPayload | null>(null);
+  const [toastSelectedItem, setToastSelectedItem] = useState<NotificationItem | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState('room-4');
   const [portalTabs, setPortalTabs] = useState(getDefaultPortalTabs);
+
+  const effectiveNotificationRole: UserInfo['primaryRole'] | undefined = isImpersonating
+    ? 'Student'
+    : currentUser?.primaryRole;
+  const canUseNotificationRealtime = Boolean(
+    !isLoading &&
+      currentUser?.id &&
+      effectiveNotificationRole &&
+      effectiveNotificationRole !== 'Admin'
+  );
+  const realtimeSessionKey = canUseNotificationRealtime
+    ? isImpersonating && impersonation?.student?.id
+      ? `imp:${impersonation.student.id}:${impersonation.token.slice(-12)}`
+      : `std:${currentUser!.id}`
+    : null;
+
+  useEffect(() => {
+    if (!realtimeSessionKey) {
+      void disconnectNotificationRealtime();
+      return;
+    }
+
+    void connectNotificationRealtime(realtimeSessionKey);
+    return () => {
+      void disconnectNotificationRealtime();
+    };
+  }, [realtimeSessionKey]);
+
+  useEffect(() => {
+    if (!canUseNotificationRealtime) return;
+
+    return subscribeNotificationRealtime({
+      onReceiveNotification: (item) => {
+        setActiveToast({
+          id: `item-${item.id}-${Date.now()}`,
+          item,
+          title: item.title,
+          content: item.content,
+          referenceType: item.referenceType,
+        });
+      },
+      onNotificationsChanged: (summary) => {
+        setActiveToast({
+          id: `bulk-${Date.now()}`,
+          title: summary.title,
+          content: summary.content,
+          referenceType: summary.referenceType,
+        });
+      },
+    });
+  }, [canUseNotificationRealtime]);
 
   const resetPortalTabs = () => {
     setPortalTabs({
       guard: 'checkin',
       management: 'terms',
-      student: 'profile',
+      student: 'announcements',
     });
   };
 
   // Published news list for student Announcements page from Database
   const [publicNews, setPublicNews] = useState<NewsItem[]>([]);
 
-  useEffect(() => {
-    const fetchPublicNews = async () => {
-      try {
-        const data = await newsApi.getPublished();
-        if (data && data.length > 0) {
-          const mapped: NewsItem[] = data.map((n: any) => ({
-            id: n.id,
-            title: n.title,
-            content: n.content,
-            status: 'Published',
-            publishedDate: n.publishedTime
-              ? new Date(n.publishedTime).toLocaleDateString('vi-VN')
-              : null,
-            attachments: n.attachments?.map((a: any) => ({
-              name: a.fileName || 'Tài liệu đính kèm',
-              size: a.fileSize || '1.0 MB',
-              type: a.fileType || 'pdf',
-            })) || [],
-          }));
-          setPublicNews(mapped);
-        }
-      } catch (e) {
-        console.warn('Could not load public news from API, using fallback data', e);
+  const fetchPublicNews = useCallback(async () => {
+    try {
+      const data = await newsApi.getPublished();
+      if (data && data.length > 0) {
+        const mapped: NewsItem[] = data.map((n: any) => ({
+          id: n.id,
+          title: n.title,
+          content: n.content,
+          status: 'Published',
+          publishedDate: n.publishedTime
+            ? new Date(n.publishedTime).toLocaleDateString('vi-VN')
+            : null,
+          attachments: n.attachments?.map((a: any) => ({
+            name: a.fileName || 'Tài liệu đính kèm',
+            size: a.fileSize || '1.0 MB',
+            type: a.fileType || 'pdf',
+          })) || [],
+        }));
+        setPublicNews(mapped);
       }
-    };
-    fetchPublicNews();
-  }, [currentView]);
+    } catch (e) {
+      console.warn('Could not load public news from API, using fallback data', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchPublicNews();
+  }, [currentView, fetchPublicNews]);
+
+  useRealtimeRefresh(['News'], fetchPublicNews, {
+    enabled: canUseNotificationRealtime,
+  });
 
   useEffect(() => {
     if (isLoading) return; // QUAN TRỌNG: Giữ nguyên view và role trong lúc AuthContext đang xác thực phiên khi vừa F5
@@ -187,8 +262,8 @@ export function App() {
   };
 
   const handleNavigateFromNotification = (item: NotificationItem) => {
-    if (!currentUser) return;
-    const target = resolveNotificationTarget(currentUser.primaryRole, item.referenceType);
+    if (!currentUser || !effectiveNotificationRole) return;
+    const target = resolveNotificationTarget(effectiveNotificationRole, item.referenceType);
     if (!target) return;
 
     setPreviousView(null);
@@ -210,11 +285,49 @@ export function App() {
     }
   };
 
-  const handleOpenAllNotifications = () => {
-    if (!currentUser || currentUser.primaryRole === 'Admin') return;
+  const handleOpenAllNotifications = useCallback(() => {
+    if (!currentUser || effectiveNotificationRole === 'Admin') return;
     setPreviousView((prev) => (currentView !== 'notifications' ? currentView : prev));
     setCurrentView('notifications');
-  };
+  }, [currentUser, effectiveNotificationRole, currentView]);
+
+  const handleDismissToast = useCallback(() => {
+    setActiveToast(null);
+  }, []);
+
+  const handleCloseToastModal = useCallback(() => {
+    setToastSelectedItem(null);
+  }, []);
+
+  const handleOpenToast = useCallback(
+    async (toast: ToastNotificationPayload) => {
+      setActiveToast(null);
+
+      if (!toast.item) {
+        handleOpenAllNotifications();
+        return;
+      }
+
+      const item = toast.item;
+      setToastSelectedItem(item);
+
+      if (item.readFlag || item.id <= 0) return;
+
+      try {
+        const res = await notificationApi.markAsRead(item.id);
+        setToastSelectedItem((prev) =>
+          prev && prev.id === item.id
+            ? { ...prev, readFlag: res.readFlag, readTime: res.readTime ?? prev.readTime }
+            : prev
+        );
+        setBellSyncKey((k) => k + 1);
+        setPageSyncKey((k) => k + 1);
+      } catch {
+        // Giữ modal mở ngay cả khi cập nhật trạng thái đọc tạm thời lỗi
+      }
+    },
+    [handleOpenAllNotifications]
+  );
 
   const handleBackFromNotifications = () => {
     const fallback = currentUser ? getDefaultViewForRole(currentUser.primaryRole) : 'home';
@@ -364,22 +477,23 @@ export function App() {
       {!isRestoringSession &&
         (effectiveView === 'student' ||
           (isImpersonating && effectiveView !== 'notifications' && effectiveView !== 'announcements')) && (
-        <StudentPortal
-          onLogout={isImpersonating ? handleExitImpersonation : handleLogout}
-          impersonatedUser={isImpersonating ? impersonation?.student : null}
-          onOpenAnnouncements={() => setCurrentView('announcements')}
-          activeTab={portalTabs.student}
-          onTabChange={(tab) => setPortalTabs((prev) => ({ ...prev, student: tab }))}
-        />
-      )}
+          <StudentPortal
+            onLogout={isImpersonating ? handleExitImpersonation : handleLogout}
+            impersonatedUser={isImpersonating ? impersonation?.student : null}
+            onOpenAnnouncements={() => setCurrentView('announcements')}
+            activeTab={portalTabs.student}
+            onTabChange={(tab) => setPortalTabs((prev) => ({ ...prev, student: tab }))}
+          />
+        )}
 
       {/* VIEW 1.8: All Notifications Page (Student, Manager, Guard) */}
       {!isRestoringSession &&
         effectiveView === 'notifications' &&
         currentUser &&
-        currentUser.primaryRole !== 'Admin' && (
+        effectiveNotificationRole &&
+        effectiveNotificationRole !== 'Admin' && (
           <NotificationsPage
-            userRole={currentUser.primaryRole}
+            userRole={effectiveNotificationRole}
             syncKey={pageSyncKey}
             onBack={handleBackFromNotifications}
             onNavigateTarget={handleNavigateFromNotification}
@@ -424,6 +538,23 @@ export function App() {
         isOpen={isLoginOpen}
         onClose={() => setIsLoginOpen(false)}
         onLoginSuccess={handleLoginSuccess}
+      />
+
+      {/* Realtime Notification Toast & Detail Modal */}
+      {canUseNotificationRealtime && activeToast && (
+        <NotificationToast
+          key={activeToast.id}
+          toast={activeToast}
+          onDismiss={handleDismissToast}
+          onOpen={(toast) => void handleOpenToast(toast)}
+        />
+      )}
+
+      <NotificationDetailModal
+        item={canUseNotificationRealtime ? toastSelectedItem : null}
+        userRole={effectiveNotificationRole}
+        onClose={handleCloseToastModal}
+        onNavigateTarget={handleNavigateFromNotification}
       />
     </div>
   );

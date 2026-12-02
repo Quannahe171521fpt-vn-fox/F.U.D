@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { Pagination } from '../../components/Pagination';
 import {
   checkinApi,
   facilityCommonApi,
@@ -9,9 +10,9 @@ import {
   type RoomEquipmentCheckin,
   type CheckinHandoverDetail,
 } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/checkin.css';
 import '../../styles/violation.css';
-import { MeterPhotoScanner } from '../../components/MeterPhotoScanner';
 
 interface GuardCheckinPageProps {
   mode: 'create' | 'history';
@@ -29,6 +30,8 @@ const CONDITION_LABELS: Record<'Good' | 'Damaged' | 'Missing', string> = {
   Missing: 'Thiếu',
 };
 
+const PAGE_SIZE = 10;
+
 export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavigateHistory }) => {
   const { currentUser } = useAuth();
 
@@ -43,20 +46,16 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   const [pendingStudents, setPendingStudents] = useState<PendingCheckinStudent[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<PendingCheckinStudent | null>(null);
   const [equipItems, setEquipItems] = useState<EditableEquipItem[]>([]);
-  const [meterScanNotice, setMeterScanNotice] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
 
-  // Extra fields on paper form (Section 2 & Row 17)
+  // Extra fields on paper form (Section 2 & Other items)
   const [studentTitle, setStudentTitle] = useState<string>('Sinh viên');
   const [otherItems, setOtherItems] = useState<string>('');
-  const [electricityL, setElectricityL] = useState<string>('');
-  const [electricityR, setElectricityR] = useState<string>('');
-  const [waterL, setWaterL] = useState<string>('');
-  const [waterR, setWaterR] = useState<string>('');
 
   // Completed / History states
   const [completedHandover, setCompletedHandover] = useState<CheckinHandoverDetail | null>(null);
   const [historyList, setHistoryList] = useState<CheckinHandoverDetail[]>([]);
   const [viewingHandover, setViewingHandover] = useState<CheckinHandoverDetail | null>(null);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // UI feedback
   const [loading, setLoading] = useState<boolean>(false);
@@ -94,9 +93,11 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   }, [selectedBlockId]);
 
   // Load Pending Students or History when filters or mode change
-  const loadData = async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const loadData = async (showLoadingIndicator = true) => {
+    if (showLoadingIndicator) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const bId = selectedBlockId ? parseInt(selectedBlockId, 10) : undefined;
       const rId = selectedRoomId ? parseInt(selectedRoomId, 10) : undefined;
@@ -117,13 +118,18 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         setHistoryList(list);
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Không thể tải dữ liệu Check-in.');
+      if (showLoadingIndicator) {
+        setErrorMsg(err.message || 'Không thể tải dữ liệu Check-in.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     setSelectedStudent(null);
     setCompletedHandover(null);
     setViewingHandover(null);
@@ -131,8 +137,14 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setModalErrorMsg('');
     setErrorMsg('');
     setSuccessMsg('');
-    loadData();
+    void loadData(true);
   }, [mode, selectedBlockId, selectedRoomId]);
+
+  useRealtimeRefresh(['Checkin', 'Booking'], () => {
+    if (!selectedStudent) {
+      void loadData(false);
+    }
+  });
 
   const closeCreateModal = () => {
     if (submitting) return;
@@ -176,10 +188,6 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setEquipItems([]);
     setStudentTitle('Sinh viên');
     setOtherItems('');
-    setElectricityL('');
-    setElectricityR('');
-    setWaterL('');
-    setWaterR('');
     setModalErrorMsg('');
     setSuccessMsg('');
     setLoadingEquip(true);
@@ -246,10 +254,6 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         bedId: selectedStudent.bedId,
         studentTitle: studentTitle.trim() || 'Sinh viên',
         otherItems: otherItems.trim() || undefined,
-        electricityL: electricityL.trim() || undefined,
-        electricityR: electricityR.trim() || undefined,
-        waterL: waterL.trim() || undefined,
-        waterR: waterR.trim() || undefined,
         items: equipItems.map(i => ({
           equipmentId: i.equipmentId,
           itemCondition: i.itemCondition,
@@ -261,8 +265,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
       setSelectedStudent(null);
       setSuccessMsg(
         result.status === 'Draft'
-          ? `Đã lập biên bản (Draw up a record) cho SV ${result.studentName} (${result.studentCode}). Do có thiết bị hư hỏng/thiếu nên biên bản đã chuyển cho Ban Quản lý xử lý sự cố (Troubleshooting)!`
-          : `Đã lập biên bản (Draw up a record) cho SV ${result.studentName} (${result.studentCode}). Biên bản đang chờ Sinh viên ký xác nhận (Sign to confirm) trước khi Bảo vệ bấm Confirm Check-in!`
+          ? `Đã lập biên bản cho SV ${result.studentName} (${result.studentCode}). Do có thiết bị hư hỏng/thiếu nên biên bản đã chuyển cho Ban Quản lý xử lý sự cố (Troubleshooting)!`
+          : `Đã hoàn tất Check-in & kích hoạt giường Occupied cho SV ${result.studentName} (${result.studentCode}). Biên bản đã được lưu và chuyển cho Ban Quản lý kiểm tra hồ sơ (Check record)!`
       );
       // Cập nhật lại danh sách chờ
       const updatedPending = await checkinApi.getPendingStudents({
@@ -271,6 +275,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         search: searchKeyword.trim() || undefined,
       });
       setPendingStudents(updatedPending);
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setModalErrorMsg(err.message || 'Lỗi khi hoàn tất biên bản Check-in.');
     } finally {
@@ -296,6 +301,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
       setSuccessMsg(
         `Đã xác nhận hoàn tất Check-in (Confirm check-in -> Save record & Bed Occupied) cho sinh viên ${updated.studentName} (${updated.studentCode})! Biên bản đã chuyển cho Ban Quản lý kiểm tra (Check record).`
       );
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi xác nhận hoàn tất Check-in.');
     } finally {
@@ -375,25 +381,11 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
               ))
             )}
 
-            {/* Dòng cuối: Vật dụng khác + Số điện (L/R) + Số nước (L/R) */}
+            {/* Dòng cuối: Vật dụng khác */}
             <tr>
               <td style={{ textAlign: 'center' }}>{handover.items.length + 1}</td>
-              <td>
+              <td colSpan={3}>
                 <div><strong>Vật dụng khác:</strong> {handover.otherItems || 'Không'}</div>
-              </td>
-              <td style={{ padding: '4px 10px' }}>
-                <div style={{ textAlign: 'center', fontWeight: 700, fontStyle: 'italic' }}>Số điện</div>
-                <div className="fpt-meter-split">
-                  <div className="fpt-meter-cell">L: <strong>{handover.electricityL || '0'}</strong></div>
-                  <div className="fpt-meter-cell">R: <strong>{handover.electricityR || '0'}</strong></div>
-                </div>
-              </td>
-              <td style={{ padding: '4px 10px' }}>
-                <div style={{ textAlign: 'center', fontWeight: 700, fontStyle: 'italic' }}>Số nước</div>
-                <div className="fpt-meter-split">
-                  <div className="fpt-meter-cell">L: <strong>{handover.waterL || '0'}</strong></div>
-                  <div className="fpt-meter-cell">R: <strong>{handover.waterR || '0'}</strong></div>
-                </div>
               </td>
             </tr>
           </tbody>
@@ -421,6 +413,16 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   };
 
   const now = new Date();
+  const safePendingPage = Math.min(currentPage, Math.max(1, Math.ceil(pendingStudents.length / PAGE_SIZE)));
+  const pagedPendingStudents = pendingStudents.slice(
+    (safePendingPage - 1) * PAGE_SIZE,
+    safePendingPage * PAGE_SIZE
+  );
+  const safeHistoryPage = Math.min(currentPage, Math.max(1, Math.ceil(historyList.length / PAGE_SIZE)));
+  const pagedHistoryList = historyList.slice(
+    (safeHistoryPage - 1) * PAGE_SIZE,
+    safeHistoryPage * PAGE_SIZE
+  );
 
   return (
     <div className="checkin-page-wrapper">
@@ -497,7 +499,14 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
             />
           </div>
 
-          <button type="button" className="btn-secondary" onClick={loadData}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setCurrentPage(1);
+              void loadData(true);
+            }}
+          >
             {loading ? 'Đang tải...' : 'Tìm kiếm'}
           </button>
         </div>
@@ -528,7 +537,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       </td>
                     </tr>
                   ) : (
-                    pendingStudents.map(st => {
+                    pagedPendingStudents.map(st => {
                       const isBlocked = st.canCheckin === false;
                       const isSelected =
                         selectedStudent?.studentId === st.studentId && selectedStudent?.bedId === st.bedId;
@@ -609,6 +618,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={safePendingPage}
+              totalItems={pendingStudents.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemName="sinh viên"
+            />
           </div>
         )}
       </div>
@@ -749,7 +765,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         ) : equipItems.length === 0 ? (
                           <tr>
                             <td colSpan={4} style={{ textAlign: 'center', color: '#64748b', padding: '14px' }}>
-                              Phòng {selectedStudent.roomNumber} hiện chưa có thiết bị nào trong bảng Equipments. Bạn vẫn có thể ghi nhận Vật dụng khác, Số điện/nước và hoàn tất Check-in.
+                              Phòng {selectedStudent.roomNumber} hiện chưa có thiết bị nào trong bảng Equipments. Bạn vẫn có thể ghi nhận Vật dụng khác và hoàn tất Check-in.
                             </td>
                           </tr>
                         ) : (
@@ -793,10 +809,10 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                           ))
                         )}
 
-                        {/* Dòng cuối giống mẫu giấy: Vật dụng khác | Số điện (L/R) | Số nước (L/R) */}
+                        {/* Dòng cuối: Vật dụng khác */}
                         <tr>
                           <td style={{ textAlign: 'center' }}>{equipItems.length + 1}</td>
-                          <td>
+                          <td colSpan={3}>
                             <div style={{ fontWeight: 700, marginBottom: 4 }}>Vật dụng khác:</div>
                             <input
                               type="text"
@@ -806,163 +822,9 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                               onChange={e => setOtherItems(e.target.value)}
                             />
                           </td>
-                          <td style={{ padding: '4px 10px' }}>
-                            <div style={{ textAlign: 'center', fontWeight: 700, fontStyle: 'italic' }}>Số điện</div>
-                            <div className="fpt-meter-split">
-                              <div className="fpt-meter-cell">
-                                <span>L:</span>
-                                <input
-                                  type="text"
-                                  className="fpt-meter-input"
-                                  placeholder="0"
-                                  value={electricityL}
-                                  onChange={e => setElectricityL(e.target.value)}
-                                />
-                                <MeterPhotoScanner
-                                  compact
-                                  saveEvidence={false}
-                                  expectedMeterType="Electricity"
-                                  label="Điện L"
-                                  onScanned={(res) => {
-                                    if (res.readingValue !== undefined) {
-                                      setElectricityL(String(res.readingValue));
-                                      setMeterScanNotice(
-                                        res.warnings && res.warnings.length > 0
-                                          ? { type: 'info', text: `Điện L (${res.readingValue}): ${res.warnings[0]}` }
-                                          : null
-                                      );
-                                    } else {
-                                      setMeterScanNotice({ type: 'error', text: res.warnings?.[0] || 'Không đọc được chỉ số Điện L.' });
-                                    }
-                                  }}
-                                  onError={(msg) => setMeterScanNotice({ type: 'error', text: `Điện L: ${msg}` })}
-                                />
-                              </div>
-                              <div className="fpt-meter-cell">
-                                <span>R:</span>
-                                <input
-                                  type="text"
-                                  className="fpt-meter-input"
-                                  placeholder="0"
-                                  value={electricityR}
-                                  onChange={e => setElectricityR(e.target.value)}
-                                />
-                                <MeterPhotoScanner
-                                  compact
-                                  saveEvidence={false}
-                                  expectedMeterType="Electricity"
-                                  label="Điện R"
-                                  onScanned={(res) => {
-                                    if (res.readingValue !== undefined) {
-                                      setElectricityR(String(res.readingValue));
-                                      setMeterScanNotice(
-                                        res.warnings && res.warnings.length > 0
-                                          ? { type: 'info', text: `Điện R (${res.readingValue}): ${res.warnings[0]}` }
-                                          : null
-                                      );
-                                    } else {
-                                      setMeterScanNotice({ type: 'error', text: res.warnings?.[0] || 'Không đọc được chỉ số Điện R.' });
-                                    }
-                                  }}
-                                  onError={(msg) => setMeterScanNotice({ type: 'error', text: `Điện R: ${msg}` })}
-                                />
-                              </div>
-                            </div>
-                          </td>
-                          <td style={{ padding: '4px 10px' }}>
-                            <div style={{ textAlign: 'center', fontWeight: 700, fontStyle: 'italic' }}>Số nước</div>
-                            <div className="fpt-meter-split">
-                              <div className="fpt-meter-cell">
-                                <span>L:</span>
-                                <input
-                                  type="text"
-                                  className="fpt-meter-input"
-                                  placeholder="0"
-                                  value={waterL}
-                                  onChange={e => setWaterL(e.target.value)}
-                                />
-                                <MeterPhotoScanner
-                                  compact
-                                  saveEvidence={false}
-                                  expectedMeterType="Water"
-                                  label="Nước L"
-                                  onScanned={(res) => {
-                                    if (res.readingValue !== undefined) {
-                                      setWaterL(String(res.readingValue));
-                                      setMeterScanNotice(
-                                        res.warnings && res.warnings.length > 0
-                                          ? { type: 'info', text: `Nước L (${res.readingValue}): ${res.warnings[0]}` }
-                                          : null
-                                      );
-                                    } else {
-                                      setMeterScanNotice({ type: 'error', text: res.warnings?.[0] || 'Không đọc được chỉ số Nước L.' });
-                                    }
-                                  }}
-                                  onError={(msg) => setMeterScanNotice({ type: 'error', text: `Nước L: ${msg}` })}
-                                />
-                              </div>
-                              <div className="fpt-meter-cell">
-                                <span>R:</span>
-                                <input
-                                  type="text"
-                                  className="fpt-meter-input"
-                                  placeholder="0"
-                                  value={waterR}
-                                  onChange={e => setWaterR(e.target.value)}
-                                />
-                                <MeterPhotoScanner
-                                  compact
-                                  saveEvidence={false}
-                                  expectedMeterType="Water"
-                                  label="Nước R"
-                                  onScanned={(res) => {
-                                    if (res.readingValue !== undefined) {
-                                      setWaterR(String(res.readingValue));
-                                      setMeterScanNotice(
-                                        res.warnings && res.warnings.length > 0
-                                          ? { type: 'info', text: `Nước R (${res.readingValue}): ${res.warnings[0]}` }
-                                          : null
-                                      );
-                                    } else {
-                                      setMeterScanNotice({ type: 'error', text: res.warnings?.[0] || 'Không đọc được chỉ số Nước R.' });
-                                    }
-                                  }}
-                                  onError={(msg) => setMeterScanNotice({ type: 'error', text: `Nước R: ${msg}` })}
-                                />
-                              </div>
-                            </div>
-                          </td>
                         </tr>
                       </tbody>
                     </table>
-
-                    {meterScanNotice && (
-                      <div
-                        className="no-print"
-                        style={{
-                          marginTop: 8,
-                          padding: '6px 10px',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          background: meterScanNotice.type === 'error' ? '#FEF2F2' : '#FFFBEB',
-                          border: `1px solid ${meterScanNotice.type === 'error' ? '#FECACA' : '#FDE68A'}`,
-                          color: meterScanNotice.type === 'error' ? '#B91C1C' : '#92400E',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        <span>{meterScanNotice.text}</span>
-                        <button
-                          type="button"
-                          onClick={() => setMeterScanNotice(null)}
-                          style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 700 }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    )}
 
                     {/* Chân trang chữ ký */}
                     <div className="fpt-paper-footer">
@@ -974,14 +836,14 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         <div>
                           <div>Người nhận bàn giao</div>
                           <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
-                            (Sinh viên kiểm tra & ký xác nhận)
+                            (Ký và ghi rõ họ tên)
                           </div>
                           <div className="fpt-sig-name">{selectedStudent.studentName}</div>
                         </div>
                         <div>
                           <div>Người bàn giao</div>
                           <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
-                            (Cán bộ Bảo vệ lập biên bản)
+                            (Ký và ghi rõ họ tên)
                           </div>
                           <div className="fpt-sig-name">{currentUser?.fullName || 'Cán bộ Bảo vệ'}</div>
                         </div>
@@ -1003,7 +865,11 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                     In phôi biên bản
                   </button>
                   <button type="submit" className="btn-submit" disabled={submitting || loadingEquip}>
-                    {submitting ? 'Đang lập biên bản...' : 'Lập biên bản (Draw up a record)'}
+                    {submitting
+                      ? 'Đang xử lý...'
+                      : equipItems.some(i => i.itemCondition !== 'Good')
+                        ? 'Lập biên bản & chuyển QL xử lý'
+                        : 'Hoàn tất Check-in & Lập biên bản'}
                   </button>
                 </div>
               </form>
@@ -1041,7 +907,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       </td>
                     </tr>
                   ) : (
-                    historyList.map(h => (
+                    pagedHistoryList.map(h => (
                       <tr
                         key={h.id}
                         className={viewingHandover?.id === h.id ? 'selected-row' : ''}
@@ -1061,13 +927,9 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                             <span className="checkin-status-badge" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>
                               🔧 Chờ Quản lý Troubleshooting
                             </span>
-                          ) : h.workflowStage === 'PendingStudentSign' || (h.status === 'Pending Acceptance' && !h.studentAcceptedFlag) ? (
-                            <span className="checkin-status-badge" style={{ backgroundColor: '#DBEAFE', color: '#1D4ED8' }}>
-                              ✍️ Chờ SV ký (Sign to confirm)
-                            </span>
-                          ) : h.workflowStage === 'PendingGuardConfirm' || (h.status === 'Pending Acceptance' && h.studentAcceptedFlag) ? (
+                          ) : h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance' ? (
                             <span className="checkin-status-badge" style={{ backgroundColor: '#E0E7FF', color: '#4338CA' }}>
-                              🛡️ SV đã ký - Chờ Bảo vệ Confirm
+                              🛡️ QL đã xử lý - Chờ Bảo vệ Confirm Check-in
                             </span>
                           ) : h.workflowStage === 'PendingManagerCheckRecord' ? (
                             <span className="checkin-status-badge completed">
@@ -1080,7 +942,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                           )}
                         </td>
                         <td style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                          {(h.workflowStage === 'PendingGuardConfirm' || (h.status === 'Pending Acceptance' && h.studentAcceptedFlag)) && (
+                          {(h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance') && (
                             <button
                               type="button"
                               className="btn-submit"
@@ -1112,6 +974,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={safeHistoryPage}
+              totalItems={historyList.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemName="biên bản"
+            />
           </div>
 
           {viewingHandover && (
@@ -1143,7 +1012,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                     Đóng
                   </button>
                   {(viewingHandover.workflowStage === 'PendingGuardConfirm' ||
-                    (viewingHandover.status === 'Pending Acceptance' && viewingHandover.studentAcceptedFlag)) && (
+                    viewingHandover.status === 'Pending Acceptance') && (
                     <button
                       type="button"
                       className="btn-submit"

@@ -7,6 +7,7 @@ import {
 } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const REASON_HINTS: Record<string, string> = {
@@ -55,21 +56,33 @@ export const StudentKeepingPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<KeepingRequestResult | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const load = useCallback(async (showLoadingIndicator = true) => {
+    if (showLoadingIndicator) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       setEligibility(await keepingApi.getEligibility());
     } catch (err: any) {
-      setErrorMsg(err.message || 'Không thể kiểm tra điều kiện giữ phòng');
+      if (showLoadingIndicator) {
+        setErrorMsg(err.message || 'Không thể kiểm tra điều kiện giữ phòng');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load(true);
   }, [load]);
+
+  useRealtimeRefresh(['Keeping', 'Invoice'], () => {
+    if (!submitting) {
+      void load(false);
+    }
+  });
 
   const handleSubmit = async () => {
     if (!agreed) {
@@ -295,7 +308,7 @@ export const StudentKeepingPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={load}
+                  onClick={() => void load(true)}
                   disabled={submitting}
                   style={{
                     padding: '10px 20px',

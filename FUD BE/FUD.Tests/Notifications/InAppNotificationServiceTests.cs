@@ -7,6 +7,7 @@ using FUD.Infrastructure.Email;
 using FUD.Models;
 using FUD.Repositories.Interfaces;
 using FUD.Services;
+using FUD.Services.Interfaces;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -18,8 +19,10 @@ public class InAppNotificationServiceTests
     private readonly Mock<INotificationRepository> _repoMock = new();
     private readonly Mock<INotificationService> _emailServiceMock = new();
     private readonly Mock<ILogger<InAppNotificationService>> _loggerMock = new();
+    private readonly Mock<INotificationRealtimeDispatcher> _realtimeMock = new();
 
-    private InAppNotificationService CreateSut() => new(_repoMock.Object, _emailServiceMock.Object, _loggerMock.Object);
+    private InAppNotificationService CreateSut() =>
+        new(_repoMock.Object, _emailServiceMock.Object, _loggerMock.Object, _realtimeMock.Object);
 
     [Fact]
     public async Task GetMyNotificationsAsync_NormalizesInvalidPageAndClampsPageSize()
@@ -260,5 +263,123 @@ public class InAppNotificationServiceTests
 
         var act = async () => await sut.NotifyUserAsync(15, "Hóa đơn mới", "Chi tiết", "Invoice", "99");
         await act.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task NotifyUserAsync_AfterSavingToRepository_PushesRealtimeNotification()
+    {
+        _repoMock.Setup(r => r.AddRangeAsync(It.IsAny<IEnumerable<Notification>>()))
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateSut();
+        await sut.NotifyUserAsync(15, "Đặt phòng thành công", "Chi tiết", "Booking", "42", skipEmail: true);
+
+        _realtimeMock.Verify(d => d.PushNotificationsAsync(
+            It.Is<IEnumerable<Notification>>(items =>
+                items.Count() == 1 &&
+                items.First().UserId == 15 &&
+                items.First().Title == "Đặt phòng thành công"),
+            default), Times.Once);
+    }
+
+    [Fact]
+    public async Task NotifyUserAsync_WhenRepositoryThrows_DoesNotPushRealtime()
+    {
+        _repoMock.Setup(r => r.AddRangeAsync(It.IsAny<IEnumerable<Notification>>()))
+            .ThrowsAsync(new InvalidOperationException("DB error"));
+
+        var sut = CreateSut();
+        await sut.NotifyUserAsync(15, "Title", "Body");
+
+        _realtimeMock.Verify(
+            d => d.PushNotificationsAsync(It.IsAny<IEnumerable<Notification>>(), default),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task NotifyUserAsync_WhenRealtimeDispatcherThrows_StillSendsEmailAndDoesNotThrow()
+    {
+        _repoMock.Setup(r => r.AddRangeAsync(It.IsAny<IEnumerable<Notification>>()))
+            .Returns(Task.CompletedTask);
+        _repoMock.Setup(r => r.GetEmailsByUserIdsAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new Dictionary<int, string> { { 15, "sv15@fpt.edu.vn" } });
+        _emailServiceMock.Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(true);
+        _realtimeMock.Setup(d => d.PushNotificationsAsync(It.IsAny<IEnumerable<Notification>>(), default))
+            .ThrowsAsync(new InvalidOperationException("SignalR down"));
+
+        var sut = CreateSut();
+        var act = async () => await sut.NotifyUserAsync(15, "Hóa đơn mới", "Chi tiết", "Invoice", "99");
+
+        await act.Should().NotThrowAsync();
+        _emailServiceMock.Verify(
+            e => e.SendEmailAsync("sv15@fpt.edu.vn", "[KTX] Hóa đơn mới", It.IsAny<string>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task MarkAsReadAndMarkAllAsRead_PushesUpdatedUnreadCountViaRealtime()
+    {
+        var entity = new Notification
+        {
+            Id = 5,
+            UserId = 10,
+            Channel = "InApp",
+            Title = "Test",
+            ReadFlag = true,
+            ReadTime = DateTime.UtcNow,
+            SentTime = DateTime.UtcNow.AddMinutes(-5)
+        };
+        _repoMock.Setup(r => r.MarkAsReadAsync(5, 10, It.IsAny<DateTime>()))
+            .ReturnsAsync((entity, 2));
+        _repoMock.Setup(r => r.MarkAllAsReadAsync(10, It.IsAny<DateTime>()))
+            .ReturnsAsync(2);
+
+        var sut = CreateSut();
+
+        await sut.MarkAsReadAsync(10, 5);
+        await sut.MarkAllAsReadAsync(10);
+
+        _realtimeMock.Verify(d => d.PushUnreadCountAsync(10, 2, default), Times.Once);
+        _realtimeMock.Verify(d => d.PushUnreadCountAsync(10, 0, default), Times.Once);
+    }
+
+    [Fact]
+    public async Task NotifyRolesAsync_WhenSkipEmailIsTrue_DoesNotSendEmail()
+    {
+        _repoMock.Setup(r => r.GetActiveUserIdsByRolesAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new List<int> { 2, 3 });
+        _repoMock.Setup(r => r.AddRangeAsync(It.IsAny<IEnumerable<Notification>>()))
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateSut();
+
+        await sut.NotifyRolesAsync(
+            new[] { "Manager" },
+            "Biên bản vi phạm mới",
+            "Chi tiết",
+            "Violation",
+            "10",
+            skipEmail: true);
+
+        _repoMock.Verify(r => r.GetEmailsByUserIdsAsync(It.IsAny<IEnumerable<int>>()), Times.Never);
+        _emailServiceMock.Verify(
+            e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetMyNotificationsAsync_NormalizesKeepingReferenceType()
+    {
+        _repoMock.Setup(r => r.GetUserNotificationsAsync(
+                10, false, 1, 20, "all", "Keeping", null))
+            .ReturnsAsync((new List<Notification>(), 0, 0));
+
+        var sut = CreateSut();
+
+        await sut.GetMyNotificationsAsync(10, referenceType: " keeping ");
+
+        _repoMock.Verify(r => r.GetUserNotificationsAsync(
+            10, false, 1, 20, "all", "Keeping", null), Times.Once);
     }
 }

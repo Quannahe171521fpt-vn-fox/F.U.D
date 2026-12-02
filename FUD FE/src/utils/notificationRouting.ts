@@ -14,6 +14,7 @@ export type GuardTab =
   | 'checkin-list'
   | 'bed-transfer'
   | 'bed-transfer-list'
+  | 'rooms'
   | 'create'
   | 'list'
   | 'ew'
@@ -60,6 +61,7 @@ const GUARD_TABS: readonly string[] = [
   'checkin-list',
   'bed-transfer',
   'bed-transfer-list',
+  'rooms',
   'create',
   'list',
   'ew',
@@ -210,8 +212,8 @@ export interface NotificationCategoryFilterOption {
 }
 
 const ROLE_FILTER_CATEGORIES: Record<Exclude<UserPrimaryRole, 'Admin'>, readonly string[]> = {
-  Student: ['Booking', 'Request', 'Violation', 'Checkin', 'Utility', 'Invoice', 'News', 'Account'],
-  Manager: ['Booking', 'Request', 'Violation', 'Utility', 'News', 'Account'],
+  Student: ['Booking', 'Keeping', 'Request', 'Violation', 'Checkin', 'Utility', 'Invoice', 'News', 'Account'],
+  Manager: ['Booking', 'Keeping', 'Request', 'Violation', 'Utility', 'News', 'Account'],
   Guard: ['Checkin', 'Violation', 'Request', 'Utility', 'Account'],
 };
 

@@ -2,6 +2,7 @@ using FUD.Common;
 using FUD.DTOs.Facilities.News;
 using FUD.Models;
 using FUD.Repositories.Interfaces.Facilities;
+using FUD.Services.Interfaces;
 using FUD.Services.Interfaces.Facilities;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,11 +12,16 @@ namespace FUD.Services.Facilities
     {
         private readonly INewsRepository _repo;
         private readonly FudContext _context;
+        private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
 
-        public NewsService(INewsRepository repo, FudContext context)
+        public NewsService(
+            INewsRepository repo,
+            FudContext context,
+            INotificationRealtimeDispatcher? realtimeDispatcher = null)
         {
             _repo = repo;
             _context = context;
+            _realtimeDispatcher = realtimeDispatcher;
         }
 
         public async Task<PagedResult<NewsDto>> GetAllAsync(NewsQueryDto query)
@@ -252,22 +258,26 @@ namespace FUD.Services.Facilities
                 var studentUserIds = await _context.Students.Select(s => s.UserId).ToListAsync();
                 var rawTitle = $"Bản tin mới: {news.Title}";
                 var safeTitle = rawTitle.Length > 200 ? rawTitle[..200] : rawTitle;
-                foreach (var uid in studentUserIds)
+                var now = DateTime.UtcNow;
+                var notifications = studentUserIds.Select(uid => new Notification
                 {
-                    var noti = new Notification
-                    {
-                        UserId = uid,
-                        Channel = "InApp",
-                        Title = safeTitle,
-                        Content = news.Content.Length > 100 ? news.Content.Substring(0, 97) + "..." : news.Content,
-                        ReferenceType = "News",
-                        ReferenceId = news.Id.ToString(),
-                        ReadFlag = false,
-                        SentTime = DateTime.UtcNow
-                    };
-                    await _context.Notifications.AddAsync(noti);
-                }
+                    UserId = uid,
+                    Channel = "InApp",
+                    Title = safeTitle,
+                    Content = news.Content.Length > 100 ? news.Content.Substring(0, 97) + "..." : news.Content,
+                    ReferenceType = "News",
+                    ReferenceId = news.Id.ToString(),
+                    ReadFlag = false,
+                    SentTime = now
+                }).ToList();
+
+                await _context.Notifications.AddRangeAsync(notifications);
                 await _context.SaveChangesAsync();
+
+                if (_realtimeDispatcher != null)
+                {
+                    await _realtimeDispatcher.PushNotificationsAsync(notifications);
+                }
             }
             catch
             {

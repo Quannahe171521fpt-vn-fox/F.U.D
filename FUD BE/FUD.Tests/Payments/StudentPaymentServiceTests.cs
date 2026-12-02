@@ -4,8 +4,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using FUD.Controllers.Payments;
+using FUD.DTOs.Booking;
 using FUD.DTOs.Payments;
 using FUD.Models;
+using FUD.Services.Interfaces;
 using FUD.Services.Interfaces.Payments;
 using FUD.Services.Payments;
 using Microsoft.AspNetCore.Hosting;
@@ -1419,6 +1421,56 @@ public class StudentPaymentServiceTests
         var log = await context.RequestLogs.FirstOrDefaultAsync(l => l.RequestId == 77);
         log.Should().NotBeNull();
         log!.Note.Should().Contain("bồi thường thiết bị chuyển giường");
+    }
+
+    [Theory]
+    [InlineData("Booking", "Booking")]
+    [InlineData("Keeping", "Keeping")]
+    public async Task MockConfirmAsync_WhenRoomFeePaid_NotifiesManagersWithSkipEmailTrue(
+        string bookingKind,
+        string expectedRefType)
+    {
+        await using var context = CreateInMemoryContext();
+        context.Students.Add(new Student { UserId = StudentId });
+        context.BookingRequests.Add(new BookingRequest
+        {
+            Id = 88,
+            StudentId = StudentId,
+            TermId = 1,
+            BedId = 5,
+            BookingKind = bookingKind,
+            Status = BookingStatusConstants.PendingPayment,
+            PaymentDeadline = DateTime.UtcNow.AddDays(3),
+            CreatedTime = DateTime.UtcNow
+        });
+        context.Invoices.Add(CreateInvoice(
+            1,
+            StudentId,
+            "INV-RF-88",
+            InvoiceTypes.RoomFee,
+            1_500_000m,
+            InvoiceStatuses.Unpaid,
+            DateOnly.FromDateTime(DateTime.Now).AddDays(3),
+            bookingRequestId: 88));
+        await context.SaveChangesAsync();
+
+        var inAppMock = new Mock<IInAppNotificationService>();
+        var sut = new StudentPaymentService(
+            context,
+            new PaymentTransactionFactory(context),
+            NullLogger<StudentPaymentService>.Instance,
+            inAppNotificationService: inAppMock.Object);
+
+        var created = await sut.CreateTransactionAsync(StudentId, new CreatePaymentTransactionDto { InvoiceIds = new List<int> { 1 } });
+        await sut.MockConfirmAsync(StudentId, created.Id, null);
+
+        inAppMock.Verify(n => n.NotifyRolesAsync(
+            It.Is<IEnumerable<string>>(roles => roles.Contains(AccountConstants.Roles.Manager)),
+            It.Is<string>(t => t.Contains("#88")),
+            It.IsAny<string?>(),
+            expectedRefType,
+            "88",
+            true), Times.Once);
     }
 
     #endregion

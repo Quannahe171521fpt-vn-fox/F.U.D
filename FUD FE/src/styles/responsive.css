@@ -1,0 +1,311 @@
+/* ============================================================
+   FUD – Global Responsive Styles
+   Covers all portals, pages and shared components.
+   Breakpoints:
+     900px  – collapse sidebar / stack layout
+     768px  – tablet
+     600px  – large phone
+     480px  – small phone
+   ============================================================ */
+
+/* ---- Shared layout: portal shell ---- */
+@media (max-width: 900px) {
+  /* Portal shells */
+  .manager-dashboard-layout,
+  .manager-shell,
+  .student-portal-shell,
+  .guard-portal-shell {
+    flex-direction: column !important;
+  }
+
+  /* Sidebar full-width on mobile */
+  .manager-sidebar,
+  .student-sidebar,
+  .guard-sidebar {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    position: static !important;
+    border-right: none !important;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  /* Main content: remove horizontal padding, allow full width */
+  .manager-main-content,
+  .manager-content,
+  .student-main-content,
+  .guard-main-content {
+    padding: 14px 10px !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ---- Tables: horizontal scroll ---- */
+@media (max-width: 768px) {
+  /* Any plain <table> inside pages */
+  table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+
+  /* Named table wrappers */
+  .violation-table-responsive,
+  .request-table-responsive,
+  .checkin-table-responsive,
+  .booking-table-responsive,
+  .payment-table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table th,
+  table td {
+    padding: 8px 10px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* ---- Detail panels / modals used as side panels ---- */
+@media (max-width: 900px) {
+  /* Full-width detail pane */
+  .violation-detail-panel,
+  .request-detail-panel,
+  .record-detail-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    position: static !important;
+    box-shadow: none !important;
+    border-left: none !important;
+    border-top: 1px solid #e2e8f0;
+    margin-top: 16px;
+  }
+
+  /* Two-column split → single column */
+  .split-layout,
+  .two-col-layout {
+    flex-direction: column !important;
+  }
+
+  .split-layout > *,
+  .two-col-layout > * {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ---- Filter rows ---- */
+@media (max-width: 768px) {
+  .filter-row,
+  .search-filter-row,
+  .violation-search-row,
+  .request-filter-row,
+  .booking-filter-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  .filter-row input,
+  .filter-row select,
+  .filter-row button,
+  .search-filter-row input,
+  .search-filter-row select,
+  .search-filter-row button {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ---- Violation pages ---- */
+@media (max-width: 768px) {
+  .violation-record-container {
+    padding: 10px 10px 20px !important;
+  }
+
+  .violation-grid-2 {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .violation-file-preview-list {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)) !important;
+  }
+
+  .violation-footer-actions {
+    flex-direction: column-reverse !important;
+    gap: 8px !important;
+  }
+
+  .violation-footer-actions button {
+    width: 100% !important;
+  }
+}
+
+/* ---- Request / Submit pages ---- */
+@media (max-width: 768px) {
+  .submit-request-container,
+  .request-list-container {
+    padding: 10px 10px 24px !important;
+  }
+
+  .request-type-selector {
+    flex-direction: column !important;
+    gap: 6px !important;
+  }
+
+  .request-type-selector button {
+    width: 100% !important;
+  }
+}
+
+/* ---- Checkin pages ---- */
+@media (max-width: 768px) {
+  .checkin-search-row {
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+
+  .checkin-search-row input,
+  .checkin-search-row button {
+    width: 100% !important;
+  }
+
+  .checkin-result-card {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+}
+
+/* ---- Payment / Invoice pages ---- */
+@media (max-width: 768px) {
+  .payment-tabs {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  .payment-tabs button {
+    flex: 1 1 calc(50% - 6px) !important;
+  }
+
+  .invoice-card {
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+}
+
+/* ---- ManagerPortal: loading state ---- */
+@media (max-width: 600px) {
+  .manager-main-content > div[style*="padding: 2rem"] {
+    padding: 1rem !important;
+  }
+}
+
+/* ---- Statistics / card grids ---- */
+@media (max-width: 1024px) {
+  .stats-grid,
+  .summary-cards-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .stats-grid,
+  .summary-cards-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ---- Navbar adjustments ---- */
+@media (max-width: 600px) {
+  .navbar-minimal {
+    padding: 8px 12px !important;
+    gap: 8px !important;
+  }
+
+  .navbar-brand-text {
+    font-size: 14px !important;
+  }
+
+  .btn-logout,
+  .btn-login {
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+  }
+
+  .user-role-label {
+    max-width: 130px !important;
+    font-size: 11px !important;
+    padding: 2px 6px !important;
+  }
+}
+
+/* ---- Image preview thumbnails ---- */
+@media (max-width: 600px) {
+  .evidence-thumbs {
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)) !important;
+  }
+}
+
+/* ---- Pagination ---- */
+@media (max-width: 600px) {
+  .pagination-wrapper {
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+    justify-content: center !important;
+  }
+
+  .pagination-wrapper button {
+    padding: 4px 8px !important;
+    font-size: 12px !important;
+    min-width: 32px !important;
+  }
+}
+
+/* ---- Detail info boxes (violation / request detail) ---- */
+@media (max-width: 600px) {
+  .detail-info-box {
+    padding: 10px 12px !important;
+    font-size: 12px !important;
+  }
+
+  .detail-section-title {
+    font-size: 13px !important;
+  }
+}
+
+/* ---- Sidebar nav items on mobile ---- */
+@media (max-width: 900px) {
+  .sidebar-nav-list {
+    display: none;
+  }
+
+  .sidebar-nav-list.mobile-visible {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebar-mobile-toggle {
+    display: flex !important;
+  }
+}
+
+/* ---- Utility: prevent overflow on small screens ---- */
+@media (max-width: 480px) {
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  /* Prevent fixed-width inline styles from overflowing */
+  [style*="min-width: 900px"],
+  [style*="min-width:900px"] {
+    min-width: 0 !important;
+    overflow-x: auto !important;
+  }
+}

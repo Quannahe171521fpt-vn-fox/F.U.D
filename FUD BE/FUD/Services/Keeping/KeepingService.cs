@@ -6,6 +6,7 @@ using FUD.DTOs.Payments;
 using FUD.Infrastructure.Email;
 using FUD.Models;
 using FUD.Repositories.Interfaces.Keeping;
+using FUD.Services.Interfaces;
 using FUD.Services.Interfaces.Keeping;
 using FUD.Services.Interfaces.Payments;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,7 @@ namespace FUD.Services.Keeping
         private readonly INotificationService _notificationService;
         private readonly FudContext _context;
         private readonly ILogger<KeepingService> _logger;
+        private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
 
         public KeepingService(
             IKeepingRepository keepingRepository,
@@ -43,7 +45,8 @@ namespace FUD.Services.Keeping
             IRoomFeeInvoiceService roomFeeInvoiceService,
             INotificationService notificationService,
             FudContext context,
-            ILogger<KeepingService> logger)
+            ILogger<KeepingService> logger,
+            INotificationRealtimeDispatcher? realtimeDispatcher = null)
         {
             _keepingRepository = keepingRepository;
             _eligibilityService = eligibilityService;
@@ -51,6 +54,7 @@ namespace FUD.Services.Keeping
             _notificationService = notificationService;
             _context = context;
             _logger = logger;
+            _realtimeDispatcher = realtimeDispatcher;
         }
 
         public async Task<KeepingRequestResponseDto> CreateAsync(int studentId, CreateKeepingRequestDto dto)
@@ -231,6 +235,10 @@ namespace FUD.Services.Keeping
                 };
                 await _context.Notifications.AddAsync(notification);
                 await _context.SaveChangesAsync();
+                if (_realtimeDispatcher != null)
+                {
+                    await _realtimeDispatcher.PushNotificationsAsync(new[] { notification });
+                }
             }
             catch (Exception ex)
             {
@@ -427,6 +435,10 @@ namespace FUD.Services.Keeping
                 };
                 await _context.Notifications.AddAsync(notification);
                 await _context.SaveChangesAsync();
+                if (_realtimeDispatcher != null)
+                {
+                    await _realtimeDispatcher.PushNotificationsAsync(new[] { notification });
+                }
             }
             catch (Exception ex)
             {
@@ -454,6 +466,10 @@ namespace FUD.Services.Keeping
                 };
                 await _context.Notifications.AddAsync(notification);
                 await _context.SaveChangesAsync();
+                if (_realtimeDispatcher != null)
+                {
+                    await _realtimeDispatcher.PushNotificationsAsync(new[] { notification });
+                }
             }
             catch (Exception ex)
             {
@@ -637,6 +653,10 @@ namespace FUD.Services.Keeping
                 };
                 await _context.Notifications.AddAsync(notification);
                 await _context.SaveChangesAsync();
+                if (_realtimeDispatcher != null)
+                {
+                    await _realtimeDispatcher.PushNotificationsAsync(new[] { notification });
+                }
             }
             catch (Exception ex)
             {

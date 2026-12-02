@@ -13,12 +13,18 @@ public class RequestsControllerAuthTests
     [Theory]
     [InlineData(nameof(RequestsController.GetAll), "Manager,Admin")]
     [InlineData(nameof(RequestsController.GetGuards), "Manager,Admin")]
-    [InlineData(nameof(RequestsController.Process), "Manager,Admin")]
+    [InlineData(nameof(RequestsController.Process), "Manager")]
     [InlineData(nameof(RequestsController.GetGuardTransferTasks), "Guard")]
     [InlineData(nameof(RequestsController.SubmitTransferInspection), "Guard")]
+    [InlineData(nameof(RequestsController.GetGuardCheckoutTasks), "Guard")]
+    [InlineData(nameof(RequestsController.SubmitCheckoutInspection), "Guard")]
     [InlineData(nameof(RequestsController.GetMyRequests), "Student")]
     [InlineData(nameof(RequestsController.GetBedTransferContext), "Student")]
+    [InlineData(nameof(RequestsController.GetCheckoutContext), "Student")]
     [InlineData(nameof(RequestsController.Create), "Student")]
+    [InlineData(nameof(RequestsController.CancelCheckout), "Student")]
+    [InlineData(nameof(RequestsController.GetCheckoutSettlement), "Manager,Student")]
+    [InlineData(nameof(RequestsController.UploadCheckoutDamagePhoto), "Manager,Guard")]
     public void Action_HasExpectedAuthorizeRoles(string actionName, string expectedRoles)
     {
         var method = typeof(RequestsController).GetMethod(
@@ -41,7 +47,7 @@ public class RequestsControllerAuthTests
             .Where(m => !m.IsSpecialName && m.GetCustomAttributes<NonActionAttribute>().Any() == false)
             .ToList();
 
-        publicActions.Should().HaveCount(8);
+        publicActions.Should().HaveCount(14);
 
         foreach (var action in publicActions)
         {

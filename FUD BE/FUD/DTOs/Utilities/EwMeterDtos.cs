@@ -67,7 +67,10 @@ namespace FUD.DTOs.Utilities
         public int RoomId { get; set; }
         public string RoomNumber { get; set; } = string.Empty;
         public decimal OldReading { get; set; }       // PreviousValue để hiển thị read-only
-        public bool AlreadyRecorded { get; set; }     // đã có chỉ số kỳ này chưa
+        public string? OldReadingSource { get; set; } // Monthly | Checkout | BedTransfer
+        public DateTime? OldReadingRecordedAt { get; set; }
+        public string? OldReadingNote { get; set; }   // Ghi chú nguồn mốc cũ (VD: Chốt Check-out ngày 15/11 — SV ...)
+        public bool AlreadyRecorded { get; set; }     // đã có chỉ số chốt định kỳ của kỳ này chưa
         public decimal? ExistingCurrentValue { get; set; }
         public string? ExistingEvidenceImageUrl { get; set; }
         public string? ExistingSource { get; set; }

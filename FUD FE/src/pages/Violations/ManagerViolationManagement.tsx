@@ -4,7 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -59,6 +59,7 @@ export const ManagerViolationManagement: React.FC = () => {
   // Modal xử lý (Định mức ban đầu hoặc Xem chi tiết)
   const [selectedViolation, setSelectedViolation] = useState<ViolationItem | null>(null);
   const [actionType, setActionType] = useState<'evaluate' | 'review' | 'detail' | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // Form states cho Modal Định mức
   const [initialLevel, setInitialLevel] = useState<string>('Nhắc nhở');
@@ -91,10 +92,9 @@ export const ManagerViolationManagement: React.FC = () => {
     loadViolations(true);
   }, [filterStatus]);
 
-  // Tự động polling cập nhật danh sách vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadViolations(false);
-  }, 5000, { immediate: false });
+  useRealtimeRefresh(['Violation', 'Request'], () => loadViolations(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleOpenEvaluate = (v: ViolationItem) => {
     setSelectedViolation(v);
@@ -152,6 +152,7 @@ export const ManagerViolationManagement: React.FC = () => {
       setSuccessMsg(`Đã ban hành mức phạt "${initialLevel}" và thông báo tới sinh viên thành công.`);
       handleCloseModal();
       await loadViolations();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi định mức vi phạm');
     } finally {
@@ -418,13 +419,13 @@ export const ManagerViolationManagement: React.FC = () => {
                   <td>
                     <span
                       className="cell-text-1line"
-                      title={item.finalLevel || item.initialLevel || 'Chưa định mức'}
+                      title={item.finalLevel || 'Chưa kết luận'}
                       style={{
                         fontWeight: 600,
-                        color: item.finalLevel ? '#DC2626' : item.initialLevel ? '#EA580C' : '#94A3B8',
+                        color: item.finalLevel ? '#DC2626' : '#94A3B8',
                       }}
                     >
-                      {item.finalLevel || item.initialLevel || '—'}
+                      {item.finalLevel || '—'}
                     </span>
                   </td>
 
@@ -433,25 +434,7 @@ export const ManagerViolationManagement: React.FC = () => {
 
                   {/* Thao tác */}
                   <td>
-                    {item.status === 'Recorded' && !item.initialLevel ? (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEvaluate(item)}
-                        style={{
-                          padding: '6px 10px',
-                          backgroundColor: '#EA580C',
-                          color: '#FFF',
-                          border: 'none',
-                          borderRadius: '6px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        Định mức
-                      </button>
-                    ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch' }}>
                       <button
                         type="button"
                         onClick={() => handleOpenDetail(item)}
@@ -469,7 +452,41 @@ export const ManagerViolationManagement: React.FC = () => {
                       >
                         Chi tiết
                       </button>
-                    )}
+                      {item.status === 'Recorded' && !item.finalLevel && !item.linkedRequestId && (
+                        (() => {
+                          const isExpired24h = Boolean(
+                            item.requestDeadline &&
+                            new Date(item.requestDeadline).getTime() <= Date.now()
+                          );
+                          return (
+                            <button
+                              type="button"
+                              disabled={!isExpired24h}
+                              title={
+                                !isExpired24h
+                                  ? 'Sinh viên đang trong thời gian 24h khiếu nại. Chỉ có thể kết luận chính thức sau khi hết hạn 24h.'
+                                  : 'Kết luận chính thức (đã hết hạn 24h khiếu nại)'
+                              }
+                              onClick={() => handleOpenEvaluate(item)}
+                              style={{
+                                padding: '6px 10px',
+                                backgroundColor: !isExpired24h ? '#9CA3AF' : '#EA580C',
+                                color: '#FFF',
+                                border: 'none',
+                                borderRadius: '6px',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: !isExpired24h ? 'not-allowed' : 'pointer',
+                                whiteSpace: 'nowrap',
+                                opacity: !isExpired24h ? 0.8 : 1,
+                              }}
+                            >
+                              {!isExpired24h ? 'Chờ 24h' : 'Kết luận'}
+                            </button>
+                          );
+                        })()
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -525,7 +542,7 @@ export const ManagerViolationManagement: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCloseModal}
-                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#000000ff' }}
+                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#707070ff' }}
               >
                 Đóng
               </button>
@@ -539,9 +556,6 @@ export const ManagerViolationManagement: React.FC = () => {
               <div><strong>Thời điểm:</strong> {formatDateTime(selectedViolation.occurrenceTime)}</div>
               <div><strong>Người lập biên bản:</strong> {selectedViolation.recordedByName || 'Bảo vệ ca trực'}</div>
               <div><strong>Trạng thái hiện tại:</strong> {VIOLATION_STATUS_VI[selectedViolation.status] || selectedViolation.status}</div>
-              {selectedViolation.initialLevel && (
-                <div><strong>Mức độ ban đầu:</strong> <span style={{ color: '#EA580C', fontWeight: 600 }}>{selectedViolation.initialLevel}</span></div>
-              )}
               {selectedViolation.finalLevel && (
                 <div><strong>Kết luận chính thức:</strong> <span style={{ color: '#DC2626', fontWeight: 700 }}>{selectedViolation.finalLevel}</span></div>
               )}
@@ -599,9 +613,15 @@ export const ManagerViolationManagement: React.FC = () => {
                     const safeUrl = toSafeHref(ev.fileUrl);
                     if (!safeUrl) return null;
                     return (
-                      <a key={i} href={safeUrl} target="_blank" rel="noopener noreferrer">
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPreviewImageUrl(safeUrl)}
+                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                        title="Bấm để phóng to ảnh"
+                      >
                         <img src={safeUrl} alt="evidence" style={{ width: '100%', height: '70px', objectFit: 'cover', borderRadius: '6px' }} />
-                      </a>
+                      </button>
                     );
                   })}
                 </div>
@@ -672,6 +692,51 @@ export const ManagerViolationManagement: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox xem ảnh trực tiếp tại trang */}
+      {previewImageUrl && (
+        <div
+          onClick={() => setPreviewImageUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: 20,
+          }}
+        >
+          <div onClick={e => e.stopPropagation()} style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
+            <button
+              type="button"
+              onClick={() => setPreviewImageUrl(null)}
+              style={{
+                position: 'absolute',
+                top: -12,
+                right: -12,
+                width: 32,
+                height: 32,
+                borderRadius: '50%',
+                border: 'none',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+              }}
+            >
+              ✕
+            </button>
+            <img
+              src={previewImageUrl}
+              alt="Xem ảnh minh chứng"
+              style={{ maxWidth: '90vw', maxHeight: '85vh', borderRadius: '8px', objectFit: 'contain', display: 'block' }}
+            />
           </div>
         </div>
       )}

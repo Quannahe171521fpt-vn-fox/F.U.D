@@ -9,6 +9,7 @@ import {
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { removeVietnameseTones } from '../../utils/textUtils';
+import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
 
 interface RecordViolationPageProps {
@@ -18,6 +19,7 @@ interface RecordViolationPageProps {
 
 export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack, onSuccessNavigate }) => {
   const { currentUser } = useAuth();
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   // Master data
   const [blocks, setBlocks] = useState<GuardBlockItem[]>([]);
   const [rooms, setRooms] = useState<RoomItem[]>([]);
@@ -47,6 +49,7 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
   // Status message
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [fieldErrors, setFieldErrors] = useState<{ students?: string; description?: string; files?: string }>({});
   const [successMsg, setSuccessMsg] = useState<string>('');
 
   // 1. Initial Load: Blocks & Violation Types
@@ -151,15 +154,21 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
     if (!e.target.files) return;
     const selected = Array.from(e.target.files);
 
+    if (files.length + selected.length > 5) {
+      setFieldErrors(prev => ({ ...prev, files: 'Tối đa 5 ảnh minh chứng cho mỗi lần tải lên.' }));
+      return;
+    }
+
     const validFiles: File[] = [];
     for (const f of selected) {
       if (f.size > 5 * 1024 * 1024) {
-        setErrorMsg(`Ảnh ${f.name} vượt quá 5MB.`);
+        setFieldErrors(prev => ({ ...prev, files: `Ảnh ${f.name} vượt quá 5MB.` }));
         return;
       }
       validFiles.push(f);
     }
 
+    setFieldErrors(prev => ({ ...prev, files: undefined }));
     const newPreviews = validFiles.map(file => ({
       file,
       url: URL.createObjectURL(file)
@@ -178,19 +187,23 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
   const executeSubmit = async () => {
     setErrorMsg('');
     setSuccessMsg('');
+    setFieldErrors({});
 
+    const nextErrors: { students?: string; description?: string; files?: string } = {};
     if (selectedStudentIds.length === 0) {
-      setErrorMsg('Vui lòng chọn ít nhất 1 sinh viên vi phạm.');
-      return;
+      nextErrors.students = 'Vui lòng chọn ít nhất 1 sinh viên vi phạm.';
     }
-
     if (!description.trim()) {
-      setErrorMsg('Vui lòng nhập mô tả sự việc vi phạm.');
-      return;
+      nextErrors.description = 'Vui lòng nhập mô tả sự việc vi phạm.';
+    }
+    if (files.length === 0) {
+      nextErrors.files = 'Vui lòng tải lên ít nhất 1 ảnh minh chứng.';
+    } else if (files.length > 5) {
+      nextErrors.files = 'Tối đa 5 ảnh minh chứng cho mỗi lần tải lên.';
     }
 
-    if (files.length === 0) {
-      setErrorMsg('Vui lòng tải lên ít nhất 1 ảnh minh chứng.');
+    if (nextErrors.students || nextErrors.description || nextErrors.files) {
+      setFieldErrors(nextErrors);
       return;
     }
 
@@ -336,15 +349,15 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
                 const termNorm = removeVietnameseTones(term);
                 const displayed = term
                   ? roomStudents.filter(s => {
-                      const codeNorm = removeVietnameseTones(s.studentCode || '');
-                      const nameNorm = removeVietnameseTones(s.fullName || '');
-                      return (
-                        s.studentCode.toLowerCase().includes(term.toLowerCase()) ||
-                        s.fullName.toLowerCase().includes(term.toLowerCase()) ||
-                        codeNorm.includes(termNorm) ||
-                        nameNorm.includes(termNorm)
-                      );
-                    })
+                    const codeNorm = removeVietnameseTones(s.studentCode || '');
+                    const nameNorm = removeVietnameseTones(s.fullName || '');
+                    return (
+                      s.studentCode.toLowerCase().includes(term.toLowerCase()) ||
+                      s.fullName.toLowerCase().includes(term.toLowerCase()) ||
+                      codeNorm.includes(termNorm) ||
+                      nameNorm.includes(termNorm)
+                    );
+                  })
                   : roomStudents;
                 return displayed.length === 0 ? (
                   <tr>
@@ -441,8 +454,16 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
               rows={3}
               placeholder="Nói chuyện lớn tiếng tại phòng A-102 sau giờ yên tĩnh."
               value={description}
-              onChange={e => setDescription(e.target.value)}
+              onChange={e => {
+                setDescription(e.target.value);
+                if (e.target.value.trim()) setFieldErrors(prev => ({ ...prev, description: undefined }));
+              }}
             />
+            {fieldErrors.description && (
+              <div style={{ color: '#DC2626', fontSize: '12px', marginTop: 6, fontWeight: 500 }}>
+                {fieldErrors.description}
+              </div>
+            )}
           </div>
 
           {/* Ảnh minh chứng */}
@@ -467,11 +488,23 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
                 />
               </label>
 
+              {fieldErrors.files && (
+                <div style={{ color: '#DC2626', fontSize: '12px', marginTop: 8, fontWeight: 500 }}>
+                  {fieldErrors.files}
+                </div>
+              )}
+
               {filePreviews.length > 0 && (
                 <div className="violation-file-preview-list">
                   {filePreviews.map((item, idx) => (
                     <div key={idx} className="violation-preview-item">
-                      <img src={item.url} alt={`Minh chứng ${idx + 1}`} />
+                      <img
+                        src={item.url}
+                        alt={`Minh chứng ${idx + 1}`}
+                        onClick={() => setPreviewImageUrl(item.url)}
+                        style={{ cursor: 'pointer' }}
+                        title="Bấm để phóng to ảnh"
+                      />
                       <div className="violation-preview-info">
                         <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {item.file.name}
@@ -498,7 +531,7 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
 
         {/* Footer Note and Submit Buttons */}
         <div style={{ fontSize: 12, color: '#64748b', marginBottom: 16 }}>
-          Dấu * là bắt buộc. Hủy sẽ không lưu. Ghi nhận được gửi cho Quản lý đánh giá, chưa thông báo sinh viên.
+          Dấu * là bắt buộc. Hủy sẽ không lưu. Ghi nhận được gửi cho Quản lý và Sinh viên.
         </div>
 
         <div className="violation-footer-actions">
@@ -525,6 +558,12 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
           </button>
         </div>
       </form>
+
+      <ImageLightboxModal
+        imageUrl={previewImageUrl}
+        title="Ảnh minh chứng"
+        onClose={() => setPreviewImageUrl(null)}
+      />
     </div>
   );
 };

@@ -12,6 +12,7 @@ public interface IBookingRepository
     Task<User?> GetUserByIdAsync(int userId);
     Task<Residency?> GetStudentResidencyForTermAsync(int studentId, int termId);
     Task<BookingRequest?> GetStudentBookingForTermAsync(int studentId, int termId);
+    Task<List<Invoice>> GetOutstandingDebtInvoicesAsync(int studentId, int targetTermId);
     Task<List<BookingAvailableDormDto>> GetAvailableDormsAsync(int termId, string gender);
     Task<List<BookingAvailableBlockDto>> GetAvailableBlocksAsync(int dormId, string gender, int termId);
     Task<List<BookingAvailableRoomDto>> GetAvailableRoomsAsync(int blockId, int termId);

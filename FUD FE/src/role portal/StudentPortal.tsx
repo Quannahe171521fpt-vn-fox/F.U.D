@@ -14,7 +14,7 @@ import { BookingPage } from '../pages/Booking/BookingPage';
 import { StudentEwUsagePage } from '../pages/Student/StudentEwUsagePage';
 import type { NewsItem } from '../types/management';
 import { useAuth } from '../contexts/AuthContext';
-import { useIdleAwarePolling } from '../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../utils/useRealtimeRefresh';
 import { isStudentTab, type StudentTab } from '../utils/notificationRouting';
 import '../styles/management.css';
 
@@ -34,7 +34,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 }) => {
   const { currentUser: authUser } = useAuth();
   const currentUser = impersonatedUser || authUser;
-  const [internalTab, setInternalTab] = useState<StudentTab>('profile');
+  const [internalTab, setInternalTab] = useState<StudentTab>('announcements');
   const activeTab = controlledActiveTab ?? internalTab;
   const setActiveTab = (tab: StudentTab) => {
     if (onTabChange) {
@@ -44,13 +44,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }
   };
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
-  const [hasNewViolationNotice, setHasNewViolationNotice] = useState<boolean>(false);
-  const [hasNewAnnouncements, setHasNewAnnouncements] = useState<boolean>(false);
-  const [hasNewRequestUpdate, setHasNewRequestUpdate] = useState<boolean>(false);
+  const [unreadViolationCount, setUnreadViolationCount] = useState<number>(0);
+  const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState<number>(0);
+  const [unreadRequestCount, setUnreadRequestCount] = useState<number>(0);
   const [isBookingOpen, setIsBookingOpen] = useState<boolean>(false);
   const [unpaidInvoiceCount, setUnpaidInvoiceCount] = useState<number>(0);
   const [overdueInvoiceCount, setOverdueInvoiceCount] = useState<number>(0);
   const [paymentNavParams, setPaymentNavParams] = useState<PaymentNavigationParams | null>(null);
+  const [submitRequestInitialType, setSubmitRequestInitialType] = useState<'BedTransfer' | 'Checkout' | 'Complaint' | 'Others' | undefined>(undefined);
 
   // Nếu URL có query param ?invoiceId=... hoặc ?sourceType=...&sourceId=... hoặc sự kiện điều hướng thanh toán -> tự mở tab payment
   useEffect(() => {
@@ -89,36 +90,40 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }
   }, []);
 
-  useIdleAwarePolling(checkBooking, 15000, {
-    enabled: Boolean(currentUser?.id),
-    immediate: true,
-  });
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    void checkBooking();
+  }, [currentUser?.id, checkBooking]);
 
   // Tải danh sách thông báo tin tức KTX
-  useEffect(() => {
-    const loadNews = async () => {
-      try {
-        const data = await newsApi.getPublished();
-        const mapped = data.map((item: any) => ({
-          ...item,
-          status: 'Published' as const,
-        }));
-        setNewsList(mapped);
+  const loadNews = useCallback(async () => {
+    try {
+      const data = await newsApi.getPublished();
+      const mapped = data.map((item: any) => ({
+        ...item,
+        status: 'Published' as const,
+      }));
+      setNewsList(mapped);
 
-        // Kiểm tra xem có tin tức mới (trong 3 ngày gần nhất hoặc chưa xem)
-        const lastSeenNewsTime = localStorage.getItem(`lastSeenNews_${currentUser?.id || 'guest'}`);
-        if (data.length > 0) {
-          const latestNewsDate = new Date(data[0].createdTime || data[0].publishDate || 0).getTime();
-          if (!lastSeenNewsTime || latestNewsDate > Number(lastSeenNewsTime)) {
-            setHasNewAnnouncements(true);
-          }
-        }
-      } catch (err) {
-        console.error('Không thể tải tin tức:', err);
+      // Kiểm tra xem có tin tức mới (chưa xem)
+      const lastSeenNewsTime = Number(localStorage.getItem(`lastSeenNews_${currentUser?.id || 'guest'}`) || 0);
+      if (data.length > 0) {
+        const unreadNews = data.filter((item: any) => {
+          const newsDate = new Date(item.createdTime || item.publishDate || 0).getTime();
+          return !lastSeenNewsTime || newsDate > lastSeenNewsTime;
+        });
+        setUnreadAnnouncementsCount(unreadNews.length);
+      } else {
+        setUnreadAnnouncementsCount(0);
       }
-    };
-    loadNews();
+    } catch (err) {
+      console.error('Không thể tải tin tức:', err);
+    }
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    void loadNews();
+  }, [loadNews]);
 
   const currentUserId = currentUser?.id;
 
@@ -143,49 +148,73 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       const lastSeenNoticeTime = localStorage.getItem(`lastSeenNotice_${currentUserId || 'guest'}`);
       const unhandledNotices = notices.filter((n: any) => {
         if (n.status !== 'Recorded') return false;
-        const time = new Date(n.occurrenceTime || 0).getTime();
+        const time = new Date(n.createdTime || n.occurrenceTime || 0).getTime();
         return !lastSeenNoticeTime || time > Number(lastSeenNoticeTime);
       });
-      setHasNewViolationNotice(unhandledNotices.length > 0);
+      setUnreadViolationCount(unhandledNotices.length);
 
-      // Đơn từ: Có đơn được duyệt / từ chối gần đây hoặc đang có phản hồi
-      const lastSeenReqTime = localStorage.getItem(`lastSeenReq_${currentUserId || 'guest'}`);
-      const recentlyProcessed = requests.find((r: any) => {
+      // Đơn từ: Đếm đơn đang chờ xét duyệt (Pending) hoặc đơn đã duyệt/từ chối chưa xem chi tiết
+      const lastSeenReqTime = Number(localStorage.getItem(`lastSeenReq_${currentUserId || 'guest'}`) || 0);
+      const pendingOrUnread = requests.filter((r: any) => {
+        if (r.status === 'Pending') return true;
         if (r.status === 'Approved' || r.status === 'Rejected') {
           const time = new Date(r.processedTime || r.createdTime).getTime();
-          return !lastSeenReqTime || time > Number(lastSeenReqTime);
+          return !lastSeenReqTime || time > lastSeenReqTime;
         }
         return false;
       });
-      setHasNewRequestUpdate(!!recentlyProcessed);
+      setUnreadRequestCount(pendingOrUnread.length);
     } catch (err) {
       console.error('Lỗi khi kiểm tra thông báo sidebar:', err);
     }
   }, [currentUserId]);
 
-  useIdleAwarePolling(checkBadges, 10000, {
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    void checkBadges();
+  }, [currentUser?.id, activeTab, checkBadges]);
+
+  useRealtimeRefresh(
+    ['Violation', 'Request', 'Invoice', 'Booking', 'Keeping'],
+    checkBadges,
+    { enabled: Boolean(currentUser?.id), fallbackPollingMs: 30000 }
+  );
+
+  useRealtimeRefresh(['News'], loadNews, {
     enabled: Boolean(currentUser?.id),
-    immediate: true,
+    refreshOnReconnect: false,
   });
+
+  useEffect(() => {
+    const onBadgesUpdated = () => { void checkBadges(); };
+    window.addEventListener('fud:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
+  }, [checkBadges]);
 
   const handleTabSelect = (tabId: string) => {
     if (isStudentTab(tabId)) {
       setActiveTab(tabId);
     }
     if (tabId === 'announcements') {
-      setHasNewAnnouncements(false);
+      setUnreadAnnouncementsCount(0);
       localStorage.setItem(`lastSeenNews_${currentUser?.id || 'guest'}`, Date.now().toString());
     } else if (tabId === 'request-list') {
-      setHasNewRequestUpdate(false);
+      setUnreadRequestCount(0);
       localStorage.setItem(`lastSeenReq_${currentUser?.id || 'guest'}`, Date.now().toString());
     } else if (tabId === 'notices') {
-      setHasNewViolationNotice(false);
+      setUnreadViolationCount(0);
       localStorage.setItem(`lastSeenNotice_${currentUser?.id || 'guest'}`, Date.now().toString());
     }
   };
 
   // Menu bên trái dành cho Sinh viên
   const sidebarSections: SidebarSection[] = [
+    {
+      label: 'THÔNG BÁO & TIN TỨC',
+      items: [
+        { id: 'announcements', name: 'Bảng tin KTX', badgeCount: unreadAnnouncementsCount },
+      ],
+    },
     {
       label: 'HỒ SƠ CÁ NHÂN',
       items: [
@@ -200,7 +229,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         {
           id: 'payment',
           name: 'Thanh toán hóa đơn',
-          showBadgeDot: unpaidInvoiceCount > 0,
+          badgeCount: unpaidInvoiceCount,
           pill:
             overdueInvoiceCount > 0
               ? { count: overdueInvoiceCount, label: 'quá hạn', color: '#EF4444' }
@@ -214,22 +243,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       ],
     },
     {
-      label: 'THÔNG BÁO & TIN TỨC',
-      items: [
-        { id: 'announcements', name: 'Bảng tin KTX', showBadgeDot: hasNewAnnouncements },
-      ],
-    },
-    {
       label: 'ĐƠN TỪ & YÊU CẦU',
       items: [
-        { id: 'request-list', name: 'Danh sách đơn từ', showBadgeDot: hasNewRequestUpdate },
+        { id: 'request-list', name: 'Danh sách đơn từ', badgeCount: unreadRequestCount },
         { id: 'submit-request', name: 'Gửi đơn yêu cầu' },
       ],
     },
     {
       label: 'KỶ LUẬT & NỘI QUY',
       items: [
-        { id: 'notices', name: 'Thông báo vi phạm', showBadgeDot: hasNewViolationNotice },
+        { id: 'notices', name: 'Thông báo vi phạm', badgeCount: unreadViolationCount },
         { id: 'history', name: 'Lịch sử vi phạm' },
       ],
     },
@@ -285,6 +308,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         {activeTab === 'notices' && (
           <StudentViolationNoticesPage
             onGoToAppeal={() => {
+              setSubmitRequestInitialType('Complaint');
               setActiveTab('submit-request');
             }}
           />
@@ -293,11 +317,22 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         {activeTab === 'history' && <StudentViolationHistoryPage />}
 
         {activeTab === 'request-list' && (
-          <StudentRequestListPage onGoToSubmit={() => setActiveTab('submit-request')} />
+          <StudentRequestListPage
+            onGoToSubmit={() => {
+              setSubmitRequestInitialType(undefined);
+              setActiveTab('submit-request');
+            }}
+          />
         )}
 
         {activeTab === 'submit-request' && (
-          <SubmitRequestPage onSubmitted={() => setActiveTab('request-list')} />
+          <SubmitRequestPage
+            initialRequestType={submitRequestInitialType}
+            onSubmitted={() => {
+              setSubmitRequestInitialType(undefined);
+              setActiveTab('request-list');
+            }}
+          />
         )}
 
         {activeTab === 'keeping' && <StudentKeepingPage />}

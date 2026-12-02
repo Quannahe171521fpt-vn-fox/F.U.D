@@ -9,18 +9,18 @@ interface Slide {
 
 const SLIDES: Slide[] = [
   {
-    badgeTitle: 'KTX ĐẠI HỌC FPT',
-    subtitle: 'Không gian sống xanh',
+    badgeTitle: 'HỆ THỐNG QUẢN LÝ KTX FUD',
+    subtitle: 'Quản lý nội trú thông minh – Minh bạch & Tiện lợi',
     themeGradient: 'linear-gradient(180deg, rgba(20, 48, 35, 0.65) 0%, rgba(13, 31, 45, 0.75) 100%)',
   },
   {
-    badgeTitle: 'TIỆN NGHI HIỆN ĐẠI',
-    subtitle: 'An toàn 24/7 & Đầy đủ tiện ích sinh hoạt',
+    badgeTitle: 'ĐẶT PHÒNG & GIỮ PHÒNG ONLINE',
+    subtitle: 'Đăng ký, gia hạn, check-in và thanh toán trực tuyến 24/7',
     themeGradient: 'linear-gradient(180deg, rgba(31, 41, 55, 0.65) 0%, rgba(15, 23, 42, 0.8) 100%)',
   },
   {
-    badgeTitle: 'CỘNG ĐỒNG GẮN KẾT',
-    subtitle: 'Trải nghiệm thanh xuân trọn vẹn tại Hola Park',
+    badgeTitle: 'THEO DÕI ĐIỆN NƯỚC & ĐƠN TỪ',
+    subtitle: 'Cập nhật chỉ số điện nước, xử lý vi phạm và yêu cầu nhanh chóng',
     themeGradient: 'linear-gradient(180deg, rgba(67, 34, 18, 0.65) 0%, rgba(20, 32, 48, 0.8) 100%)',
   },
 ];

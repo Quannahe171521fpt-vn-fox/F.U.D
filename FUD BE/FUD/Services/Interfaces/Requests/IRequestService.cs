@@ -14,5 +14,11 @@ namespace FUD.Services.Interfaces.Requests
         Task<List<GuardLookupDto>> GetGuardsAsync(int? dormId = null);
         Task<List<TransferInspectionTaskDto>> GetGuardTransferInspectionsAsync(int guardUserId);
         Task<TransferInspectionTaskDto> SubmitTransferInspectionAsync(int requestId, int guardUserId, SubmitTransferInspectionDto dto);
+        Task<CheckoutContextDto> GetCheckoutContextAsync(int studentId);
+        Task<RequestItemDto> CancelCheckoutRequestAsync(int requestId, int studentId, string? cancelReason = null);
+        Task<List<CheckoutInspectionTaskDto>> GetGuardCheckoutInspectionsAsync(int guardUserId);
+        Task<CheckoutInspectionTaskDto> SubmitCheckoutInspectionAsync(int requestId, int guardUserId, SubmitCheckoutInspectionDto dto);
+        Task<CheckoutSettlementDto> GetCheckoutSettlementAsync(int requestId, int callerUserId, bool isManagerOrAdmin, DateOnly? actualCheckOutDate = null);
+        Task<string> UploadCheckoutDamagePhotoAsync(Microsoft.AspNetCore.Http.IFormFile photo);
     }
 }

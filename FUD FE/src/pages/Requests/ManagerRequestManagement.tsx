@@ -3,10 +3,11 @@ import { requestApi, violationApi, type GuardLookupDto, type RequestItemDto } fr
 import { Pagination } from '../../components/Pagination';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
-import { formatDateTime } from '../../utils/dateUtils';
+import { CheckoutSettlementPage } from './CheckoutSettlementPage';
+import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import {
   type DBRequestType,
   type DBRequestStatus,
@@ -44,6 +45,45 @@ export const ManagerRequestManagement: React.FC = () => {
   const [transferDateInput, setTransferDateInput] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [unsuspending, setUnsuspending] = useState(false);
+  const [showCheckoutRejectBox, setShowCheckoutRejectBox] = useState(false);
+
+  // Điều hướng Full-page Màn tạo thanh toán Check-out gắn URL (?checkoutSettlement={id})
+  const [settlementRequestId, setSettlementRequestId] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('checkoutSettlement');
+    const parsed = raw ? Number(raw) : 0;
+    return parsed > 0 ? parsed : null;
+  });
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const raw = new URLSearchParams(window.location.search).get('checkoutSettlement');
+      const parsed = raw ? Number(raw) : 0;
+      setSettlementRequestId(parsed > 0 ? parsed : null);
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, []);
+
+  const openCheckoutSettlementPage = (reqId: number) => {
+    const params = new URLSearchParams(window.location.search);
+    params.set('checkoutSettlement', String(reqId));
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState({}, '', nextUrl);
+    setSelectedRequest(null);
+    setShowCheckoutRejectBox(false);
+    setSettlementRequestId(reqId);
+  };
+
+  const closeCheckoutSettlementPage = () => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('checkoutSettlement');
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.pushState({}, '', nextUrl);
+    setSettlementRequestId(null);
+    void loadRequests(false);
+  };
 
   const loadRequests = async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) {
@@ -72,16 +112,29 @@ export const ManagerRequestManagement: React.FC = () => {
     loadRequests(true);
   }, [filterStatus, filterType]);
 
-  useIdleAwarePolling(() => {
-    void loadRequests(false);
-  }, 5000);
+  useRealtimeRefresh(['Request', 'Invoice'], () => loadRequests(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleOpenProcess = async (req: RequestItemDto) => {
     setSelectedRequest(req);
     setDecision('Approved');
     setResolutionNote('');
-    setAssignedGuardId(req.bedTransfer?.assignedGuardId ? String(req.bedTransfer.assignedGuardId) : '');
-    setTransferDateInput(req.bedTransfer?.transferDate ? req.bedTransfer.transferDate.slice(0, 10) : '');
+    setShowCheckoutRejectBox(false);
+    setAssignedGuardId(
+      req.bedTransfer?.assignedGuardId
+        ? String(req.bedTransfer.assignedGuardId)
+        : req.checkout?.assignedGuardId
+          ? String(req.checkout.assignedGuardId)
+          : ''
+    );
+    setTransferDateInput(
+      req.bedTransfer?.transferDate
+        ? req.bedTransfer.transferDate.slice(0, 10)
+        : req.checkout?.expectedCheckOutDate
+          ? req.checkout.expectedCheckOutDate.slice(0, 10)
+          : ''
+    );
 
     // Tìm mức độ nhẹ hơn mức ban đầu nếu là complaint
     const initial = req.complaint?.initialLevel;
@@ -92,19 +145,20 @@ export const ManagerRequestManagement: React.FC = () => {
     setErrorMsg('');
     setSuccessMsg('');
 
-    if (req.requestType === 'BedTransfer' && req.status === 'Pending') {
+    if ((req.requestType === 'BedTransfer' || req.requestType === 'Checkout') && req.status === 'Pending') {
+      const targetDormId = req.requestType === 'BedTransfer' ? req.bedTransfer?.fromDormId : req.checkout?.dormId;
       setLoadingGuards(true);
       try {
-        const list = await requestApi.getGuards(req.bedTransfer?.fromDormId);
-        const sameDormGuards = req.bedTransfer?.fromDormId
-          ? list.filter(g => g.assignedDormId === req.bedTransfer?.fromDormId)
+        const list = await requestApi.getGuards(targetDormId);
+        const sameDormGuards = targetDormId
+          ? list.filter(g => g.assignedDormId === targetDormId)
           : list;
         setGuards(sameDormGuards);
         setAssignedGuardId(sameDormGuards.length > 0 ? String(sameDormGuards[0].userId) : '');
       } catch (err: any) {
         setGuards([]);
         setAssignedGuardId('');
-        setErrorMsg(err.message || 'Không thể tải thông tin Bảo vệ tòa KTX phòng cũ.');
+        setErrorMsg(err.message || 'Không thể tải thông tin Bảo vệ phụ trách tòa KTX.');
       } finally {
         setLoadingGuards(false);
       }
@@ -132,18 +186,50 @@ export const ManagerRequestManagement: React.FC = () => {
     }
   };
 
+  const handleRejectCheckoutDirect = async () => {
+    if (!selectedRequest) return;
+    const trimmedReason = resolutionNote.trim();
+    if (!trimmedReason) {
+      setErrorMsg('Vui lòng nhập lý do từ chối đơn trả phòng.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const updated = await requestApi.process(selectedRequest.id, {
+        decision: 'Rejected',
+        note: trimmedReason,
+      });
+      setSuccessMsg(
+        `Đã cập nhật trạng thái đơn ${selectedRequest.requestCode} thành "${REQUEST_STATUS_LABELS[updated.status as DBRequestStatus] || updated.status}" thành công.`
+      );
+      handleCloseModal();
+      await loadRequests();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Lỗi khi từ chối đơn trả phòng');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // Manager xử lý đơn: Duyệt Bước 1 (Approved) hoặc Từ chối (Rejected)
   const handleSubmitProcess = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRequest) return;
 
-    if (selectedRequest.requestType === 'BedTransfer' && decision === 'Approved' && !assignedGuardId) {
-      setErrorMsg('Vui lòng phân công Bảo vệ kiểm tra phòng cũ trước khi duyệt Bước 1.');
+    if ((selectedRequest.requestType === 'BedTransfer' || selectedRequest.requestType === 'Checkout') && decision === 'Approved' && !assignedGuardId) {
+      setErrorMsg('Vui lòng phân công Bảo vệ kiểm tra phòng trước khi duyệt Bước 1.');
       return;
     }
 
-    if (selectedRequest.requestType === 'BedTransfer' && decision === 'Rejected' && !resolutionNote.trim()) {
-      setErrorMsg('Vui lòng nhập lý do từ chối đơn chuyển giường.');
+    if ((selectedRequest.requestType === 'BedTransfer' || selectedRequest.requestType === 'Checkout') && decision === 'Rejected' && !resolutionNote.trim()) {
+      setErrorMsg(
+        selectedRequest.requestType === 'Checkout'
+          ? 'Vui lòng nhập lý do từ chối đơn trả phòng.'
+          : 'Vui lòng nhập lý do từ chối đơn chuyển giường.'
+      );
       return;
     }
 
@@ -156,13 +242,15 @@ export const ManagerRequestManagement: React.FC = () => {
         decision,
         note: resolutionNote.trim() || undefined,
         adjustedLevel: (selectedRequest.requestType === 'Complaint' && decision === 'Approved') ? adjustedLevel : undefined,
-        assignedGuardId: (selectedRequest.requestType === 'BedTransfer' && decision === 'Approved') ? Number(assignedGuardId) : undefined,
+        assignedGuardId: ((selectedRequest.requestType === 'BedTransfer' || selectedRequest.requestType === 'Checkout') && decision === 'Approved') ? Number(assignedGuardId) : undefined,
         transferDate: (selectedRequest.requestType === 'BedTransfer' && decision === 'Approved' && transferDateInput) ? transferDateInput : undefined,
+        expectedCheckOutDate: (selectedRequest.requestType === 'Checkout' && decision === 'Approved' && transferDateInput) ? transferDateInput : undefined,
       });
 
       setSuccessMsg(`Đã cập nhật trạng thái đơn ${selectedRequest.requestCode} thành "${REQUEST_STATUS_LABELS[decision as DBRequestStatus] || decision}" thành công.`);
       handleCloseModal();
       await loadRequests();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi cập nhật trạng thái đơn');
     } finally {
@@ -191,6 +279,7 @@ export const ManagerRequestManagement: React.FC = () => {
       );
       handleCloseModal();
       await loadRequests();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi hoàn tất chuyển giường');
     } finally {
@@ -235,6 +324,20 @@ export const ManagerRequestManagement: React.FC = () => {
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE
   );
+
+  // Full-page Màn tạo thanh toán Check-out (giữ URL riêng để F5 không mất ngữ cảnh)
+  if (settlementRequestId !== null) {
+    return (
+      <CheckoutSettlementPage
+        requestId={settlementRequestId}
+        onBack={closeCheckoutSettlementPage}
+        onCompleted={(msg) => {
+          setSuccessMsg(msg);
+          closeCheckoutSettlementPage();
+        }}
+      />
+    );
+  }
 
   return (
     <div style={{ padding: '24px 32px' }}>
@@ -543,11 +646,15 @@ export const ManagerRequestManagement: React.FC = () => {
                           item.requestType === 'BedTransfer' &&
                           item.status === 'Approved' &&
                           Boolean(item.bedTransfer?.handover);
-                        const isBedTransferWaitingGuard =
-                          item.requestType === 'BedTransfer' &&
-                          item.status === 'Approved' &&
-                          !item.bedTransfer?.handover;
-                        const isPrimary = item.status === 'Pending' || isBedTransferStep2Ready;
+                        const isCheckoutReadyToSettle =
+                          item.requestType === 'Checkout' &&
+                          (item.status === 'Pending' || item.status === 'Approved') &&
+                          Boolean(item.checkout?.handover);
+                        const isStep2Ready = isBedTransferStep2Ready || isCheckoutReadyToSettle;
+                        const isWaitingGuard =
+                          (item.requestType === 'BedTransfer' && !item.bedTransfer?.handover && item.status === 'Approved') ||
+                          (item.requestType === 'Checkout' && !item.checkout?.handover && (item.status === 'Pending' || item.status === 'Approved'));
+                        const isPrimary = (item.status === 'Pending' && item.requestType !== 'Checkout') || isStep2Ready;
 
                         return (
                           <button
@@ -555,17 +662,17 @@ export const ManagerRequestManagement: React.FC = () => {
                             onClick={() => handleOpenProcess(item)}
                             style={{
                               padding: '6px 10px',
-                              backgroundColor: isBedTransferStep2Ready
+                              backgroundColor: isStep2Ready
                                 ? '#047857'
                                 : isPrimary
                                   ? '#EA580C'
-                                  : isBedTransferWaitingGuard
+                                  : isWaitingGuard
                                     ? '#EFF6FF'
                                     : '#F1F5F9',
-                              color: isPrimary ? '#FFFFFF' : isBedTransferWaitingGuard ? '#1D4ED8' : '#334155',
-                              border: isPrimary
+                              color: isPrimary || isStep2Ready ? '#FFFFFF' : isWaitingGuard ? '#1D4ED8' : '#334155',
+                              border: isPrimary || isStep2Ready
                                 ? 'none'
-                                : isBedTransferWaitingGuard
+                                : isWaitingGuard
                                   ? '1px solid #BFDBFE'
                                   : '1px solid #CBD5E1',
                               borderRadius: '6px',
@@ -575,13 +682,17 @@ export const ManagerRequestManagement: React.FC = () => {
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {item.status === 'Pending'
-                              ? 'Xử lý đơn'
-                              : isBedTransferStep2Ready
-                                ? 'Xuất HĐ & Chuyển giường'
-                                : isBedTransferWaitingGuard
-                                  ? 'Chờ Bảo vệ kiểm tra'
-                                  : 'Xem chi tiết'}
+                            {isCheckoutReadyToSettle
+                              ? 'Xem & Tạo thanh toán'
+                              : item.requestType === 'Checkout' && (item.status === 'Pending' || item.status === 'Approved')
+                                ? 'Xem chi tiết'
+                                : item.status === 'Pending'
+                                  ? 'Xử lý đơn'
+                                  : isBedTransferStep2Ready
+                                    ? 'Xuất HĐ & Chuyển giường'
+                                    : isWaitingGuard
+                                      ? 'Chờ Bảo vệ kiểm tra'
+                                      : 'Xem chi tiết'}
                           </button>
                         );
                       })()}
@@ -692,14 +803,6 @@ export const ManagerRequestManagement: React.FC = () => {
                   Chi tiết biên bản bị khiếu nại: {selectedRequest.complaint.violationCode}
                 </div>
                 <div><strong>Lỗi vi phạm:</strong> {selectedRequest.complaint.violationTypeName}</div>
-                {selectedRequest.complaint.initialLevel && (
-                  <div>
-                    <strong>Mức độ ban đầu:</strong>{' '}
-                    <span style={{ color: '#EA580C', fontWeight: 700, padding: '2px 8px', backgroundColor: '#FFEDD5', borderRadius: '4px' }}>
-                      {selectedRequest.complaint.initialLevel}
-                    </span>
-                  </div>
-                )}
                 {selectedRequest.complaint.finalLevel && (
                   <div style={{ marginTop: 4 }}>
                     <strong>Mức độ sau khi xử lý (Chính thức):</strong>{' '}
@@ -716,9 +819,15 @@ export const ManagerRequestManagement: React.FC = () => {
                         const safeUrl = toSafeHref(url);
                         if (!safeUrl) return null;
                         return (
-                          <a key={idx} href={safeUrl} target="_blank" rel="noopener noreferrer">
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setMeterLightbox({ url: safeUrl, title: 'Minh chứng sinh viên đính kèm' })}
+                            style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                            title="Bấm để phóng to ảnh"
+                          >
                             <img src={safeUrl} alt="complaint-evidence" style={{ width: '60px', height: '60px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #CBD5E1' }} />
-                          </a>
+                          </button>
                         );
                       })}
                     </div>
@@ -898,18 +1007,211 @@ export const ManagerRequestManagement: React.FC = () => {
               );
             })()}
 
+            {/* Chi tiết đơn Trả phòng (Checkout) */}
+            {selectedRequest.checkout && (() => {
+              const co = selectedRequest.checkout;
+              const isApprovedWaitOrStep2 = selectedRequest.status === 'Approved';
+              return (
+                <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ backgroundColor: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 13, lineHeight: 1.6 }}>
+                    <div style={{ fontWeight: 700, color: '#9A3412', marginBottom: 4 }}>
+                      Thông tin Trả phòng KTX
+                    </div>
+                    <div>
+                      <strong>Giường:</strong> {co.bedCode}
+                    </div>
+                    <div>
+                      <strong>Ngày trả phòng:</strong>  {formatDate(co.expectedCheckOutDate)}
+                      {co.actualCheckOutDate && <> · <strong>Ngày trả thực tế:</strong> {co.actualCheckOutDate}</>}
+                    </div>
+                    {co.assignedGuardName && (
+                      <div>
+                        <strong>Bảo vệ:</strong> {co.assignedGuardName} ({co.assignedGuardCode || 'Guard'})
+                      </div>
+                    )}
+                  </div>
+
+
+                  {co.invoices && co.invoices.length > 0 && (
+                    <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '10px 12px', fontSize: 12.5 }}>
+                      <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
+                        Hóa đơn công nợ đã phát hành ({co.invoices.length}):
+                      </div>
+                      {co.invoices.map(inv => (
+                        <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px dashed #E2E8F0' }}>
+                          <span><strong>{inv.invoiceNumber}</strong> ({inv.invoiceType}) — Hạn: {inv.dueDate || '—'}</span>
+                          <span><strong>{inv.totalAmount.toLocaleString('vi-VN')} đ</strong> ({inv.status})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {isApprovedWaitOrStep2 && !co.handover && (
+                    <div style={{ backgroundColor: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '8px', padding: '10px 12px', fontSize: 13, color: '#92400E' }}>
+                      Đơn đã qua Bước 1. Đang chờ Bảo vệ <strong>{co.assignedGuardName || 'được phân công'}</strong> kiểm tra dọn đồ cá nhân, thiết bị phòng và chốt chỉ số điện nước trước khi sang Bước 2.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Lý do / Căn cứ sinh viên trình bày */}
             <div style={{ marginBottom: 16 }}>
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Nội dung đề xuất / Căn cứ của sinh viên:
+                Lý do:
               </div>
               <div style={{ backgroundColor: '#F1F5F9', padding: '12px', borderRadius: '6px', fontSize: '13px', wordBreak: 'break-word', whiteSpace: 'pre-line' }}>
                 {selectedRequest.reason || 'Không có mô tả chi tiết'}
               </div>
             </div>
 
-            {/* Form xét duyệt đơn nếu đang ở Pending */}
-            {selectedRequest.status === 'Pending' ? (
+            {/* Thao tác riêng cho đơn Check-out đang chờ xử lý (2 nút hành động: Tạo thanh toán Full-page & Từ chối mở lý do, KHÔNG dùng radio) */}
+            {selectedRequest.requestType === 'Checkout' &&
+            (selectedRequest.status === 'Pending' || selectedRequest.status === 'Approved') ? (
+              <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
+                {!selectedRequest.checkout?.handover && (
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      backgroundColor: '#FFFBEB',
+                      border: '1px solid #FDE68A',
+                      color: '#92400E',
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Bảo vệ phụ trách tòa KTX hiện đang chờ kiểm tra phòng và ghi nhận chỉ số công tơ lúc bàn giao. Bạn có thể mở màn quyết toán để xem trước dữ liệu các tháng trước (thoát ra đơn vẫn giữ nguyên <strong>Pending</strong>) hoặc từ chối đơn nếu không đủ điều kiện.
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleCloseModal}
+                    style={{
+                      padding: '8px 16px',
+                      backgroundColor: '#F1F5F9',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Đóng
+                  </button>
+
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCheckoutRejectBox((prev) => !prev);
+                        setErrorMsg('');
+                      }}
+                      style={{
+                        padding: '9px 16px',
+                        borderRadius: 6,
+                        border: '1px solid #DC2626',
+                        backgroundColor: showCheckoutRejectBox ? '#FEF2F2' : '#FFFFFF',
+                        color: '#DC2626',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Từ chối
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openCheckoutSettlementPage(selectedRequest.id)}
+                      style={{
+                        padding: '9px 18px',
+                        borderRadius: 6,
+                        border: 'none',
+                        backgroundColor: '#047857',
+                        color: '#FFFFFF',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Tạo thanh toán →
+                    </button>
+                  </div>
+                </div>
+
+                {showCheckoutRejectBox && (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      padding: 14,
+                      borderRadius: 8,
+                      backgroundColor: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                    }}
+                  >
+                    <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#991B1B', marginBottom: 6 }}>
+                      Lý do từ chối đơn trả phòng <span style={{ color: '#DC2626' }}>*</span>
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={resolutionNote}
+                      onChange={(e) => setResolutionNote(e.target.value)}
+                      placeholder="Nhập rõ lý do từ chối để thông báo tới sinh viên..."
+                      style={{
+                        width: '100%',
+                        padding: '8px 12px',
+                        borderRadius: 6,
+                        border: '1px solid #FCA5A5',
+                        fontSize: 13,
+                        boxSizing: 'border-box',
+                        backgroundColor: '#FFFFFF',
+                      }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCheckoutRejectBox(false);
+                          setResolutionNote('');
+                        }}
+                        style={{
+                          padding: '7px 14px',
+                          borderRadius: 6,
+                          border: '1px solid #CBD5E1',
+                          backgroundColor: '#FFFFFF',
+                          color: '#475569',
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting || !resolutionNote.trim()}
+                        onClick={handleRejectCheckoutDirect}
+                        style={{
+                          padding: '7px 16px',
+                          borderRadius: 6,
+                          border: 'none',
+                          backgroundColor: submitting || !resolutionNote.trim() ? '#FCA5A5' : '#DC2626',
+                          color: '#FFFFFF',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: submitting || !resolutionNote.trim() ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {submitting ? 'Đang xử lý...' : 'Xác nhận từ chối'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : selectedRequest.status === 'Pending' ? (
               <form onSubmit={handleSubmitProcess} style={{ borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
                 <div style={{ marginBottom: 14 }}>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
@@ -951,7 +1253,7 @@ export const ManagerRequestManagement: React.FC = () => {
                         Bảo vệ kiểm tra phòng cũ (Cố định theo tòa KTX cũ)
                       </label>
                       {loadingGuards ? (
-                        <div style={{ fontSize: 12, color: '#64748B' }}>Đang tải thông tin Bảo vệ phụ trách tòa KTX phòng cũ...</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>Đang tải thông tin Bảo vệ phụ trách tòa KTX...</div>
                       ) : guards.length > 0 ? (
                         <div
                           style={{
@@ -969,7 +1271,7 @@ export const ManagerRequestManagement: React.FC = () => {
                             {guards[0].fullName} ({guards[0].guardCode}) — {guards[0].assignedDormName}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                            Tự động phân công Bảo vệ phụ trách tòa KTX phòng cũ của sinh viên (không thay đổi sang tòa khác).
+                            Tự động phân công Bảo vệ phụ trách tòa KTX phòng hiện tại của sinh viên (không thay đổi sang tòa khác).
                           </div>
                         </div>
                       ) : (
@@ -984,7 +1286,7 @@ export const ManagerRequestManagement: React.FC = () => {
                             fontWeight: 600,
                           }}
                         >
-                          Tòa KTX phòng cũ ({selectedRequest.bedTransfer?.fromDormName || 'chưa rõ'}) hiện chưa có Bảo vệ đang hoạt động để phân công.
+                          Tòa KTX ({selectedRequest.bedTransfer?.fromDormName || 'chưa rõ'}) hiện chưa có Bảo vệ đang hoạt động để phân công.
                         </div>
                       )}
                     </div>
@@ -1009,41 +1311,23 @@ export const ManagerRequestManagement: React.FC = () => {
                   </div>
                 )}
 
-                {/* Cảnh báo rõ ràng cho Manager khi Reject đơn khiếu nại mà mức phạt là Đình chỉ */}
-                {selectedRequest.requestType === 'Complaint' && decision === 'Rejected' && (
-                  <div style={{ marginBottom: 14, padding: '10px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#991B1B', fontSize: '13px' }}>
-                    <strong>Lưu ý:</strong> Khi từ chối đơn khiếu nại (Reject), mức kết luận chính thức sẽ giữ nguyên mức ban đầu.
-                    Nếu mức ban đầu là <strong>Đình chỉ nội trú</strong>, hệ thống sẽ <strong>ngay lập tức Khóa quyền Book phòng & Giữ phòng</strong> của sinh viên (hoặc tự động khóa sau 24h nếu không có khiếu nại khác).
-                  </div>
-                )}
-
-                {/* Nếu chấp thuận khiếu nại vi phạm: Chọn mức phạt mới điều chỉnh (loại bỏ mức ban đầu và chỉ cho chọn mức nhẹ hơn) */}
-                {selectedRequest.requestType === 'Complaint' && decision === 'Approved' && (() => {
-                  const initial = selectedRequest.complaint?.initialLevel;
+                {/* Chọn mức độ xử lý cho đơn khiếu nại (áp dụng cho cả Chấp thuận và Từ chối, không phụ thuộc mức ban đầu) */}
+                {selectedRequest.requestType === 'Complaint' && (() => {
                   const allLevels = ['Nhắc nhở', 'Khiển trách', 'Cảnh cáo', 'Đình chỉ nội trú'];
-                  const initialIndex = initial ? allLevels.findIndex(l => l.toLowerCase() === initial.toLowerCase() || initial.toLowerCase().includes(l.toLowerCase())) : -1;
-                  // Lấy các mức nhẹ hơn mức ban đầu
-                  const availableLevels = initialIndex > 0 ? allLevels.slice(0, initialIndex) : allLevels.filter(l => !initial || !l.toLowerCase().includes(initial.toLowerCase()));
-
                   return (
                     <div style={{ marginBottom: 14 }}>
                       <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
-                        Mức độ xử lý sau khi chấp thuận khiếu nại (Chọn mức nhẹ hơn mức ban đầu):
+                        Mức độ xử lý:
                       </label>
                       <select
                         value={adjustedLevel}
                         onChange={e => setAdjustedLevel(e.target.value)}
                         style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', backgroundColor: '#FFF' }}
                       >
-                        {availableLevels.map(lvl => (
+                        {allLevels.map(lvl => (
                           <option key={lvl} value={lvl}>{lvl}</option>
                         ))}
                       </select>
-                      {initial && (
-                        <div style={{ fontSize: '11px', color: '#64748B', marginTop: 4 }}>
-                          * Mức ban đầu là <strong>{initial}</strong> đã bị ẩn theo quy định giảm nhẹ hình thức xử lý.
-                        </div>
-                      )}
                     </div>
                   );
                 })()}
@@ -1179,7 +1463,11 @@ export const ManagerRequestManagement: React.FC = () => {
                 {/* Hiển thị chi tiết kết quả sau khi xử lý đơn */}
                 {(() => {
                   const isSuccessState = selectedRequest.status === 'Approved' || selectedRequest.status === 'Completed';
-                  const docNoun = selectedRequest.requestType === 'BedTransfer' ? 'Đơn chuyển giường' : 'Đơn khiếu nại';
+                  const docNoun = selectedRequest.requestType === 'BedTransfer'
+                    ? 'Đơn chuyển giường'
+                    : selectedRequest.requestType === 'Checkout'
+                      ? 'Đơn trả phòng'
+                      : 'Đơn khiếu nại';
                   return (
                     <div style={{ backgroundColor: isSuccessState ? '#ECFDF5' : '#FEF2F2', border: `1px solid ${isSuccessState ? '#A7F3D0' : '#FECACA'}`, borderRadius: '8px', padding: '14px', marginBottom: 14 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: 8 }}>
@@ -1231,7 +1519,25 @@ export const ManagerRequestManagement: React.FC = () => {
                   );
                 })()}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                  {selectedRequest.requestType === 'Checkout' && selectedRequest.status === 'Completed' && (
+                    <button
+                      type="button"
+                      onClick={() => openCheckoutSettlementPage(selectedRequest.id)}
+                      style={{
+                        padding: '8px 14px',
+                        backgroundColor: '#EFF6FF',
+                        color: '#1D4ED8',
+                        border: '1px solid #BFDBFE',
+                        borderRadius: '6px',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Xem phiếu quyết toán chi tiết
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleCloseModal}

@@ -881,6 +881,8 @@ export const blockApi = {
 // ── Room Management API ────────────────────────────────────
 export interface RoomDto {
   id: number;
+  dormId?: number;
+  dormName?: string;
   blockId: number;
   blockName: string;
   blockGenderType: string;
@@ -893,7 +895,79 @@ export interface RoomDto {
   totalBeds: number;
   freeBeds: number;
   occupiedBeds: number;      // số giường có sinh viên ở thực tế
+  checkedInStudentsCount?: number; // số sinh viên đã check-in vào ở thực tế
   isEditable: boolean;       // = occupiedBeds === 0 (do backend tính)
+}
+
+export interface RoomCheckedInStudentDto {
+  residencyId: number;
+  studentId: number;
+  studentCode: string;
+  fullName: string;
+  gender?: string;
+  email?: string;
+  phone?: string;
+  major?: string;
+  cohort?: string;
+  bedId: number;
+  bedCode: string;
+  positionInRoom?: string;
+  termId: number;
+  termName: string;
+  registrationType?: string;
+  checkInDate?: string;
+  plannedCheckOutDate?: string;
+  handoverId?: number;
+  handoverCompletedTime?: string;
+}
+
+export interface RoomBedOccupancyDto {
+  bedId: number;
+  bedCode: string;
+  positionInRoom?: string;
+  status: string;
+  checkedInStudentCode?: string;
+  checkedInStudentName?: string;
+}
+
+export interface RoomDetailDto {
+  id: number;
+  dormId: number;
+  dormName: string;
+  blockId: number;
+  blockCode: string;
+  blockName: string;
+  blockGenderType: string;
+  roomTypeId: number;
+  roomTypeName: string;
+  bedCapacity: number;
+  roomNumber: string;
+  floorLevel?: number;
+  status: string;
+  totalBeds: number;
+  freeBeds: number;
+  occupiedBeds: number;
+  checkedInCount: number;
+  checkedInStudents: RoomCheckedInStudentDto[];
+  beds: RoomBedOccupancyDto[];
+}
+
+export interface GuardRoomLookupItemDto {
+  id: number;
+  roomNumber: string;
+  floorLevel?: number;
+}
+
+export interface GuardAssignedBlockDto {
+  id: number;
+  dormId: number;
+  dormName: string;
+  code: string;
+  name: string;
+  genderType: string;
+  numberOfFloors?: number;
+  status: string;
+  rooms: GuardRoomLookupItemDto[];
 }
 
 export interface RoomTypeLookup {
@@ -903,8 +977,11 @@ export interface RoomTypeLookup {
 }
 
 export interface RoomQuery {
+  blockId?: number;
   blockName?: string;
   roomNumber?: string;
+  exactRoomNumber?: string;
+  floorLevel?: number;
   roomTypeId?: number;
   genderType?: string;
   status?: string;
@@ -928,8 +1005,15 @@ export interface UpdateRoomPayload {
 export const roomApi = {
   getAll: async (params?: RoomQuery): Promise<PagedResult<RoomDto>> => {
     const query = new URLSearchParams();
+    if (params?.blockId) query.append('blockId', params.blockId.toString());
     if (params?.blockName) query.append('blockName', params.blockName);
     if (params?.roomNumber) query.append('roomNumber', params.roomNumber);
+    if (params?.exactRoomNumber && params.exactRoomNumber !== 'All') {
+      query.append('exactRoomNumber', params.exactRoomNumber);
+    }
+    if (params?.floorLevel !== undefined && params?.floorLevel !== null) {
+      query.append('floorLevel', params.floorLevel.toString());
+    }
     if (params?.roomTypeId) query.append('roomTypeId', params.roomTypeId.toString());
     if (params?.genderType && params.genderType !== 'All') query.append('genderType', params.genderType);
     if (params?.status && params.status !== 'All') query.append('status', params.status);
@@ -940,6 +1024,20 @@ export const roomApi = {
     const json = await safeParseResponse<PagedResult<RoomDto>>(res, 'Không thể tải danh sách phòng');
     if (!res.ok || !json.success) throw new Error(json.message || 'Không thể tải danh sách phòng');
     return json.data;
+  },
+
+  getDetail: async (id: number): Promise<RoomDetailDto> => {
+    const res = await authFetch(`${BASE_URL}/rooms/${id}/detail`);
+    const json = await safeParseResponse<RoomDetailDto>(res, 'Không thể tải chi tiết phòng');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Không thể tải chi tiết phòng');
+    return json.data;
+  },
+
+  getAssignedBlocks: async (): Promise<GuardAssignedBlockDto[]> => {
+    const res = await authFetch(`${BASE_URL}/rooms/guard-blocks`);
+    const json = await safeParseResponse<GuardAssignedBlockDto[]>(res, 'Không thể tải danh sách Block được phân công');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Không thể tải danh sách Block được phân công');
+    return json.data || [];
   },
 
   getById: async (id: number): Promise<RoomDto> => {
@@ -1273,6 +1371,194 @@ export interface BedTransferContextDto {
   availableBeds: AvailableTransferBedDto[];
 }
 
+export interface CheckoutContextDto {
+  eligible: boolean;
+  ineligibleReason?: string;
+  hasOverdueInvoices?: boolean;
+  currentResidency?: CurrentResidencyTransferDto;
+}
+
+export interface CheckoutDetailDto {
+  residencyId: number;
+  bedId: number;
+  roomId: number;
+  dormId: number;
+  bedCode: string;
+  roomNumber: string;
+  blockCode: string;
+  blockName: string;
+  dormName: string;
+  expectedCheckOutDate: string;
+  actualCheckOutDate?: string;
+  isExceptionalCase?: boolean;
+  exceptionNote?: string;
+  assignedGuardId?: number;
+  assignedGuardName?: string;
+  assignedGuardCode?: string;
+  reviewedById?: number;
+  reviewedTime?: string;
+  handover?: BedTransferHandoverInfoDto;
+  meterReadings?: BedTransferMeterReadingDto[];
+  utilityShareAmount?: number;
+  equipmentCompensationAmount?: number;
+  totalOutstandingAmount?: number;
+  invoices?: BedTransferInvoiceSummaryDto[];
+}
+
+export interface CheckoutInspectionTaskDto {
+  requestId: number;
+  requestCode: string;
+  status: string;
+  studentId: number;
+  studentName: string;
+  studentCode: string;
+  studentPhone?: string;
+  residencyId: number;
+  dormName: string;
+  blockName: string;
+  roomId: number;
+  roomNumber: string;
+  bedId: number;
+  bedCode: string;
+  expectedCheckOutDate: string;
+  reason: string;
+  assignedGuardId?: number;
+  assignedGuardName?: string;
+  previousElectricityReading: number;
+  previousWaterReading: number;
+  electricityUnitPrice: number;
+  waterUnitPrice: number;
+  activeResidentCount: number;
+  handoverCompleted: boolean;
+  handover?: BedTransferHandoverInfoDto;
+  meterReadings: BedTransferMeterReadingDto[];
+}
+
+export interface SubmitCheckoutInspectionPayload {
+  belongingsCleared: boolean;
+  currentElectricityReading: number;
+  currentWaterReading: number;
+  electricityEvidenceImageUrl?: string;
+  waterEvidenceImageUrl?: string;
+  note?: string;
+  items: {
+    equipmentId: number;
+    itemCondition: 'Good' | 'Damaged' | 'Missing';
+    description?: string;
+    compensationAmount: number;
+  }[];
+}
+
+export interface CheckoutUtilityMonthRowDto {
+  periodLabel: string;
+  targetMonth: number;
+  targetYear: number;
+  startDate: string;
+  endDate: string;
+  stayedDays: number;
+  daysInMonth: number;
+  startReading?: number | null;
+  endReading?: number | null;
+  roomConsumption: number;
+  studentConsumption: number;
+  appliedQuota: number;
+  sharedResidentCount: number;
+  isCheckoutCutoff: boolean;
+  note?: string;
+  evidenceImageUrl?: string;
+}
+
+export interface CheckoutUtilitySummaryDto {
+  meterType: 'Electricity' | 'Water' | string;
+  unit: string;
+  monthlyBaseQuota: number;
+  unitPrice: number;
+  rows: CheckoutUtilityMonthRowDto[];
+  totalConsumption: number;
+  totalQuota: number;
+  excessConsumption: number;
+  termSurchargeAmount: number;
+}
+
+export interface CheckoutEquipmentOptionDto {
+  equipmentId: number;
+  assetCode: string;
+  equipmentName: string;
+  category: string;
+  isBedEquipment: boolean;
+  currentCondition: string;
+}
+
+export interface CheckoutDamageItemDto {
+  handoverItemId?: number | null;
+  equipmentId: number;
+  equipmentCode: string;
+  equipmentName: string;
+  category: string;
+  itemCondition: 'Damaged' | 'Missing' | string;
+  description?: string;
+  compensationAmount: number;
+  photoUrls: string[];
+}
+
+export interface CheckoutSettlementDto {
+  requestId: number;
+  requestCode: string;
+  status: string;
+  reason?: string;
+  rejectReason?: string;
+  managerNote?: string;
+  studentId: number;
+  studentName: string;
+  studentCode: string;
+  studentEmail?: string;
+  studentPhone?: string;
+  residencyId: number;
+  dormId: number;
+  dormName: string;
+  blockCode: string;
+  blockName: string;
+  roomId: number;
+  roomNumber: string;
+  bedId: number;
+  bedCode: string;
+  termId: number;
+  termName: string;
+  academicYear: string;
+  termStartDate: string;
+  termEndDate: string;
+  checkInDate: string;
+  expectedCheckOutDate: string;
+  actualCheckOutDate: string;
+  handoverCompleted: boolean;
+  handoverId?: number;
+  handoverCode?: string;
+  inspectorName?: string;
+  inspectionCompletedTime?: string;
+  inspectionNote?: string;
+  electricity: CheckoutUtilitySummaryDto;
+  water: CheckoutUtilitySummaryDto;
+  grossUtilitySurcharge: number;
+  alreadyBilledUtilityAmount: number;
+  payableElectricityAmount: number;
+  payableWaterAmount: number;
+  payableUtilityAmount: number;
+  roomEquipments: CheckoutEquipmentOptionDto[];
+  damageItems: CheckoutDamageItemDto[];
+  totalCompensationAmount: number;
+  finalTotalAmount: number;
+  invoices: BedTransferInvoiceSummaryDto[];
+}
+
+export interface CheckoutItemCompensationInputPayload {
+  handoverItemId?: number | null;
+  equipmentId?: number;
+  itemCondition?: 'Damaged' | 'Missing' | string;
+  description?: string;
+  compensationAmount: number;
+  photoUrls?: string[];
+}
+
 export interface RequestItemDto {
   id: number;
   requestCode: string;
@@ -1302,6 +1588,7 @@ export interface RequestItemDto {
     evidences: string[];
   };
   bedTransfer?: BedTransferDetailDto;
+  checkout?: CheckoutDetailDto;
 }
 
 export const requestApi = {
@@ -1326,6 +1613,13 @@ export const requestApi = {
     const res = await authFetch(`${BASE_URL}/requests/bed-transfer/context`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json?.message || 'Không thể tải thông tin chuyển giường');
+    return json?.data || json;
+  },
+
+  getCheckoutContext: async (): Promise<CheckoutContextDto> => {
+    const res = await authFetch(`${BASE_URL}/requests/checkout/context`);
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể tải thông tin trả phòng');
     return json?.data || json;
   },
 
@@ -1368,6 +1662,61 @@ export const requestApi = {
     return json?.data || json;
   },
 
+  getGuardCheckoutTasks: async (): Promise<CheckoutInspectionTaskDto[]> => {
+    const res = await authFetch(`${BASE_URL}/requests/checkout/guard-tasks`);
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể tải nhiệm vụ kiểm tra trả phòng');
+    return Array.isArray(json) ? json : json?.data || [];
+  },
+
+  submitCheckoutInspection: async (
+    requestId: number,
+    payload: SubmitCheckoutInspectionPayload
+  ): Promise<CheckoutInspectionTaskDto> => {
+    const res = await authFetch(`${BASE_URL}/requests/${requestId}/checkout-inspection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể gửi biên bản kiểm tra trả phòng');
+    return json?.data || json;
+  },
+
+  getCheckoutSettlement: async (
+    requestId: number,
+    actualCheckOutDate?: string
+  ): Promise<CheckoutSettlementDto> => {
+    const query = actualCheckOutDate ? `?actualCheckOutDate=${encodeURIComponent(actualCheckOutDate)}` : '';
+    const res = await authFetch(`${BASE_URL}/requests/${requestId}/checkout-settlement${query}`);
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể tải bảng quyết toán trả phòng');
+    return json?.data || json;
+  },
+
+  uploadCheckoutDamagePhoto: async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('photo', file);
+    const res = await authFetch(`${BASE_URL}/requests/checkout/damage-photo`, {
+      method: 'POST',
+      body: formData,
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể tải ảnh minh chứng lên hệ thống');
+    return json?.url || json?.data?.url || '';
+  },
+
+  cancelCheckout: async (requestId: number, note?: string): Promise<RequestItemDto> => {
+    const res = await authFetch(`${BASE_URL}/requests/${requestId}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: 'Cancelled', note }),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể hủy đơn trả phòng');
+    return json?.data || json;
+  },
+
   process: async (
     id: number,
     payload: {
@@ -1376,6 +1725,10 @@ export const requestApi = {
       adjustedLevel?: string;
       assignedGuardId?: number;
       transferDate?: string;
+      expectedCheckOutDate?: string;
+      actualCheckOutDate?: string;
+      replaceDamageItems?: boolean;
+      itemCompensations?: CheckoutItemCompensationInputPayload[];
     }
   ): Promise<RequestItemDto> => {
     const res = await authFetch(`${BASE_URL}/requests/${id}/process`, {
@@ -1442,10 +1795,6 @@ export interface CreateCheckinHandoverPayload {
   bedId: number;
   studentTitle?: string;
   otherItems?: string;
-  electricityL?: string;
-  electricityR?: string;
-  waterL?: string;
-  waterR?: string;
   items: CheckinItemInput[];
 }
 
@@ -1480,7 +1829,7 @@ export interface CheckinHandoverDetail {
   bedCode: string;
   termName: string;
   status: string;
-  workflowStage?: 'PendingManagerTroubleshooting' | 'PendingStudentSign' | 'PendingGuardConfirm' | 'PendingManagerCheckRecord' | 'Completed' | string;
+  workflowStage?: 'PendingManagerTroubleshooting' | 'PendingGuardConfirm' | 'PendingManagerCheckRecord' | 'Completed' | string;
   hasDamageOrMissingFlag: boolean;
   studentAcceptedFlag?: boolean;
   studentAcceptedTime?: string | null;
@@ -1489,10 +1838,6 @@ export interface CheckinHandoverDetail {
   managerReviewedTime?: string | null;
   managerNote?: string | null;
   otherItems?: string;
-  electricityL?: string;
-  electricityR?: string;
-  waterL?: string;
-  waterR?: string;
   createdTime: string;
   completedTime?: string;
   items: CheckinHandoverItemDetail[];
@@ -1544,17 +1889,6 @@ export const checkinApi = {
     const json = await parseJsonSafe(res);
     if (!res.ok || (json && json.success === false)) {
       throw new Error(json?.message || 'Lỗi khi Quản lý xử lý sự cố thiết bị (Troubleshooting)');
-    }
-    return json?.data;
-  },
-
-  studentSignConfirm: async (id: number): Promise<CheckinHandoverDetail> => {
-    const res = await authFetch(`${BASE_URL}/checkin/${id}/student-sign`, {
-      method: 'POST',
-    });
-    const json = await parseJsonSafe(res);
-    if (!res.ok || (json && json.success === false)) {
-      throw new Error(json?.message || 'Lỗi khi Sinh viên ký xác nhận biên bản');
     }
     return json?.data;
   },
@@ -1729,6 +2063,12 @@ export interface EwReadingDetailItem {
   currentValue: number;
   consumption: number;
   source: string;
+  readingKind?: 'Monthly' | 'Checkout' | 'BedTransfer' | string;
+  relatedStudentName?: string;
+  relatedStudentCode?: string;
+  checkoutRequestId?: number;
+  transferRequestId?: number;
+  isLatestRoomReading?: boolean;
   status: string;
   note?: string;
   evidenceImageUrl?: string;
@@ -1784,6 +2124,9 @@ export interface RoomOldReadingDto {
   roomId: number;
   roomNumber: string;
   oldReading: number;
+  oldReadingSource?: 'Monthly' | 'Checkout' | 'BedTransfer' | string;
+  oldReadingRecordedAt?: string;
+  oldReadingNote?: string;
   alreadyRecorded: boolean;
   existingCurrentValue?: number;
   existingEvidenceImageUrl?: string;
@@ -1961,15 +2304,26 @@ export interface StudentEwMonthlyRowDto {
   block: string;
   roomNumber?: string;
   monthYear: string;
+  periodLabel?: string;
   targetMonth: number;
   targetYear: number;
   recordDate?: string;
   type: string; // 'Điện' | 'Nước'
   rawType: string; // 'Electricity' | 'Water'
+  startReading?: number | null;
+  endReading?: number | null;
   roomTotalUsage: number;
   yourUsage: number;
   quotaMonthly: number;
   yourOverUsage: number;
+  unitPrice?: number;
+  yourOverUsagePayment?: number;
+  stayedDays?: number;
+  daysInMonth?: number;
+  sharedResidentCount?: number;
+  isCheckoutCutoff?: boolean;
+  isPartialMonth?: boolean;
+  note?: string | null;
 }
 
 export interface StudentEwReportDto {
@@ -1982,17 +2336,28 @@ export interface StudentEwReportDto {
   roomNumber: string;
   numberOfCheckedInResidents: number;
   roommates: string[];
+  residencyStatus?: string;
+  isCheckedOut?: boolean;
+  checkInDate?: string | null;
+  actualCheckOutDate?: string | null;
+  checkoutRequestId?: number | null;
+  checkoutHandoverId?: number | null;
   rows: StudentEwMonthlyRowDto[];
   totalElectricUsage: number;
   electricQuota: number;
+  totalElectricQuota?: number;
   totalElectricOverUsage: number;
   electricUnitPrice: number;
   electricOverUsagePayment: number;
   totalWaterUsage: number;
   waterQuota: number;
+  totalWaterQuota?: number;
   totalWaterOverUsage: number;
   waterUnitPrice: number;
   waterOverUsagePayment: number;
+  grossTermSurchargeAmount?: number;
+  paidUtilityAmountInTerm?: number;
+  payableUtilityAmount?: number;
 }
 
 export const ewApi = {

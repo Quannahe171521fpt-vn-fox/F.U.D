@@ -14,6 +14,11 @@ namespace FUD.DTOs.Requests
         public int? ToBedId { get; set; }
         public DateOnly? TransferDate { get; set; }
 
+        // Dành cho trả phòng (Checkout)
+        public DateOnly? ExpectedCheckOutDate { get; set; }
+        public bool IsExceptionalCase { get; set; }
+        public string? ExceptionNote { get; set; }
+
         // Dành cho khiếu nại Complaint
         public string? TargetType { get; set; } // Violation, Handover, Invoice
         public int? TargetViolationId { get; set; }
@@ -26,8 +31,22 @@ namespace FUD.DTOs.Requests
         public string Decision { get; set; } = null!; // Approved, Rejected, Completed
         public string? Note { get; set; }
         public string? AdjustedLevel { get; set; } // Mức phạt điều chỉnh nếu duyệt khiếu nại vi phạm (Nhắc nhở, Khiển trách, Cảnh cáo...)
-        public int? AssignedGuardId { get; set; } // Bảo vệ được phân công kiểm tra phòng khi duyệt chuyển giường (Bước 1)
+        public int? AssignedGuardId { get; set; } // Bảo vệ được phân công kiểm tra phòng khi duyệt chuyển giường / trả phòng (Bước 1)
         public DateOnly? TransferDate { get; set; } // Ngày chuyển dự kiến xác nhận khi duyệt
+        public DateOnly? ExpectedCheckOutDate { get; set; } // Ngày trả phòng dự kiến xác nhận khi duyệt
+        public DateOnly? ActualCheckOutDate { get; set; } // Ngày trả phòng thực tế chốt khi quyết toán Check-out
+        public bool ReplaceDamageItems { get; set; } // true khi gửi từ màn Quyết toán Full-page (cho phép thêm/sửa/xóa dòng hư hỏng)
+        public List<CheckoutItemCompensationInputDto>? ItemCompensations { get; set; }
+    }
+
+    public class CheckoutItemCompensationInputDto
+    {
+        public int? HandoverItemId { get; set; }
+        public int? EquipmentId { get; set; }
+        public string? ItemCondition { get; set; } // Damaged, Missing
+        public string? Description { get; set; }
+        public decimal CompensationAmount { get; set; }
+        public List<string>? PhotoUrls { get; set; }
     }
 
     public class RequestItemDto
@@ -51,6 +70,9 @@ namespace FUD.DTOs.Requests
 
         // Thông tin BedTransfer nếu có
         public BedTransferDetailDto? BedTransfer { get; set; }
+
+        // Thông tin Checkout nếu có
+        public CheckoutDetailDto? Checkout { get; set; }
 
         // Trạng thái tài khoản của sinh viên
         public string? StudentAccountStatus { get; set; }
@@ -125,6 +147,7 @@ namespace FUD.DTOs.Requests
         public string ItemCondition { get; set; } = string.Empty;
         public string? Description { get; set; }
         public decimal CompensationAmount { get; set; }
+        public List<string> PhotoUrls { get; set; } = new();
     }
 
     public class BedTransferMeterReadingDto
@@ -134,6 +157,8 @@ namespace FUD.DTOs.Requests
         public decimal PreviousValue { get; set; }
         public decimal CurrentValue { get; set; }
         public decimal Consumption { get; set; }
+        public decimal FreeQuota { get; set; }
+        public decimal BillableConsumption { get; set; }
         public decimal UnitPrice { get; set; }
         public decimal TotalCost { get; set; }
         public decimal StudentShareCost { get; set; }
@@ -278,6 +303,202 @@ namespace FUD.DTOs.Requests
         public string Content { get; set; } = string.Empty;
         public string? ResolutionNote { get; set; }
         public List<string> Evidences { get; set; } = new List<string>();
+    }
+
+    public class CheckoutContextDto
+    {
+        public bool Eligible { get; set; }
+        public string? IneligibleReason { get; set; }
+        public bool HasOverdueInvoices { get; set; }
+        public CurrentResidencyTransferDto? CurrentResidency { get; set; }
+    }
+
+    public class CheckoutDetailDto
+    {
+        public int ResidencyId { get; set; }
+        public int BedId { get; set; }
+        public int RoomId { get; set; }
+        public int DormId { get; set; }
+        public string BedCode { get; set; } = string.Empty;
+        public string RoomNumber { get; set; } = string.Empty;
+        public string BlockCode { get; set; } = string.Empty;
+        public string BlockName { get; set; } = string.Empty;
+        public string DormName { get; set; } = string.Empty;
+        public DateOnly ExpectedCheckOutDate { get; set; }
+        public DateOnly? ActualCheckOutDate { get; set; }
+        public bool IsExceptionalCase { get; set; }
+        public string? ExceptionNote { get; set; }
+        public int? AssignedGuardId { get; set; }
+        public string? AssignedGuardName { get; set; }
+        public string? AssignedGuardCode { get; set; }
+        public int? ReviewedById { get; set; }
+        public DateTime? ReviewedTime { get; set; }
+        public BedTransferHandoverInfoDto? Handover { get; set; }
+        public List<BedTransferMeterReadingDto> MeterReadings { get; set; } = new();
+        public decimal? UtilityShareAmount { get; set; }
+        public decimal? EquipmentCompensationAmount { get; set; }
+        public decimal? TotalOutstandingAmount { get; set; }
+        public List<BedTransferInvoiceSummaryDto> Invoices { get; set; } = new();
+    }
+
+    public class CheckoutInspectionTaskDto
+    {
+        public int RequestId { get; set; }
+        public string RequestCode { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public int StudentId { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string StudentCode { get; set; } = string.Empty;
+        public string? StudentPhone { get; set; }
+        public int ResidencyId { get; set; }
+        public string DormName { get; set; } = string.Empty;
+        public string BlockName { get; set; } = string.Empty;
+        public int RoomId { get; set; }
+        public string RoomNumber { get; set; } = string.Empty;
+        public int BedId { get; set; }
+        public string BedCode { get; set; } = string.Empty;
+        public DateOnly ExpectedCheckOutDate { get; set; }
+        public string Reason { get; set; } = string.Empty;
+        public int? AssignedGuardId { get; set; }
+        public string? AssignedGuardName { get; set; }
+        public decimal PreviousElectricityReading { get; set; }
+        public decimal PreviousWaterReading { get; set; }
+        public decimal ElectricityUnitPrice { get; set; }
+        public decimal WaterUnitPrice { get; set; }
+        public int ActiveResidentCount { get; set; }
+        public bool HandoverCompleted { get; set; }
+        public BedTransferHandoverInfoDto? Handover { get; set; }
+        public List<BedTransferMeterReadingDto> MeterReadings { get; set; } = new();
+    }
+
+    public class SubmitCheckoutInspectionDto
+    {
+        public bool BelongingsCleared { get; set; }
+        public decimal CurrentElectricityReading { get; set; }
+        public decimal CurrentWaterReading { get; set; }
+        public string? ElectricityEvidenceImageUrl { get; set; }
+        public string? WaterEvidenceImageUrl { get; set; }
+        public string? Note { get; set; }
+        public List<TransferInspectionItemInputDto> Items { get; set; } = new();
+    }
+
+    // ==================== QUYẾT TOÁN CHECK-OUT FULL-PAGE (POOLED + PRORATE) ====================
+
+    public class CheckoutSettlementDto
+    {
+        public int RequestId { get; set; }
+        public string RequestCode { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string? Reason { get; set; }
+        public string? RejectReason { get; set; }
+        public string? ManagerNote { get; set; }
+
+        public int StudentId { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string StudentCode { get; set; } = string.Empty;
+        public string? StudentEmail { get; set; }
+        public string? StudentPhone { get; set; }
+
+        public int ResidencyId { get; set; }
+        public int DormId { get; set; }
+        public string DormName { get; set; } = string.Empty;
+        public string BlockCode { get; set; } = string.Empty;
+        public string BlockName { get; set; } = string.Empty;
+        public int RoomId { get; set; }
+        public string RoomNumber { get; set; } = string.Empty;
+        public int BedId { get; set; }
+        public string BedCode { get; set; } = string.Empty;
+
+        public int TermId { get; set; }
+        public string TermName { get; set; } = string.Empty;
+        public string AcademicYear { get; set; } = string.Empty;
+        public DateOnly TermStartDate { get; set; }
+        public DateOnly TermEndDate { get; set; }
+
+        public DateOnly CheckInDate { get; set; }
+        public DateOnly ExpectedCheckOutDate { get; set; }
+        public DateOnly ActualCheckOutDate { get; set; }
+
+        public bool HandoverCompleted { get; set; }
+        public int? HandoverId { get; set; }
+        public string? HandoverCode { get; set; }
+        public string? InspectorName { get; set; }
+        public DateTime? InspectionCompletedTime { get; set; }
+        public string? InspectionNote { get; set; }
+
+        public CheckoutUtilitySummaryDto Electricity { get; set; } = new();
+        public CheckoutUtilitySummaryDto Water { get; set; } = new();
+
+        public decimal GrossUtilitySurcharge { get; set; }
+        public decimal AlreadyBilledUtilityAmount { get; set; }
+        public decimal PayableElectricityAmount { get; set; }
+        public decimal PayableWaterAmount { get; set; }
+        public decimal PayableUtilityAmount { get; set; }
+
+        public List<CheckoutEquipmentOptionDto> RoomEquipments { get; set; } = new();
+        public List<CheckoutDamageItemDto> DamageItems { get; set; } = new();
+        public decimal TotalCompensationAmount { get; set; }
+        public decimal FinalTotalAmount { get; set; }
+
+        public List<BedTransferInvoiceSummaryDto> Invoices { get; set; } = new();
+    }
+
+    public class CheckoutUtilitySummaryDto
+    {
+        public string MeterType { get; set; } = string.Empty; // Electricity | Water
+        public string Unit { get; set; } = string.Empty;      // kWh | m³
+        public decimal MonthlyBaseQuota { get; set; }         // 50 | 3
+        public decimal UnitPrice { get; set; }
+        public List<CheckoutUtilityMonthRowDto> Rows { get; set; } = new();
+
+        // Dòng Tổng cả kỳ (Pooled): Vượt định mức chỉ tính trên tổng cả kỳ, âm gán bằng 0
+        public decimal TotalConsumption { get; set; }
+        public decimal TotalQuota { get; set; }
+        public decimal ExcessConsumption { get; set; }
+        public decimal TermSurchargeAmount { get; set; }
+    }
+
+    public class CheckoutUtilityMonthRowDto
+    {
+        public string PeriodLabel { get; set; } = string.Empty; // VD: "T9/2026" hoặc "T11 (01/11 – 15/11)"
+        public int TargetMonth { get; set; }
+        public int TargetYear { get; set; }
+        public DateOnly StartDate { get; set; }
+        public DateOnly EndDate { get; set; }
+        public int StayedDays { get; set; }
+        public int DaysInMonth { get; set; }
+        public decimal? StartReading { get; set; }
+        public decimal? EndReading { get; set; }
+        public decimal RoomConsumption { get; set; }
+        public decimal StudentConsumption { get; set; }
+        public decimal AppliedQuota { get; set; }
+        public int SharedResidentCount { get; set; }
+        public bool IsCheckoutCutoff { get; set; }
+        public string? Note { get; set; }
+        public string? EvidenceImageUrl { get; set; }
+    }
+
+    public class CheckoutEquipmentOptionDto
+    {
+        public int EquipmentId { get; set; }
+        public string AssetCode { get; set; } = string.Empty;
+        public string EquipmentName { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public bool IsBedEquipment { get; set; }
+        public string CurrentCondition { get; set; } = string.Empty;
+    }
+
+    public class CheckoutDamageItemDto
+    {
+        public int? HandoverItemId { get; set; }
+        public int EquipmentId { get; set; }
+        public string EquipmentCode { get; set; } = string.Empty;
+        public string EquipmentName { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public string ItemCondition { get; set; } = "Damaged"; // Damaged | Missing
+        public string? Description { get; set; }
+        public decimal CompensationAmount { get; set; }
+        public List<string> PhotoUrls { get; set; } = new();
     }
 }
 

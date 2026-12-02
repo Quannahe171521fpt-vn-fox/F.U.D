@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { checkinApi, type CheckinHandoverDetail } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/checkin.css';
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -17,45 +18,35 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [viewingHandover, setViewingHandover] = useState<CheckinHandoverDetail | null>(null);
-  const [signingId, setSigningId] = useState<number | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  const handleStudentSign = async (handoverId: number) => {
+  const loadMyCheckins = async (showLoadingIndicator = true) => {
     try {
-      setSigningId(handoverId);
-      setError(null);
-      setActionSuccess(null);
-      const updated = await checkinApi.studentSignConfirm(handoverId);
-      setHandovers(prev => prev.map(h => (h.id === handoverId ? updated : h)));
-      if (viewingHandover?.id === handoverId) {
-        setViewingHandover(updated);
+      if (showLoadingIndicator) {
+        setLoading(true);
+        setError(null);
       }
-      setActionSuccess('Đã ký xác nhận biên bản bàn giao phòng (Sign to confirm)! Hệ thống đã chuyển biên bản cho Bảo vệ xác nhận hoàn tất Check-in.');
-    } catch (err: any) {
-      setError(err?.message || 'Lỗi khi ký xác nhận biên bản nhận phòng.');
-    } finally {
-      setSigningId(null);
-    }
-  };
-
-  const loadMyCheckins = async () => {
-    try {
-      setLoading(true);
-      setError(null);
       const data = await checkinApi.getMyCheckins();
       setHandovers(data);
       // Nếu chỉ có 1 biên bản duy nhất, có thể giữ danh sách hoặc mở trực tiếp
     } catch (err: any) {
       console.error('Lỗi tải biên bản check-in:', err);
-      setError(err?.message || 'Không thể tải biên bản nhận phòng.');
+      if (showLoadingIndicator) {
+        setError(err?.message || 'Không thể tải biên bản nhận phòng.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadMyCheckins();
+    void loadMyCheckins(true);
   }, []);
+
+  useRealtimeRefresh(['Checkin'], () => {
+    void loadMyCheckins(false);
+  });
 
   const handlePrint = (handover: CheckinHandoverDetail) => {
     setViewingHandover(handover);
@@ -135,25 +126,11 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
               ))
             )}
 
-            {/* Dòng cuối: Vật dụng khác + Số điện (L/R) + Số nước (L/R) */}
+            {/* Dòng cuối: Vật dụng khác */}
             <tr>
               <td style={{ textAlign: 'center' }}>{handover.items.length + 1}</td>
-              <td>
+              <td colSpan={3}>
                 <div><strong>Vật dụng khác:</strong> {handover.otherItems || 'Không'}</div>
-              </td>
-              <td style={{ padding: '4px 10px' }}>
-                <div style={{ textAlign: 'center', fontWeight: 700, fontStyle: 'italic' }}>Số điện</div>
-                <div className="fpt-meter-split">
-                  <div className="fpt-meter-cell">L: <strong>{handover.electricityL || '0'}</strong></div>
-                  <div className="fpt-meter-cell">R: <strong>{handover.electricityR || '0'}</strong></div>
-                </div>
-              </td>
-              <td style={{ padding: '4px 10px' }}>
-                <div style={{ textAlign: 'center', fontWeight: 700, fontStyle: 'italic' }}>Số nước</div>
-                <div className="fpt-meter-split">
-                  <div className="fpt-meter-cell">L: <strong>{handover.waterL || '0'}</strong></div>
-                  <div className="fpt-meter-cell">R: <strong>{handover.waterR || '0'}</strong></div>
-                </div>
               </td>
             </tr>
           </tbody>
@@ -190,7 +167,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
               Biên bản Check-in nhận phòng
             </h1>
             <p style={{ color: '#64748B', fontSize: '14px', margin: 0 }}>
-              Xem lại danh sách tài sản phòng, hiện trạng bàn giao và chỉ số điện/nước đã được cán bộ bảo vệ xác nhận khi bạn nhận phòng.
+              Xem lại danh sách tài sản phòng và hiện trạng bàn giao đã được cán bộ bảo vệ xác nhận khi bạn nhận phòng.
             </p>
           </div>
 
@@ -250,7 +227,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
           <div style={{ fontSize: '13px', marginBottom: 12 }}>{error}</div>
           <button
             type="button"
-            onClick={loadMyCheckins}
+            onClick={() => void loadMyCheckins(true)}
             style={{
               padding: '6px 14px',
               backgroundColor: '#DC2626',
@@ -300,11 +277,11 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
           </h3>
           <p style={{ color: '#64748B', fontSize: '14px', maxWidth: '520px', margin: '0 auto 20px', lineHeight: 1.6 }}>
             Sau khi cán bộ bảo vệ hoàn tất thủ tục bàn giao tài sản phòng ở tại KTX và lập biên bản Check-in,
-            toàn bộ nội dung biên bản và chỉ số điện nước sẽ được hiển thị tại đây để bạn đối soát và lưu trữ.
+            toàn bộ nội dung biên bản sẽ được hiển thị tại đây để bạn đối soát và lưu trữ.
           </p>
           <button
             type="button"
-            onClick={loadMyCheckins}
+            onClick={() => void loadMyCheckins(true)}
             style={{
               padding: '8px 18px',
               backgroundColor: '#EA580C',
@@ -318,24 +295,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
           >
             Làm mới dữ liệu
           </button>
-        </div>
-      )}
-
-      {actionSuccess && (
-        <div
-          className="no-print"
-          style={{
-            backgroundColor: '#F0FDF4',
-            border: '1px solid #86EFAC',
-            borderRadius: '10px',
-            padding: '14px 18px',
-            color: '#166534',
-            fontWeight: 600,
-            fontSize: '13.5px',
-            marginBottom: 16,
-          }}
-        >
-          ✓ {actionSuccess}
         </div>
       )}
 
@@ -378,27 +337,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {(viewingHandover.workflowStage === 'PendingStudentSign' ||
-                (viewingHandover.status === 'Pending Acceptance' && !viewingHandover.studentAcceptedFlag)) && (
-                <button
-                  type="button"
-                  disabled={signingId === viewingHandover.id}
-                  onClick={() => handleStudentSign(viewingHandover.id)}
-                  style={{
-                    padding: '8px 18px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    backgroundColor: '#16A34A',
-                    color: '#FFFFFF',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    cursor: signingId === viewingHandover.id ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {signingId === viewingHandover.id ? 'Đang ký xác nhận...' : '✍️ Ký xác nhận (Sign to confirm)'}
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -487,20 +425,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                       >
                         🔧 CHỜ QUẢN LÝ XỬ LÝ THIẾT BỊ (TROUBLESHOOTING)
                       </span>
-                    ) : h.workflowStage === 'PendingStudentSign' || (h.status === 'Pending Acceptance' && !h.studentAcceptedFlag) ? (
-                      <span
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: '9999px',
-                          backgroundColor: '#DBEAFE',
-                          color: '#1D4ED8',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                        }}
-                      >
-                        ✍️ CHỜ SINH VIÊN KÝ XÁC NHẬN (SIGN TO CONFIRM)
-                      </span>
-                    ) : h.workflowStage === 'PendingGuardConfirm' || (h.status === 'Pending Acceptance' && h.studentAcceptedFlag) ? (
+                    ) : h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance' ? (
                       <span
                         style={{
                           padding: '4px 10px',
@@ -511,7 +436,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                           fontWeight: 700,
                         }}
                       >
-                        🛡️ ĐÃ KÝ - CHỜ BẢO VỆ CONFIRM CHECK-IN
+                        🛡️ ĐÃ XỬ LÝ THIẾT BỊ - CHỜ BẢO VỆ CONFIRM CHECK-IN
                       </span>
                     ) : h.workflowStage === 'PendingManagerCheckRecord' ? (
                       <span
@@ -582,20 +507,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                   </div>
 
                   <div>
-                    <div style={{ color: '#64748B', fontSize: '12px', marginBottom: 2 }}>Chỉ số điện ban đầu</div>
-                    <div style={{ fontWeight: 600, color: '#0F172A' }}>
-                      L: {h.electricityL || '0'} | R: {h.electricityR || '0'}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div style={{ color: '#64748B', fontSize: '12px', marginBottom: 2 }}>Chỉ số nước ban đầu</div>
-                    <div style={{ fontWeight: 600, color: '#0F172A' }}>
-                      L: {h.waterL || '0'} | R: {h.waterR || '0'}
-                    </div>
-                  </div>
-
-                  <div>
                     <div style={{ color: '#64748B', fontSize: '12px', marginBottom: 2 }}>Hiện trạng tài sản</div>
                     {h.hasDamageOrMissingFlag ? (
                       <span style={{ color: '#B45309', fontWeight: 600 }}>⚠️ Có ghi nhận hỏng/thiếu</span>
@@ -606,26 +517,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-                  {(h.workflowStage === 'PendingStudentSign' || (h.status === 'Pending Acceptance' && !h.studentAcceptedFlag)) && (
-                    <button
-                      type="button"
-                      disabled={signingId === h.id}
-                      onClick={() => handleStudentSign(h.id)}
-                      style={{
-                        padding: '8px 18px',
-                        backgroundColor: '#16A34A',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        borderRadius: '8px',
-                        fontSize: '13px',
-                        fontWeight: 700,
-                        cursor: signingId === h.id ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      {signingId === h.id ? 'Đang ký...' : '✍️ Ký xác nhận (Sign to confirm)'}
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     onClick={() => handlePrint(h)}

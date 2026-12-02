@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { checkinApi, requestApi } from '../services/api';
+import { useRealtimeRefresh } from '../utils/useRealtimeRefresh';
 import { RecordViolationPage } from '../pages/Violations/RecordViolationPage';
 import { ViolationListPage } from '../pages/Violations/ViolationListPage';
 import { GuardCheckinPage } from '../pages/Checkin/GuardCheckinPage';
 import { GuardBedTransferPage } from '../pages/Requests/GuardBedTransferPage';
 import { EwManagement } from '../pages/FacilityManagement/EwManagement';
+import { RoomManagement } from '../pages/FacilityManagement/RoomManagement';
 import { SharedSidebar, type SidebarSection } from './SharedSidebar';
 import type { GuardTab } from '../utils/notificationRouting';
 
@@ -29,15 +32,72 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
       setInternalTab(tab);
     }
   };
+  const [pendingCheckinCount, setPendingCheckinCount] = useState<number>(0);
+  const [pendingGuardConfirmCount, setPendingGuardConfirmCount] = useState<number>(0);
+  const [pendingTransferCount, setPendingTransferCount] = useState<number>(0);
+
+  const checkGuardBadges = useCallback(async () => {
+    try {
+      const [pendingStudents, checkinHistory, transferTasks, checkoutTasks] = await Promise.all([
+        checkinApi.getPendingStudents().catch(() => []),
+        checkinApi.getHistory().catch(() => []),
+        requestApi.getGuardTransferTasks().catch(() => []),
+        requestApi.getGuardCheckoutTasks().catch(() => []),
+      ]);
+
+      setPendingCheckinCount(Array.isArray(pendingStudents) ? pendingStudents.length : 0);
+
+      const pendingConfirm = Array.isArray(checkinHistory)
+        ? checkinHistory.filter(
+            (h) => h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance'
+          ).length
+        : 0;
+      setPendingGuardConfirmCount(pendingConfirm);
+
+      const pendingTransfers = Array.isArray(transferTasks)
+        ? transferTasks.filter((t) => !t.handoverCompleted && t.status !== 'Completed').length
+        : 0;
+      const pendingCheckouts = Array.isArray(checkoutTasks)
+        ? checkoutTasks.filter((t) => !t.handoverCompleted && t.status !== 'Completed').length
+        : 0;
+      setPendingTransferCount(pendingTransfers + pendingCheckouts);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    void checkGuardBadges();
+  }, [currentUser?.id, activeTab, checkGuardBadges]);
+
+  useRealtimeRefresh(
+    ['Booking', 'Checkin', 'Request'],
+    checkGuardBadges,
+    { enabled: Boolean(currentUser?.id), fallbackPollingMs: 30000 }
+  );
+
+  useEffect(() => {
+    const onBadgesUpdated = () => { void checkGuardBadges(); };
+    window.addEventListener('fud:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
+  }, [checkGuardBadges]);
 
   const guardSections: SidebarSection[] = [
     {
       label: 'BÀN GIAO PHÒNG',
+      badgeCount: pendingCheckinCount + pendingGuardConfirmCount + pendingTransferCount,
       items: [
-        { id: 'checkin', name: 'Nhận phòng', counter: 'Lập biên bản bàn giao' },
-        { id: 'checkin-list', name: 'Biên bản đã nhận phòng', counter: 'Tra cứu & In biên bản' },
-        { id: 'bed-transfer', name: 'Trả phòng', counter: 'Chốt thiết bị & điện nước' },
+        { id: 'checkin', name: 'Nhận phòng', counter: 'Lập biên bản bàn giao', badgeCount: pendingCheckinCount },
+        { id: 'checkin-list', name: 'Biên bản đã nhận phòng', counter: 'Tra cứu & In biên bản', badgeCount: pendingGuardConfirmCount },
+        { id: 'bed-transfer', name: 'Trả phòng', counter: 'Chốt thiết bị & điện nước', badgeCount: pendingTransferCount },
         { id: 'bed-transfer-list', name: 'Biên bản đã trả phòng', counter: 'Tra cứu biên bản đã lập' },
+      ],
+    },
+    {
+      label: 'QUẢN LÝ PHÒNG',
+      items: [
+        { id: 'rooms', name: 'Quản lý Phòng', counter: 'Phòng & SV đã Check-in' },
       ],
     },
     {
@@ -87,6 +147,8 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
           <GuardBedTransferPage mode="pending" />
         ) : activeTab === 'bed-transfer-list' ? (
           <GuardBedTransferPage mode="history" />
+        ) : activeTab === 'rooms' ? (
+          <RoomManagement />
         ) : activeTab === 'create' ? (
           <RecordViolationPage onSuccessNavigate={() => setActiveTab('list')} />
         ) : activeTab === 'list' ? (

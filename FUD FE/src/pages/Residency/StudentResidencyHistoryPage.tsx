@@ -7,6 +7,7 @@ import {
 } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 8;
@@ -118,6 +119,10 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
     setCurrentPage(1);
     loadHistory(true);
   }, [loadHistory]);
+
+  useRealtimeRefresh(['Booking', 'Keeping', 'Checkin', 'Request'], () => {
+    void loadHistory(false);
+  });
 
   const handleOpenDetail = async (id: number) => {
     try {

@@ -43,3 +43,12 @@ public class MarkAllReadResponseDto
     public int MarkedCount { get; set; }
     public int UnreadCount { get; set; }
 }
+
+public class NotificationBroadcastDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string? Content { get; set; }
+    public string? ReferenceType { get; set; }
+    public string? ReferenceId { get; set; }
+    public DateTime SentTime { get; set; }
+}

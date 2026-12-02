@@ -3,6 +3,11 @@ import { BellIcon } from './Icons';
 import { NotificationDetailModal } from './NotificationDetailModal';
 import { useAuth } from '../contexts/AuthContext';
 import { notificationApi, type NotificationItem } from '../services/api';
+import {
+  getNotificationRealtimeState,
+  subscribeNotificationRealtime,
+  type NotificationRealtimeState,
+} from '../services/notificationRealtime';
 import { formatDateTime } from '../utils/dateUtils';
 import { useIdleAwarePolling } from '../utils/useIdleAwarePolling';
 import { getNotificationCategoryMeta } from '../utils/notificationRouting';
@@ -15,6 +20,7 @@ interface NotificationBellProps {
 }
 
 const PAGE_SIZE = 10;
+const FALLBACK_POLLING_MS = 30000;
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({
   onNavigateTarget,
@@ -22,11 +28,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   syncKey,
   onNotificationsChanged,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isImpersonating } = useAuth();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const prevSyncKeyRef = useRef(syncKey);
+  const isDropdownOpenRef = useRef(false);
+  const filterUnreadOnlyRef = useRef(false);
 
   const [unreadCount, setUnreadCount] = useState(0);
+  const [realtimeState, setRealtimeState] = useState<NotificationRealtimeState>(() =>
+    getNotificationRealtimeState()
+  );
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [filterUnreadOnly, setFilterUnreadOnly] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -35,6 +46,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<NotificationItem | null>(null);
+
+  const canUseNotifications = Boolean(
+    currentUser?.id && (isImpersonating || currentUser.primaryRole !== 'Admin')
+  );
+
+  useEffect(() => {
+    isDropdownOpenRef.current = isDropdownOpen;
+  }, [isDropdownOpen]);
+
+  useEffect(() => {
+    filterUnreadOnlyRef.current = filterUnreadOnly;
+  }, [filterUnreadOnly]);
 
   const fetchUnreadCount = useCallback(async () => {
     try {
@@ -45,9 +68,29 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     }
   }, []);
 
-  useIdleAwarePolling(fetchUnreadCount, 15000, {
-    enabled: Boolean(currentUser?.id && currentUser.primaryRole !== 'Admin'),
-    immediate: true,
+  useEffect(() => {
+    if (!canUseNotifications) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const count = await notificationApi.getUnreadCount();
+        if (!cancelled) {
+          setUnreadCount(count);
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canUseNotifications, currentUser?.id, isImpersonating]);
+
+  useIdleAwarePolling(fetchUnreadCount, FALLBACK_POLLING_MS, {
+    enabled: canUseNotifications && realtimeState !== 'connected',
+    immediate: false,
   });
 
   useEffect(() => {
@@ -78,6 +121,54 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       setIsLoadingList(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!canUseNotifications) return;
+
+    return subscribeNotificationRealtime({
+      onStateChange: (nextState) => {
+        setRealtimeState(nextState);
+      },
+      onReceiveNotification: (item) => {
+        if (!item.readFlag) {
+          setUnreadCount((prev) => prev + 1);
+        }
+
+        if (isDropdownOpenRef.current) {
+          if (!filterUnreadOnlyRef.current || !item.readFlag) {
+            setItems((prev) => {
+              if (item.id > 0 && prev.some((x) => x.id === item.id)) {
+                return prev;
+              }
+              return [item, ...prev].slice(0, PAGE_SIZE);
+            });
+            setTotalCount((prev) => prev + 1);
+          }
+        }
+
+        onNotificationsChanged?.();
+      },
+      onNotificationsChanged: () => {
+        void fetchUnreadCount();
+        if (isDropdownOpenRef.current) {
+          void loadNotifications(filterUnreadOnlyRef.current);
+        }
+        onNotificationsChanged?.();
+      },
+      onUnreadCountUpdated: ({ unreadCount: nextUnread }) => {
+        setUnreadCount(Math.max(0, nextUnread));
+        if (isDropdownOpenRef.current) {
+          void loadNotifications(filterUnreadOnlyRef.current);
+        }
+      },
+      onReconnected: () => {
+        void fetchUnreadCount();
+        if (isDropdownOpenRef.current) {
+          void loadNotifications(filterUnreadOnlyRef.current);
+        }
+      },
+    });
+  }, [canUseNotifications, fetchUnreadCount, loadNotifications, onNotificationsChanged]);
 
   useEffect(() => {
     if (!isDropdownOpen) return;
@@ -314,7 +405,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
 
       <NotificationDetailModal
         item={selectedItem}
-        userRole={currentUser?.primaryRole}
+        userRole={isImpersonating ? 'Student' : currentUser?.primaryRole}
         onClose={handleCloseModal}
         onNavigateTarget={onNavigateTarget}
       />
