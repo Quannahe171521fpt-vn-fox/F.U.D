@@ -14,7 +14,7 @@ import { BookingPage } from '../pages/Booking/BookingPage';
 import { StudentEwUsagePage } from '../pages/Student/StudentEwUsagePage';
 import type { NewsItem } from '../types/management';
 import { useAuth } from '../contexts/AuthContext';
-import { useIdleAwarePolling } from '../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../utils/useRealtimeRefresh';
 import { isStudentTab, type StudentTab } from '../utils/notificationRouting';
 import '../styles/management.css';
 
@@ -94,33 +94,34 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   }, [currentUser?.id, checkBooking]);
 
   // Tải danh sách thông báo tin tức KTX
-  useEffect(() => {
-    const loadNews = async () => {
-      try {
-        const data = await newsApi.getPublished();
-        const mapped = data.map((item: any) => ({
-          ...item,
-          status: 'Published' as const,
-        }));
-        setNewsList(mapped);
+  const loadNews = useCallback(async () => {
+    try {
+      const data = await newsApi.getPublished();
+      const mapped = data.map((item: any) => ({
+        ...item,
+        status: 'Published' as const,
+      }));
+      setNewsList(mapped);
 
-        // Kiểm tra xem có tin tức mới (chưa xem)
-        const lastSeenNewsTime = Number(localStorage.getItem(`lastSeenNews_${currentUser?.id || 'guest'}`) || 0);
-        if (data.length > 0) {
-          const unreadNews = data.filter((item: any) => {
-            const newsDate = new Date(item.createdTime || item.publishDate || 0).getTime();
-            return !lastSeenNewsTime || newsDate > lastSeenNewsTime;
-          });
-          setUnreadAnnouncementsCount(unreadNews.length);
-        } else {
-          setUnreadAnnouncementsCount(0);
-        }
-      } catch (err) {
-        console.error('Không thể tải tin tức:', err);
+      // Kiểm tra xem có tin tức mới (chưa xem)
+      const lastSeenNewsTime = Number(localStorage.getItem(`lastSeenNews_${currentUser?.id || 'guest'}`) || 0);
+      if (data.length > 0) {
+        const unreadNews = data.filter((item: any) => {
+          const newsDate = new Date(item.createdTime || item.publishDate || 0).getTime();
+          return !lastSeenNewsTime || newsDate > lastSeenNewsTime;
+        });
+        setUnreadAnnouncementsCount(unreadNews.length);
+      } else {
+        setUnreadAnnouncementsCount(0);
       }
-    };
-    loadNews();
+    } catch (err) {
+      console.error('Không thể tải tin tức:', err);
+    }
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    void loadNews();
+  }, [loadNews]);
 
   const currentUserId = currentUser?.id;
 
@@ -171,9 +172,15 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     void checkBadges();
   }, [currentUser?.id, activeTab, checkBadges]);
 
-  useIdleAwarePolling(checkBadges, 15000, {
+  useRealtimeRefresh(
+    ['Violation', 'Request', 'Invoice', 'Booking', 'Keeping'],
+    checkBadges,
+    { enabled: Boolean(currentUser?.id), fallbackPollingMs: 30000 }
+  );
+
+  useRealtimeRefresh(['News'], loadNews, {
     enabled: Boolean(currentUser?.id),
-    immediate: false,
+    refreshOnReconnect: false,
   });
 
   useEffect(() => {

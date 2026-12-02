@@ -474,7 +474,8 @@ public class EwServiceTests
                 It.Is<string>(t => t.Contains("Cảnh báo chỉ số")),
                 It.IsAny<string?>(),
                 "Utility",
-                "1"),
+                "1",
+                false),
             Times.Once);
     }
 
@@ -668,7 +669,8 @@ public class EwServiceTests
                 It.Is<string>(t => t.Contains("Cảnh báo chỉ số")),
                 It.Is<string?>(c => c != null && c.Contains("import_t11.xlsx")),
                 "Utility",
-                "1"),
+                "1",
+                false),
             Times.Once);
     }
 

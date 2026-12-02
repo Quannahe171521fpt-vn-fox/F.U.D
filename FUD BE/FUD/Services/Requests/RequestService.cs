@@ -23,8 +23,12 @@ namespace FUD.Services.Requests
         private readonly IInAppNotificationService? _inAppNotificationService;
         private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
         private readonly IMemoryCache? _cache;
+        private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
 
         private static string Enc(string? v) => System.Net.WebUtility.HtmlEncode(v ?? string.Empty);
+
+        private Task PushRealtimeAsync(IEnumerable<Notification> notifications) =>
+            _realtimeDispatcher?.PushNotificationsAsync(notifications) ?? Task.CompletedTask;
 
         public RequestService(
             IRequestRepository requestRepo,
@@ -33,7 +37,8 @@ namespace FUD.Services.Requests
             IEmailSender emailSender,
             IInAppNotificationService? inAppNotificationService = null,
             Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
-            IMemoryCache? cache = null)
+            IMemoryCache? cache = null,
+            INotificationRealtimeDispatcher? realtimeDispatcher = null)
         {
             _requestRepo = requestRepo;
             _violationRepo = violationRepo;
@@ -42,6 +47,7 @@ namespace FUD.Services.Requests
             _inAppNotificationService = inAppNotificationService;
             _configuration = configuration;
             _cache = cache;
+            _realtimeDispatcher = realtimeDispatcher;
         }
 
         public async Task<List<RequestItemDto>> GetAllRequestsAsync(string? requestType = null, string? status = null)
@@ -662,6 +668,7 @@ namespace FUD.Services.Requests
             }
 
             await _requestRepo.SubmitTransferInspectionAsync(req, handover, handoverItems, meterReadings, equipmentUpdates, log, notifications);
+            await PushRealtimeAsync(notifications);
 
             var reloaded = await _requestRepo.GetRequestByIdAsync(requestId) ?? req;
             if (reloaded.Handover == null)
@@ -929,6 +936,7 @@ namespace FUD.Services.Requests
                 };
 
                 await _requestRepo.RejectBedTransferAsync(req, log, notification);
+                await PushRealtimeAsync(new[] { notification });
 
                 await TrySendEmailAsync(
                     req.Student?.User?.Email,
@@ -1071,6 +1079,7 @@ namespace FUD.Services.Requests
                 };
 
                 await _requestRepo.ApproveBedTransferStep1Async(req, bt, log, notifications);
+                await PushRealtimeAsync(notifications);
 
                 await TrySendEmailAsync(
                     req.Student?.User?.Email,
@@ -1292,6 +1301,8 @@ namespace FUD.Services.Requests
                 completeLog,
                 completeNotification,
                 invoiceNotifications);
+
+            await PushRealtimeAsync(invoiceNotifications.Prepend(completeNotification));
 
             var paymentGuidanceHtml = totalBilled > 0m
                 ? "<p>Hóa đơn công nợ đã được đẩy sang mục <strong>Thanh toán hóa đơn</strong> trên Cổng Sinh viên F.U.D. Vui lòng truy cập để quét mã VietQR và hoàn tất thanh toán đúng hạn.</p>"
@@ -2053,6 +2064,7 @@ namespace FUD.Services.Requests
             }
 
             await _requestRepo.SubmitCheckoutInspectionAsync(req, handover, handoverItems, meterReadings, equipmentUpdates, log, notifications);
+            await PushRealtimeAsync(notifications);
 
             var reloaded = await _requestRepo.GetRequestByIdAsync(requestId) ?? req;
             if (reloaded.Handover == null)
@@ -2123,6 +2135,7 @@ namespace FUD.Services.Requests
                 };
 
                 await _requestRepo.RejectCheckoutAsync(req, log, notification);
+                await PushRealtimeAsync(new[] { notification });
 
                 await TrySendEmailAsync(
                     req.Student?.User?.Email,
@@ -2249,6 +2262,7 @@ namespace FUD.Services.Requests
                 };
 
                 await _requestRepo.ApproveCheckoutStep1Async(req, co, log, notifications);
+                await PushRealtimeAsync(notifications);
 
                 await TrySendEmailAsync(
                     req.Student?.User?.Email,
@@ -2656,6 +2670,8 @@ namespace FUD.Services.Requests
             req.Status = "Completed";
             req.ProcessedById = managerId;
             req.ProcessedTime = now;
+
+            await PushRealtimeAsync(invoiceNotifications.Prepend(completeNotification));
 
             var paymentGuidanceHtml = totalBilled > 0m
                 ? "<p>Hóa đơn công nợ đã được đẩy sang mục <strong>Thanh toán hóa đơn</strong> trên Cổng Sinh viên F.U.D. Vui lòng truy cập để quét mã VietQR và hoàn tất thanh toán đúng hạn.</p><p style='color: #b91c1c; font-weight: bold;'>Lưu ý quan trọng: Nếu còn hóa đơn trả phòng / điện nước chưa thanh toán khi bước sang học kỳ mới, hệ thống sẽ khóa quyền đăng ký Đặt phòng (Booking) và Giữ phòng của bạn ở kỳ tiếp theo.</p>"

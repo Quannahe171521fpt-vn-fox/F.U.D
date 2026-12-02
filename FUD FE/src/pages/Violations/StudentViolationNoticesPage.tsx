@@ -4,7 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -61,10 +61,9 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
     loadNotices(true);
   }, []);
 
-  // Tự động polling cập nhật thông báo vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadNotices(false);
-  }, 15000, { immediate: false });
+  useRealtimeRefresh(['Violation', 'Request'], () => loadNotices(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleOpenNotice = (notice: ViolationItem) => {
     setSelectedNotice(notice);

@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   checkinApi,
+  facilityCommonApi,
   requestApi,
+  type BlockItem,
+  type RoomItem,
   type RoomEquipmentCheckin,
   type TransferInspectionTaskDto,
   type CheckoutInspectionTaskDto,
 } from '../../services/api';
 import { formatDateTime } from '../../utils/dateUtils';
+import { removeVietnameseTones } from '../../utils/textUtils';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { MeterPhotoScanner } from '../../components/MeterPhotoScanner';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
+import { Pagination } from '../../components/Pagination';
 import '../../styles/checkin.css';
 import '../../styles/violation.css';
 
@@ -64,6 +70,8 @@ const CONDITION_LABELS: Record<'Good' | 'Damaged' | 'Missing', string> = {
   Missing: 'Thiếu / Mất',
 };
 
+const PAGE_SIZE = 10;
+
 const formatVnd = (amount?: number) =>
   amount !== undefined && amount !== null
     ? `${Number(amount).toLocaleString('vi-VN')} đ`
@@ -77,6 +85,13 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
   const [tasks, setTasks] = useState<UnifiedInspectionTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTask, setSelectedTask] = useState<UnifiedInspectionTask | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const [blocks, setBlocks] = useState<BlockItem[]>([]);
+  const [rooms, setRooms] = useState<RoomItem[]>([]);
+  const [selectedBlockId, setSelectedBlockId] = useState<string>('');
+  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
+  const [searchKeyword, setSearchKeyword] = useState<string>('');
 
   const [equipments, setEquipments] = useState<EditableTransferEquipment[]>([]);
   const [loadingEquip, setLoadingEquip] = useState(false);
@@ -95,9 +110,11 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
   const [modalError, setModalError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  const loadTasks = async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const loadTasks = async (showLoadingIndicator = true) => {
+    if (showLoadingIndicator) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const [transferList, checkoutList] = await Promise.all([
         requestApi.getGuardTransferTasks().catch(() => [] as TransferInspectionTaskDto[]),
@@ -109,17 +126,51 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       ];
       setTasks(unified);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể tải danh sách nhiệm vụ kiểm tra trả phòng.');
+      if (showLoadingIndicator) {
+        setErrorMsg(err instanceof Error ? err.message : 'Không thể tải danh sách nhiệm vụ kiểm tra trả phòng.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadTasks();
+    facilityCommonApi
+      .getBlocks()
+      .then((data) => setBlocks(data || []))
+      .catch(() => setBlocks([]));
   }, []);
 
   useEffect(() => {
+    if (!selectedBlockId) {
+      setRooms([]);
+      setSelectedRoomId('');
+      return;
+    }
+    facilityCommonApi
+      .getRoomsByBlock(parseInt(selectedBlockId, 10))
+      .then((data) => {
+        setRooms(data || []);
+        setSelectedRoomId('');
+      })
+      .catch(() => {
+        setRooms([]);
+        setSelectedRoomId('');
+      });
+  }, [selectedBlockId]);
+
+  useEffect(() => {
+    void loadTasks(true);
+  }, []);
+
+  useRealtimeRefresh(['Request'], () => {
+    void loadTasks(false);
+  });
+
+  useEffect(() => {
+    setCurrentPage(1);
     setSelectedTask(null);
     setModalError('');
   }, [mode]);
@@ -268,6 +319,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       setSelectedTask(null);
       setModalError('');
       await loadTasks();
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: unknown) {
       setModalError(err instanceof Error ? err.message : 'Lỗi khi gửi biên bản kiểm tra.');
     } finally {
@@ -275,7 +327,38 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
     }
   };
 
-  const visibleTasks = tasks.filter((t) => (mode === 'pending' ? !t.handoverCompleted : t.handoverCompleted));
+  const selectedBlock = blocks.find((b) => String(b.id) === selectedBlockId);
+  const normalizedKeyword = removeVietnameseTones(searchKeyword.trim());
+
+  const visibleTasks = tasks.filter((t) => {
+    if (mode === 'pending' ? t.handoverCompleted : !t.handoverCompleted) {
+      return false;
+    }
+    if (selectedBlockId && selectedBlock) {
+      const matchesBlockRoom = rooms.length > 0 && rooms.some((r) => r.id === t.fromRoomId);
+      const matchesBlockName =
+        t.fromBlockName === selectedBlock.name ||
+        (Boolean(selectedBlock.code) && t.fromBlockName === selectedBlock.code);
+      if (!matchesBlockRoom && !matchesBlockName) {
+        return false;
+      }
+    }
+    if (selectedRoomId && t.fromRoomId !== Number(selectedRoomId)) {
+      return false;
+    }
+    if (normalizedKeyword) {
+      const haystack = removeVietnameseTones(
+        `${t.studentCode || ''} ${t.studentName || ''} ${t.fromRoomNumber || ''} ${t.fromBedCode || ''} ${t.requestCode || ''}`
+      );
+      if (!haystack.includes(normalizedKeyword)) {
+        return false;
+      }
+    }
+    return true;
+  });
+  const totalPages = Math.max(1, Math.ceil(visibleTasks.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedTasks = visibleTasks.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const elecDelta = selectedTask
     ? Math.max(0, (Number(currElectricity) || 0) - selectedTask.previousElectricityReading)
@@ -313,7 +396,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
         <button
           type="button"
           className="btn-secondary"
-          onClick={loadTasks}
+          onClick={() => void loadTasks(true)}
           disabled={loading}
           style={{ padding: '8px 14px', borderRadius: 8, cursor: 'pointer' }}
         >
@@ -354,16 +437,96 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       )}
 
       <div className="checkin-filter-card">
-        {loading ? (
-          <p style={{ color: '#64748B', fontSize: 13 }}>Đang tải danh sách đơn được phân công...</p>
-        ) : visibleTasks.length === 0 ? (
-          <p style={{ color: '#64748B', fontSize: 13, margin: 0 }}>
+        <div className="checkin-filter-row">
+          <div>
+            <label className="violation-label">Block</label>
+            <select
+              className="violation-select"
+              value={selectedBlockId}
+              onChange={(e) => {
+                setSelectedBlockId(e.target.value);
+                setCurrentPage(1);
+              }}
+            >
+              <option value="">-- Tất cả các Block --</option>
+              {blocks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="violation-label">Phòng</label>
+            <select
+              className="violation-select"
+              value={selectedRoomId}
+              onChange={(e) => {
+                setSelectedRoomId(e.target.value);
+                setCurrentPage(1);
+              }}
+              disabled={!selectedBlockId}
+            >
+              <option value="">-- Tất cả Phòng --</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  Phòng {r.roomNumber}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
+            <input
+              type="text"
+              className="violation-input"
+              placeholder="VD: SE170002, Hoàng Nữ Sinh, 202..."
+              value={searchKeyword}
+              onChange={(e) => {
+                setSearchKeyword(e.target.value);
+                setCurrentPage(1);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  setCurrentPage(1);
+                  void loadTasks(true);
+                }
+              }}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setCurrentPage(1);
+              void loadTasks(true);
+            }}
+          >
+            {loading ? 'Đang tải...' : 'Tìm kiếm'}
+          </button>
+        </div>
+
+        <div style={{ marginTop: 16 }}>
+          <div className="violation-label">
             {mode === 'pending'
-              ? 'Hiện không có đơn trả phòng hoặc chuyển giường nào đang chờ bạn kiểm tra.'
-              : 'Chưa có biên bản kiểm tra trả phòng / chuyển giường nào được ghi nhận.'}
-          </p>
-        ) : (
-          <div className="checkin-pending-table-wrap">
+              ? `Danh sách đơn trả phòng / chuyển giường chờ kiểm tra (${visibleTasks.length})`
+              : `Danh sách biên bản trả phòng / chuyển giường đã lập (${visibleTasks.length})`}
+          </div>
+          {loading ? (
+            <p style={{ color: '#64748B', fontSize: 13 }}>Đang tải danh sách đơn được phân công...</p>
+          ) : visibleTasks.length === 0 ? (
+            <p style={{ color: '#64748B', fontSize: 13, margin: 0 }}>
+              {mode === 'pending'
+                ? 'Không có đơn trả phòng hoặc chuyển giường nào đang chờ kiểm tra theo bộ lọc hiện tại.'
+                : 'Không có biên bản kiểm tra trả phòng / chuyển giường nào theo bộ lọc hiện tại.'}
+            </p>
+          ) : (
+            <>
+              <div className="checkin-pending-table-wrap">
             <table className="checkin-pending-table">
               <thead>
                 <tr>
@@ -377,7 +540,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                 </tr>
               </thead>
               <tbody>
-                {visibleTasks.map((t) => {
+                {pagedTasks.map((t) => {
                   const isSelected = selectedTask?.requestId === t.requestId;
                   return (
                     <tr
@@ -465,7 +628,16 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={safePage}
+            totalItems={visibleTasks.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemName={mode === 'pending' ? 'đơn kiểm tra' : 'biên bản'}
+          />
+          </>
         )}
+        </div>
       </div>
 
       {selectedTask && (

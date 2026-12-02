@@ -9,6 +9,7 @@ import {
 } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 type FilterTab = 'All' | 'Checkout' | 'Utility' | 'RoomFee' | 'BedTransfer' | 'Compensation';
@@ -363,6 +364,28 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
       clearInterval(pollTimer);
     };
   }, [activeTx, loadInvoices, onInvoicesUpdated]);
+
+  useRealtimeRefresh(['Invoice', 'Booking', 'Keeping', 'Request', 'Utility'], async () => {
+    if (activeTx) {
+      try {
+        const statusRes = await paymentApi.getTransactionStatus(activeTx.id);
+        if (statusRes.status === 'Success' && statusRes.receipt) {
+          removeTxFromSession(activeTx.id);
+          setActiveTx(null);
+          setPaymentReceipt(statusRes.receipt);
+          await loadInvoices(false);
+          void loadPaymentHistory();
+          onInvoicesUpdated?.();
+          return;
+        }
+      } catch {
+        // Fallback: tiếp tục tải lại danh sách hóa đơn
+      }
+    }
+    void loadInvoices(false);
+    void loadPaymentHistory();
+    onInvoicesUpdated?.();
+  });
 
   // Lọc hóa đơn theo Tab
   const filteredInvoices = useMemo(() => {

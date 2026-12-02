@@ -650,6 +650,18 @@ namespace FUD.Services.Checkin
                             "Checkin",
                             handover.Id.ToString());
                     }
+
+                    await _inAppNotificationService.NotifyRolesAsync(
+                        new[] { AccountConstants.Roles.Manager },
+                        hasDamageOrMissing
+                            ? "Biên bản Check-in cần xử lý thiết bị (Troubleshooting)"
+                            : "Biên bản Check-in mới chờ hậu kiểm (Check record)",
+                        hasDamageOrMissing
+                            ? $"Bảo vệ vừa lập biên bản Check-in phòng {saved?.RoomNumber} - Giường {bed.BedCode} cho SV {saved?.StudentName} ({saved?.StudentCode}) có thiết bị hư hỏng/thiếu cần Ban Quản lý xử lý."
+                            : $"Bảo vệ đã hoàn tất Check-in phòng {saved?.RoomNumber} - Giường {bed.BedCode} cho SV {saved?.StudentName} ({saved?.StudentCode}), chờ Ban Quản lý hậu kiểm hồ sơ.",
+                        "Checkin",
+                        handover.Id.ToString(),
+                        skipEmail: true);
                 }
 
                 return saved!;
@@ -835,6 +847,14 @@ namespace FUD.Services.Checkin
                     $"Bảo vệ đã xác nhận Check-in phòng {saved?.RoomNumber} - Giường {saved?.BedCode} (Bed -> Occupied). Biên bản đã chuyển cho Ban Quản lý kiểm tra hồ sơ (Check record).",
                     "Checkin",
                     handover.Id.ToString());
+
+                await _inAppNotificationService.NotifyRolesAsync(
+                    new[] { AccountConstants.Roles.Manager },
+                    "Bảo vệ đã hoàn tất Check-in - Chờ hậu kiểm",
+                    $"Bảo vệ đã xác nhận hoàn tất Check-in phòng {saved?.RoomNumber} - Giường {saved?.BedCode} cho SV {saved?.StudentName} ({saved?.StudentCode}), chờ Ban Quản lý kiểm tra hồ sơ (Check record).",
+                    "Checkin",
+                    handover.Id.ToString(),
+                    skipEmail: true);
             }
 
             return saved!;

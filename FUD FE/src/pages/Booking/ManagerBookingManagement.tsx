@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { bookingApi, type BookingRequestManagerDto } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { usePopup } from '../../components/PopupDialog';
 import '../../styles/booking.css';
 import '../../styles/violation.css';
@@ -49,9 +49,9 @@ export const ManagerBookingManagement: React.FC = () => {
     loadRequests(true);
   }, [filterStatus]);
 
-  useIdleAwarePolling(() => {
-    void loadRequests(false);
-  }, 5000);
+  useRealtimeRefresh(['Booking', 'Invoice'], () => loadRequests(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const handleApprove = async (id: number) => {
     const ok = await showConfirm(
@@ -67,6 +67,7 @@ export const ManagerBookingManagement: React.FC = () => {
       await bookingApi.processBooking(id, 'Approved');
       setSuccessMsg('Đã phê duyệt đơn đặt phòng thành công!');
       await loadRequests(false);
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi phê duyệt đơn đặt phòng');
     } finally {
@@ -95,6 +96,7 @@ export const ManagerBookingManagement: React.FC = () => {
       setSuccessMsg(`Đã từ chối đơn đặt phòng #${rejectModalTarget.id}!`);
       setRejectModalTarget(null);
       await loadRequests(false);
+      window.dispatchEvent(new Event('fud:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi từ chối đơn đặt phòng');
     } finally {

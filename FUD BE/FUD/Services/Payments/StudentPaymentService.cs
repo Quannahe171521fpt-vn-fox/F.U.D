@@ -4,6 +4,7 @@ using FUD.DTOs.Booking;
 using FUD.DTOs.Payments;
 using FUD.Infrastructure.Email;
 using FUD.Models;
+using FUD.Services.Interfaces;
 using FUD.Services.Interfaces.Payments;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,19 +29,27 @@ namespace FUD.Services.Payments
         private readonly ILogger<StudentPaymentService> _logger;
         private readonly IConfiguration? _config;
         private readonly IEmailSender? _emailSender;
+        private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
+        private readonly IInAppNotificationService? _inAppNotificationService;
+
+        private sealed record ManagerPaymentAlert(string Title, string Content, string ReferenceType, string ReferenceId);
 
         public StudentPaymentService(
             FudContext context,
             IPaymentTransactionFactory transactionFactory,
             ILogger<StudentPaymentService> logger,
             IConfiguration? config = null,
-            IEmailSender? emailSender = null)
+            IEmailSender? emailSender = null,
+            INotificationRealtimeDispatcher? realtimeDispatcher = null,
+            IInAppNotificationService? inAppNotificationService = null)
         {
             _context = context;
             _transactionFactory = transactionFactory;
             _logger = logger;
             _config = config;
             _emailSender = emailSender;
+            _realtimeDispatcher = realtimeDispatcher;
+            _inAppNotificationService = inAppNotificationService;
         }
 
         // ============================================================
@@ -511,15 +520,18 @@ namespace FUD.Services.Payments
                 // vào việc đã SaveChanges hay chưa.
                 var newlyPaidInvoiceIds = invoices.Select(i => i.Id).ToHashSet();
 
+                var createdNotifications = new List<Notification>();
+                var managerAlerts = new List<ManagerPaymentAlert>();
+
                 foreach (var invoice in invoices)
                 {
                     // Trigger trg_Invoices_PaidImmutable chỉ cho sửa Status/PaidTime khi đã Paid.
                     invoice.Status = InvoiceStatuses.Paid;
                     invoice.PaidTime = now;
 
-                    await ApplyInvoiceSideEffectsAsync(invoice, studentId, now, sideEffectNotes, newlyPaidInvoiceIds);
+                    await ApplyInvoiceSideEffectsAsync(invoice, studentId, now, sideEffectNotes, newlyPaidInvoiceIds, managerAlerts);
 
-                    _context.Notifications.Add(new Notification
+                    var notification = new Notification
                     {
                         UserId = studentId,
                         Channel = "InApp",
@@ -529,11 +541,32 @@ namespace FUD.Services.Payments
                         ReferenceId = invoice.Id.ToString(),
                         ReadFlag = false,
                         SentTime = now
-                    });
+                    };
+                    _context.Notifications.Add(notification);
+                    createdNotifications.Add(notification);
                 }
 
                 await _context.SaveChangesAsync();
                 await dbTransaction.CommitAsync();
+
+                if (_realtimeDispatcher != null && createdNotifications.Count > 0)
+                {
+                    await _realtimeDispatcher.PushNotificationsAsync(createdNotifications);
+                }
+
+                if (_inAppNotificationService != null && managerAlerts.Count > 0)
+                {
+                    foreach (var alert in managerAlerts)
+                    {
+                        await _inAppNotificationService.NotifyRolesAsync(
+                            new[] { AccountConstants.Roles.Manager },
+                            alert.Title,
+                            alert.Content,
+                            alert.ReferenceType,
+                            alert.ReferenceId,
+                            skipEmail: true);
+                    }
+                }
 
                 var successResult = new PaymentSuccessDto
                 {
@@ -1094,6 +1127,7 @@ namespace FUD.Services.Payments
                 var remindedSet = alreadyRemindedIds.ToHashSet();
                 var now = DateTime.Now;
                 var addedAny = false;
+                var createdDueNotifications = new List<Notification>();
 
                 foreach (var invoice in dueSoonInvoices)
                 {
@@ -1120,7 +1154,7 @@ namespace FUD.Services.Payments
 
                     await _emailSender.SendEmailAsync(user.Email, subject, htmlBody);
 
-                    _context.Notifications.Add(new Notification
+                    var dueNotification = new Notification
                     {
                         UserId = studentId,
                         Channel = "InApp",
@@ -1130,7 +1164,9 @@ namespace FUD.Services.Payments
                         ReferenceId = key,
                         ReadFlag = false,
                         SentTime = now
-                    });
+                    };
+                    _context.Notifications.Add(dueNotification);
+                    createdDueNotifications.Add(dueNotification);
 
                     _context.AuditLogs.Add(new AuditLog
                     {
@@ -1148,6 +1184,10 @@ namespace FUD.Services.Payments
                 if (addedAny)
                 {
                     await _context.SaveChangesAsync();
+                    if (_realtimeDispatcher != null && createdDueNotifications.Count > 0)
+                    {
+                        await _realtimeDispatcher.PushNotificationsAsync(createdDueNotifications);
+                    }
                 }
             }
             catch (Exception ex)
@@ -1608,7 +1648,8 @@ namespace FUD.Services.Payments
             int studentId,
             DateTime now,
             List<string> sideEffectNotes,
-            IReadOnlySet<int> newlyPaidInvoiceIds)
+            IReadOnlySet<int> newlyPaidInvoiceIds,
+            List<ManagerPaymentAlert> managerAlerts)
         {
             // ── 1. Booking / Keeping ─────────────────────────────────────────
             if (invoice.BookingRequestId.HasValue)
@@ -1625,6 +1666,15 @@ namespace FUD.Services.Payments
 
                     sideEffectNotes.Add(
                         $"Yêu cầu đặt/giữ phòng #{booking.Id} đã được thanh toán và chuyển sang chờ Ban Quản lý duyệt.");
+
+                    var isKeeping = string.Equals(booking.BookingKind, "Keeping", StringComparison.OrdinalIgnoreCase);
+                    managerAlerts.Add(new ManagerPaymentAlert(
+                        isKeeping
+                            ? $"Yêu cầu giữ phòng #{booking.Id} đã thanh toán - chờ duyệt"
+                            : $"Đơn đặt phòng #{booking.Id} đã thanh toán - chờ duyệt",
+                        $"Sinh viên đã thanh toán hóa đơn {invoice.InvoiceNumber} ({invoice.Amount:N0} đồng). Yêu cầu đã chuyển sang trạng thái chờ Ban Quản lý xét duyệt.",
+                        isKeeping ? "Keeping" : "Booking",
+                        booking.Id.ToString()));
                 }
             }
 
@@ -1658,6 +1708,12 @@ namespace FUD.Services.Payments
 
                     sideEffectNotes.Add(
                         $"Yêu cầu chuyển giường #{transferRequest.Id} đã ghi nhận thanh toán phí.");
+
+                    managerAlerts.Add(new ManagerPaymentAlert(
+                        $"Đơn chuyển giường #{transferRequest.Id} đã thanh toán phí",
+                        $"Sinh viên đã thanh toán hóa đơn {invoice.InvoiceNumber} ({invoice.Amount:N0} đồng) cho đơn chuyển giường #{transferRequest.Id}.",
+                        "Request",
+                        transferRequest.Id.ToString()));
                 }
             }
 
@@ -1688,6 +1744,12 @@ namespace FUD.Services.Payments
 
                             sideEffectNotes.Add(
                                 $"Yêu cầu chuyển giường #{transferRequest.Id} đã ghi nhận thanh toán bồi thường thiết bị.");
+
+                            managerAlerts.Add(new ManagerPaymentAlert(
+                                $"Đơn chuyển giường #{transferRequest.Id} đã thanh toán bồi thường",
+                                $"Sinh viên đã thanh toán hóa đơn {invoice.InvoiceNumber} ({invoice.Amount:N0} đồng) cho đơn chuyển giường #{transferRequest.Id}.",
+                                "Request",
+                                transferRequest.Id.ToString()));
                         }
                     }
                     else
@@ -1724,6 +1786,12 @@ namespace FUD.Services.Payments
 
                                 sideEffectNotes.Add(
                                     $"Yêu cầu trả phòng #{checkoutRequest.Id} đã hoàn tất (Completed) sau khi trả đủ công nợ.");
+
+                                managerAlerts.Add(new ManagerPaymentAlert(
+                                    $"Đơn trả phòng #{checkoutRequest.Id} đã hoàn tất thanh toán",
+                                    $"Sinh viên đã thanh toán đủ công nợ bàn giao/trả phòng (hóa đơn {invoice.InvoiceNumber}). Đơn #{checkoutRequest.Id} đã chuyển sang Completed.",
+                                    "Request",
+                                    checkoutRequest.Id.ToString()));
                             }
                             else if (checkoutRequest != null)
                             {
@@ -1739,6 +1807,12 @@ namespace FUD.Services.Payments
 
                                 sideEffectNotes.Add(
                                     $"Yêu cầu trả phòng #{checkoutRequest.Id} đã ghi nhận thanh toán đủ hóa đơn công nợ.");
+
+                                managerAlerts.Add(new ManagerPaymentAlert(
+                                    $"Đơn trả phòng #{checkoutRequest.Id} đã thanh toán đủ công nợ",
+                                    $"Sinh viên đã thanh toán hóa đơn {invoice.InvoiceNumber} ({invoice.Amount:N0} đồng) cho đơn trả phòng #{checkoutRequest.Id}.",
+                                    "Request",
+                                    checkoutRequest.Id.ToString()));
                             }
                         }
                     }

@@ -61,7 +61,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="user-role-label">{getRoleDisplayName()}</span>
               {currentUser.primaryRole !== 'Admin' && (
                 <NotificationBell
-                  key={currentUser.id}
+                  key={`${currentUser.id}-${isImpersonating ? 'imp' : 'std'}`}
                   onNavigateTarget={onNavigateNotification}
                   onOpenAllNotifications={onOpenAllNotifications}
                   syncKey={notificationSyncKey}

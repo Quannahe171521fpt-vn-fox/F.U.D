@@ -4,6 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { MeterPhotoScanner } from '../../components/MeterPhotoScanner';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import {
   ewApi,
   dormApi,
@@ -592,6 +593,15 @@ export const EwManagement: React.FC = () => {
       loadAnomalies();
     }
   }, [isManager, loadAnomalies]);
+
+  useRealtimeRefresh(['Utility'], () => {
+    if (activeSection === 'usage') {
+      void loadUsage();
+    }
+    if (isManager) {
+      void loadAnomalies();
+    }
+  });
 
   const handleOpenResolveModal = (item: UsageAnomalyItemDto, defaultAction: 'Confirm' | 'Adjust') => {
     setResolvingAnomaly(item);
