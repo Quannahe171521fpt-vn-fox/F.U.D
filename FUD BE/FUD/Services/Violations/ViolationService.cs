@@ -282,37 +282,34 @@ namespace FUD.Services.Violations
                     v.FinalizedTime = now;
                 }
 
-                // Xử lý các hành động phụ: suspend + notify (fire-and-forget để không chặn API)
-                _ = Task.Run(async () =>
+                // Xử lý các hành động phụ: suspend + notify trong cùng DI scope
+                foreach (var v in toFinalize)
                 {
-                    foreach (var v in toFinalize)
+                    // Khóa đình chỉ sinh viên nếu mức phạt là Đình chỉ / Buộc rời
+                    if (!string.IsNullOrEmpty(v.FinalLevel) && (v.FinalLevel.Contains("Đình chỉ") || v.FinalLevel.Contains("Buộc rời")))
                     {
-                        // Khóa đình chỉ sinh viên nếu mức phạt là Đình chỉ / Buộc rời
-                        if (!string.IsNullOrEmpty(v.FinalLevel) && (v.FinalLevel.Contains("Đình chỉ") || v.FinalLevel.Contains("Buộc rời")))
+                        var studentUser = await _violationRepo.GetUserByIdAsync(v.StudentId);
+                        if (studentUser != null && studentUser.AccountStatus != "Suspended")
                         {
-                            var studentUser = await _violationRepo.GetUserByIdAsync(v.StudentId);
-                            if (studentUser != null && studentUser.AccountStatus != "Suspended")
-                            {
-                                studentUser.AccountStatus = "Suspended";
-                                studentUser.SuspendedAt = now;
-                                studentUser.SuspendedById = v.EvaluatedById;
-                                studentUser.SuspensionReason = $"Bị đình chỉ nội trú theo quyết định kỷ luật biên bản {v.Code} ({v.FinalLevel})";
-                                await _violationRepo.UpdateUserAsync(studentUser);
-                                _cache?.Remove($"user_status_{studentUser.Id}");
-                            }
-                        }
-
-                        if (_inAppNotificationService != null)
-                        {
-                            await _inAppNotificationService.NotifyUserAsync(
-                                v.StudentId,
-                                $"Kết luận chính thức biên bản {v.Code}",
-                                $"Biên bản {v.Code} đã quá hạn khiếu nại 24h và được chốt mức độ: {v.FinalLevel}.",
-                                "Violation",
-                                v.Id.ToString());
+                            studentUser.AccountStatus = "Suspended";
+                            studentUser.SuspendedAt = now;
+                            studentUser.SuspendedById = v.EvaluatedById;
+                            studentUser.SuspensionReason = $"Bị đình chỉ nội trú theo quyết định kỷ luật biên bản {v.Code} ({v.FinalLevel})";
+                            await _violationRepo.UpdateUserAsync(studentUser);
+                            _cache?.Remove($"user_status_{studentUser.Id}");
                         }
                     }
-                });
+
+                    if (_inAppNotificationService != null)
+                    {
+                        await _inAppNotificationService.NotifyUserAsync(
+                            v.StudentId,
+                            $"Kết luận chính thức biên bản {v.Code}",
+                            $"Biên bản {v.Code} đã quá hạn khiếu nại 24h và được chốt mức độ: {v.FinalLevel}.",
+                            "Violation",
+                            v.Id.ToString());
+                    }
+                }
             }
 
             return violations.Select(MapToDto).ToList();

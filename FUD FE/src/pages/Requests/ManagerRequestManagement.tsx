@@ -4,6 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { CheckoutSettlementPage } from './CheckoutSettlementPage';
+import { BedTransferSettlementPage } from './BedTransferSettlementPage';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
@@ -47,7 +48,7 @@ export const ManagerRequestManagement: React.FC = () => {
   const [unsuspending, setUnsuspending] = useState(false);
   const [showCheckoutRejectBox, setShowCheckoutRejectBox] = useState(false);
 
-  // Điều hướng Full-page Màn tạo thanh toán Check-out gắn URL (?checkoutSettlement={id})
+  // Điều hướng Full-page Màn tạo thanh toán Check-out (?checkoutSettlement={id}) & Chuyển giường (?bedTransferSettlement={id})
   const [settlementRequestId, setSettlementRequestId] = useState<number | null>(() => {
     if (typeof window === 'undefined') return null;
     const raw = new URLSearchParams(window.location.search).get('checkoutSettlement');
@@ -55,11 +56,23 @@ export const ManagerRequestManagement: React.FC = () => {
     return parsed > 0 ? parsed : null;
   });
 
+  const [bedTransferSettlementRequestId, setBedTransferSettlementRequestId] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('bedTransferSettlement');
+    const parsed = raw ? Number(raw) : 0;
+    return parsed > 0 ? parsed : null;
+  });
+
   useEffect(() => {
     const syncFromUrl = () => {
-      const raw = new URLSearchParams(window.location.search).get('checkoutSettlement');
-      const parsed = raw ? Number(raw) : 0;
-      setSettlementRequestId(parsed > 0 ? parsed : null);
+      const params = new URLSearchParams(window.location.search);
+      const rawCheckout = params.get('checkoutSettlement');
+      const parsedCheckout = rawCheckout ? Number(rawCheckout) : 0;
+      setSettlementRequestId(parsedCheckout > 0 ? parsedCheckout : null);
+
+      const rawBedTransfer = params.get('bedTransferSettlement');
+      const parsedBedTransfer = rawBedTransfer ? Number(rawBedTransfer) : 0;
+      setBedTransferSettlementRequestId(parsedBedTransfer > 0 ? parsedBedTransfer : null);
     };
     window.addEventListener('popstate', syncFromUrl);
     return () => window.removeEventListener('popstate', syncFromUrl);
@@ -67,11 +80,13 @@ export const ManagerRequestManagement: React.FC = () => {
 
   const openCheckoutSettlementPage = (reqId: number) => {
     const params = new URLSearchParams(window.location.search);
+    params.delete('bedTransferSettlement');
     params.set('checkoutSettlement', String(reqId));
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     window.history.pushState({}, '', nextUrl);
     setSelectedRequest(null);
     setShowCheckoutRejectBox(false);
+    setBedTransferSettlementRequestId(null);
     setSettlementRequestId(reqId);
   };
 
@@ -82,6 +97,27 @@ export const ManagerRequestManagement: React.FC = () => {
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.pushState({}, '', nextUrl);
     setSettlementRequestId(null);
+    void loadRequests(false);
+  };
+
+  const openBedTransferSettlementPage = (reqId: number) => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('checkoutSettlement');
+    params.set('bedTransferSettlement', String(reqId));
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState({}, '', nextUrl);
+    setSelectedRequest(null);
+    setSettlementRequestId(null);
+    setBedTransferSettlementRequestId(reqId);
+  };
+
+  const closeBedTransferSettlementPage = () => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('bedTransferSettlement');
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.pushState({}, '', nextUrl);
+    setBedTransferSettlementRequestId(null);
     void loadRequests(false);
   };
 
@@ -258,35 +294,6 @@ export const ManagerRequestManagement: React.FC = () => {
     }
   };
 
-  // Manager Bước 2: Phát hành hóa đơn & cập nhật Residency/Bed (Completed)
-  const handleCompleteBedTransfer = async () => {
-    if (!selectedRequest) return;
-    setSubmitting(true);
-    setErrorMsg('');
-    setSuccessMsg('');
-
-    try {
-      const updated = await requestApi.process(selectedRequest.id, {
-        decision: 'Completed',
-        note: resolutionNote.trim() || undefined,
-      });
-
-      const issuedCount = updated.bedTransfer?.invoices?.length ?? 0;
-      setSuccessMsg(
-        issuedCount > 0
-          ? `Đã phát hành ${issuedCount} hóa đơn và đẩy sang mục Thanh toán hóa đơn của sinh viên; hoàn tất chuyển giường cho đơn ${selectedRequest.requestCode}.`
-          : `Đã hoàn tất chuyển giường cho đơn ${selectedRequest.requestCode} (không phát sinh hóa đơn công nợ).`
-      );
-      handleCloseModal();
-      await loadRequests();
-      window.dispatchEvent(new Event('fud:badges-updated'));
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Lỗi khi hoàn tất chuyển giường');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   // Lọc tìm kiếm client-side (hỗ trợ có dấu và không dấu, lọc đình chỉ, sort thời gian)
   const filteredRequests = requests
     .filter(r => {
@@ -334,6 +341,22 @@ export const ManagerRequestManagement: React.FC = () => {
         onCompleted={(msg) => {
           setSuccessMsg(msg);
           closeCheckoutSettlementPage();
+        }}
+      />
+    );
+  }
+
+  // Full-page Màn quyết toán Chuyển giường (giữ URL riêng để F5 không mất ngữ cảnh)
+  if (bedTransferSettlementRequestId !== null) {
+    const matchedRequest = requests.find(r => r.id === bedTransferSettlementRequestId);
+    return (
+      <BedTransferSettlementPage
+        requestId={bedTransferSettlementRequestId}
+        initialRequest={matchedRequest}
+        onBack={closeBedTransferSettlementPage}
+        onCompleted={(msg) => {
+          setSuccessMsg(msg);
+          closeBedTransferSettlementPage();
         }}
       />
     );
@@ -836,16 +859,14 @@ export const ManagerRequestManagement: React.FC = () => {
               </div>
             )}
 
-            {/* Nếu là đơn chuyển giường */}
+            {/* Nếu là đơn chuyển giường (tóm tắt gọn như đơn trả phòng; chi tiết đầy đủ mở ở trang quyết toán riêng) */}
             {selectedRequest.bedTransfer && (() => {
               const bt = selectedRequest.bedTransfer;
-              const isApprovedWaitOrStep2 = selectedRequest.status === 'Approved';
-              const isCompleted = selectedRequest.status === 'Completed';
               return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
                   <div style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '12px', fontSize: '13px', lineHeight: 1.7 }}>
                     <div style={{ fontWeight: 700, color: '#1D4ED8', marginBottom: 4 }}>
-                      Chi tiết yêu cầu chuyển giường:
+                      Thông tin Chuyển giường KTX
                     </div>
                     <div>
                       <strong>Từ giường:</strong> {bt.fromDormName} — {bt.fromBlockName} — P.{bt.fromRoomNumber} (Giường <strong>{bt.fromBedCode}</strong>)
@@ -855,32 +876,17 @@ export const ManagerRequestManagement: React.FC = () => {
                     </div>
                     {bt.transferDate && (
                       <div>
-                        <strong>Ngày chuyển áp dụng:</strong> {new Date(bt.transferDate).toLocaleDateString('vi-VN')}
+                        <strong>Ngày chuyển áp dụng:</strong> {formatDate(bt.transferDate)}
                       </div>
                     )}
                     {bt.assignedGuardName && (
                       <div>
-                        <strong>Bảo vệ phụ trách kiểm tra:</strong> {bt.assignedGuardName} ({bt.assignedGuardCode})
+                        <strong>Bảo vệ phụ trách:</strong> {bt.assignedGuardName} ({bt.assignedGuardCode || 'Guard'})
                       </div>
                     )}
-                    {(bt.daysStayed != null || bt.daysRemaining != null) && (
-                      <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #93C5FD', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, fontSize: 12 }}>
-                        <div>Số ngày đã ở giường cũ: <strong>{bt.daysStayed ?? 0} ngày</strong> ({(bt.oldBedDailyRate ?? 0).toLocaleString('vi-VN')} đ/ngày)</div>
-                        <div>Số ngày còn lại giường mới: <strong>{bt.daysRemaining ?? 0} ngày</strong> ({(bt.newBedDailyRate ?? 0).toLocaleString('vi-VN')} đ/ngày)</div>
-                        <div>Tiền giường cũ: <strong>{(bt.oldBedAmount ?? 0).toLocaleString('vi-VN')} đ</strong></div>
-                        <div>Tiền giường mới: <strong>{(bt.newBedAmount ?? 0).toLocaleString('vi-VN')} đ</strong></div>
-                        <div>Đã thanh toán trước đó: <strong>{(bt.amountAlreadyPaid ?? 0).toLocaleString('vi-VN')} đ</strong></div>
-                        <div>
-                          Chênh lệch Prorate:{' '}
-                          <strong style={{ color: (bt.priceDifference ?? 0) > 0 ? '#B91C1C' : '#047857' }}>
-                            {(bt.priceDifference ?? 0).toLocaleString('vi-VN')} đ
-                          </strong>
-                        </div>
-                      </div>
-                    )}
-                    {bt.priceDifference != null && bt.daysStayed == null && (
+                    {bt.priceDifference != null && (
                       <div>
-                        <strong>Chênh lệch chi phí (Prorate):</strong>{' '}
+                        <strong>Chênh lệch Prorate:</strong>{' '}
                         <span style={{ fontWeight: 700, color: bt.priceDifference > 0 ? '#B91C1C' : '#047857' }}>
                           {bt.priceDifference.toLocaleString('vi-VN')} đ
                         </span>
@@ -888,119 +894,17 @@ export const ManagerRequestManagement: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Báo cáo kiểm tra phòng cũ của Bảo vệ (nếu có) */}
-                  {bt.handover && (
-                    <div style={{ backgroundColor: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '8px', padding: '12px', fontSize: '12px', lineHeight: 1.6 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <strong style={{ color: '#047857', fontSize: 13 }}>
-                          Biên bản Kiểm tra & Chốt điện nước ({bt.handover.handoverCode})
-                        </strong>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: '#065F46', background: '#D1FAE5', padding: '2px 8px', borderRadius: 999 }}>
-                          Chứng kiến 3 bên: {bt.handover.studentAcceptedFlag ? 'Đã đồng thuận' : 'Chờ xác nhận'}
-                        </span>
+                  {bt.invoices && bt.invoices.length > 0 && (
+                    <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '10px 12px', fontSize: 12.5 }}>
+                      <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
+                        Hóa đơn công nợ đã phát hành ({bt.invoices.length}):
                       </div>
-                      <div><strong>Bảo vệ kiểm tra:</strong> {bt.handover.inspectorName} · <strong>Thời gian:</strong> {bt.handover.completedTime ? formatDateTime(bt.handover.completedTime) : '—'}</div>
-                      {bt.handover.inspectionNote && (
-                        <div><strong>Ghi chú bàn giao:</strong> {bt.handover.inspectionNote}</div>
-                      )}
-
-                      {bt.meterReadings && bt.meterReadings.length > 0 && (
-                        <div style={{ marginTop: 8 }}>
-                          <strong>Chỉ số Điện/Nước chốt phòng cũ:</strong>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
-                            {bt.meterReadings.map((mr) => (
-                              <div key={mr.id} style={{ background: '#FFFFFF', border: '1px solid #A7F3D0', borderRadius: 6, padding: 8 }}>
-                                <div style={{ fontWeight: 700, color: '#0F172A' }}>
-                                  {mr.meterType === 'Electricity' ? ' Điện (kWh)' : 'Nước (m³)'}
-                                </div>
-                                <div>Chỉ số: {mr.previousValue} → <strong>{mr.currentValue}</strong> (Dùng: {mr.consumption})</div>
-                                <div>Phí chia {mr.residentCount} SV: <strong style={{ color: '#0369A1' }}>{mr.studentShareCost.toLocaleString('vi-VN')} đ</strong></div>
-                                {mr.evidenceImageUrl && (
-                                  <div style={{ marginTop: 6 }}>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setMeterLightbox({
-                                          url: mr.evidenceImageUrl!,
-                                          title: `Ảnh công tơ ${mr.meterType === 'Electricity' ? 'Điện' : 'Nước'} — P.${bt.fromRoomNumber}`,
-                                          subtitle: `Chỉ số: ${mr.previousValue} → ${mr.currentValue}`,
-                                        })
-                                      }
-                                      style={{
-                                        padding: '3px 9px',
-                                        borderRadius: 6,
-                                        border: '1px solid #BFDBFE',
-                                        background: '#EFF6FF',
-                                        color: '#1D4ED8',
-                                        fontSize: 11,
-                                        fontWeight: 600,
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      Xem ảnh công tơ
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {bt.handover.items && bt.handover.items.length > 0 && (
-                        <div style={{ marginTop: 8 }}>
-                          <strong>Thiết bị kiểm tra ({bt.handover.items.length} mục):</strong>
-                          <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            {bt.handover.items.map((item) => (
-                              <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', background: '#FFFFFF', padding: '4px 8px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
-                                <span>
-                                  <strong>{item.equipmentCode}</strong> - {item.equipmentName}{' '}
-                                  <span style={{ color: item.itemCondition === 'Good' ? '#047857' : '#DC2626', fontWeight: 600 }}>
-                                    ({item.itemCondition === 'Good' ? 'Bình thường' : item.itemCondition === 'Damaged' ? 'Hư hỏng' : 'Thiếu/Mất'})
-                                  </span>
-                                  {item.description ? ` · ${item.description}` : ''}
-                                </span>
-                                <strong style={{ color: item.compensationAmount > 0 ? '#DC2626' : '#64748B' }}>
-                                  {item.compensationAmount > 0 ? `${item.compensationAmount.toLocaleString('vi-VN')} đ` : '0 đ'}
-                                </strong>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed #6EE7B7', fontSize: 13 }}>
-                        <div><strong>Chênh lệch phòng (Prorate dương):</strong> {(Math.max(0, bt.priceDifference ?? 0)).toLocaleString('vi-VN')} đ</div>
-                        <div><strong>Tiền Điện/Nước chốt phòng cũ:</strong> {(bt.utilityShareAmount ?? 0).toLocaleString('vi-VN')} đ</div>
-                        <div><strong>Tổng bồi thường thiết bị:</strong> {(bt.equipmentCompensationAmount ?? bt.handover.totalCompensation).toLocaleString('vi-VN')} đ</div>
-                        <div style={{ marginTop: 4, fontSize: 14, color: '#991B1B' }}>
-                          <strong>Tổng công nợ cần phát hành hóa đơn: {(bt.totalOutstandingAmount ?? 0).toLocaleString('vi-VN')} đ</strong>
-                        </div>
-                        {bt.refundDueAmount != null && bt.refundDueAmount > 0 && (
-                          <div style={{ color: '#047857', fontWeight: 600 }}>
-                            Chênh lệch giảm phí phòng (ghi nhận hoàn/cấn trừ): {bt.refundDueAmount.toLocaleString('vi-VN')} đ
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Hóa đơn đã phát hành (sau khi hoàn tất Bước 2) */}
-                  {(isCompleted || (bt.invoices && bt.invoices.length > 0)) && bt.invoices && bt.invoices.length > 0 && (
-                    <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '10px 12px', fontSize: 12 }}>
-                      <strong style={{ display: 'block', marginBottom: 4, color: '#0F172A' }}>Hóa đơn đã phát hành:</strong>
                       {bt.invoices.map((inv) => (
-                        <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                        <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px dashed #E2E8F0' }}>
                           <span><strong>{inv.invoiceNumber}</strong> ({inv.invoiceType}) — Hạn: {inv.dueDate || '—'}</span>
                           <span><strong>{inv.totalAmount.toLocaleString('vi-VN')} đ</strong> ({inv.status})</span>
                         </div>
                       ))}
-                    </div>
-                  )}
-
-                  {isApprovedWaitOrStep2 && !bt.handover && (
-                    <div style={{ backgroundColor: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '8px', padding: '10px 12px', fontSize: 13, color: '#92400E' }}>
-                      Đơn đã qua Bước 1. Đang chờ Bảo vệ <strong>{bt.assignedGuardName || 'được phân công'}</strong> kiểm tra thiết bị phòng cũ và chốt chỉ số điện nước trước khi sang Bước 2.
                     </div>
                   )}
                 </div>
@@ -1406,57 +1310,72 @@ export const ManagerRequestManagement: React.FC = () => {
             ) : selectedRequest.requestType === 'BedTransfer' && selectedRequest.status === 'Approved' ? (
               <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
                 {selectedRequest.bedTransfer?.handover ? (
-                  <>
-                    <div style={{ marginBottom: 14 }}>
-                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
-                        Ghi chú hoàn tất chuyển giường & phát hành hóa đơn (tùy chọn)
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={resolutionNote}
-                        onChange={(e) => setResolutionNote(e.target.value)}
-                        placeholder="Ghi chú hướng dẫn nhận giường mới hoặc thanh toán hóa đơn công nợ..."
-                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                      <button
-                        type="button"
-                        onClick={handleCloseModal}
-                        style={{ padding: '8px 16px', background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}
-                      >
-                        Đóng
-                      </button>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleCompleteBedTransfer}
-                        style={{
-                          padding: '9px 18px',
-                          background: '#047857',
-                          color: '#FFF',
-                          border: 'none',
-                          borderRadius: '6px',
-                          fontSize: '13px',
-                          fontWeight: 700,
-                          cursor: submitting ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        {submitting ? 'Đang phát hành & chuyển giường...' : 'Phát hành Hóa đơn & Xác nhận chuyển giường (Complete)'}
-                      </button>
-                    </div>
-                  </>
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      backgroundColor: '#ECFDF5',
+                      border: '1px solid #A7F3D0',
+                      color: '#065F46',
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Bảo vệ <strong>{selectedRequest.bedTransfer.handover.inspectorName}</strong> đã hoàn tất biên bản kiểm tra phòng cũ (<strong>{selectedRequest.bedTransfer.handover.handoverCode}</strong>) và chốt chỉ số điện nước. Mở màn quyết toán để kiểm tra chi tiết, phát hành hóa đơn và xác nhận chuyển giường.
+                  </div>
                 ) : (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      onClick={handleCloseModal}
-                      style={{ padding: '8px 16px', background: '#EA580C', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      Đóng
-                    </button>
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      backgroundColor: '#FFFBEB',
+                      border: '1px solid #FDE68A',
+                      color: '#92400E',
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Đơn đã qua Bước 1. Đang chờ Bảo vệ <strong>{selectedRequest.bedTransfer?.assignedGuardName || 'được phân công'}</strong> kiểm tra thiết bị phòng cũ và chốt chỉ số điện nước. Bạn có thể mở màn quyết toán để xem trước chi tiết Prorate.
                   </div>
                 )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleCloseModal}
+                    style={{
+                      padding: '8px 16px',
+                      backgroundColor: '#F1F5F9',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBedTransferSettlementPage(selectedRequest.id)}
+                    style={{
+                      padding: '9px 18px',
+                      borderRadius: 6,
+                      border: 'none',
+                      backgroundColor: '#047857',
+                      color: '#FFFFFF',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {selectedRequest.bedTransfer?.handover
+                      ? 'Quyết toán & Chuyển giường →'
+                      : 'Xem chi tiết quyết toán →'}
+                  </button>
+                </div>
               </div>
             ) : (
               <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 14 }}>
@@ -1538,6 +1457,25 @@ export const ManagerRequestManagement: React.FC = () => {
                       Xem phiếu quyết toán chi tiết
                     </button>
                   )}
+                  {selectedRequest.requestType === 'BedTransfer' &&
+                    (selectedRequest.status === 'Completed' || Boolean(selectedRequest.bedTransfer?.handover)) && (
+                      <button
+                        type="button"
+                        onClick={() => openBedTransferSettlementPage(selectedRequest.id)}
+                        style={{
+                          padding: '8px 14px',
+                          backgroundColor: '#EFF6FF',
+                          color: '#1D4ED8',
+                          border: '1px solid #BFDBFE',
+                          borderRadius: '6px',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Xem phiếu quyết toán chi tiết
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={handleCloseModal}
