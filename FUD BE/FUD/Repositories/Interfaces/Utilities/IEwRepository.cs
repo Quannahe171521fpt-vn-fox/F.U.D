@@ -14,6 +14,7 @@ namespace FUD.Repositories.Interfaces.Utilities
         Task<int?> GetValidManagerIdAsync(int userId);
 
         // ── Billing Periods ─────────────────────────────────────
+        Task EnsureCurrentBillingPeriodAsync(DateOnly? referenceDate = null);
         Task<List<BillingPeriod>> GetAllBillingPeriodsAsync();
         Task<List<BillingPeriod>> GetBillingPeriodsAsync();
         Task<BillingPeriod?> GetBillingPeriodByIdAsync(int id);

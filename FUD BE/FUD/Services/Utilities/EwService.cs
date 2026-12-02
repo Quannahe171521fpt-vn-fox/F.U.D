@@ -69,6 +69,7 @@ namespace FUD.Services.Utilities
         // ── L1: Lookup Billing Periods ──────────────────────────
         public async Task<List<BillingPeriodLookupDto>> GetBillingPeriodsAsync()
         {
+            await _ewRepo.EnsureCurrentBillingPeriodAsync();
             var periods = await _ewRepo.GetAllBillingPeriodsAsync();
             return periods.Select(bp => new BillingPeriodLookupDto
             {

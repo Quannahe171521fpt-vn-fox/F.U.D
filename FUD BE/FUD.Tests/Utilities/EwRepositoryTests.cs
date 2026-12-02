@@ -606,4 +606,63 @@ public class EwRepositoryTests
     }
 
     #endregion
+
+    #region EnsureCurrentBillingPeriodAsync Tests
+
+    [Fact]
+    public async Task EnsureCurrentBillingPeriodAsync_WhenActiveTermCoversDateAndPeriodMissing_CreatesOpenPeriod()
+    {
+        // Arrange
+        using var ctx = CreateInMemoryContext();
+        var (term, _, _, _, _) = await SeedStandardDormAndTermAsync(ctx);
+        var sut = new EwRepository(ctx);
+
+        // Act
+        await sut.EnsureCurrentBillingPeriodAsync(new DateOnly(2026, 12, 3));
+
+        // Assert
+        var decPeriod = await ctx.BillingPeriods
+            .FirstOrDefaultAsync(bp => bp.TargetMonth == 12 && bp.TargetYear == 2026);
+        decPeriod.Should().NotBeNull();
+        decPeriod!.TermId.Should().Be(term.Id);
+        decPeriod.Status.Should().Be("Open");
+    }
+
+    [Fact]
+    public async Task EnsureCurrentBillingPeriodAsync_WhenPeriodAlreadyExists_DoesNotDuplicateOrReopen()
+    {
+        // Arrange
+        using var ctx = CreateInMemoryContext();
+        await SeedStandardDormAndTermAsync(ctx);
+        var sut = new EwRepository(ctx);
+
+        // Act (October 2026 already exists with Status = Calculated)
+        await sut.EnsureCurrentBillingPeriodAsync(new DateOnly(2026, 10, 15));
+
+        // Assert
+        var octPeriods = await ctx.BillingPeriods
+            .Where(bp => bp.TargetMonth == 10 && bp.TargetYear == 2026)
+            .ToListAsync();
+        octPeriods.Should().ContainSingle();
+        octPeriods[0].Status.Should().Be("Calculated");
+    }
+
+    [Fact]
+    public async Task EnsureCurrentBillingPeriodAsync_WhenNoTermCoversDate_DoesNotCreatePeriod()
+    {
+        // Arrange
+        using var ctx = CreateInMemoryContext();
+        await SeedStandardDormAndTermAsync(ctx);
+        var sut = new EwRepository(ctx);
+
+        // Act (August 2026 is outside Fall 2026)
+        await sut.EnsureCurrentBillingPeriodAsync(new DateOnly(2026, 8, 20));
+
+        // Assert
+        var augExists = await ctx.BillingPeriods
+            .AnyAsync(bp => bp.TargetMonth == 8 && bp.TargetYear == 2026);
+        augExists.Should().BeFalse();
+    }
+
+    #endregion
 }
