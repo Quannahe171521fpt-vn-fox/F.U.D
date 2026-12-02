@@ -191,12 +191,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     [transferContext, selectedToBedId]
   );
 
-  const minTransferDateStr = useMemo(() => getLocalDateOffsetYmd(7), []);
+  const minTransferDateStr = useMemo(() => getLocalDateOffsetYmd(0), []);
   const termEndDateStr = transferContext?.currentResidency?.termEndDate
     ? transferContext.currentResidency.termEndDate.slice(0, 10)
     : '';
-  const isLessThan7DaysLeftInTerm = Boolean(termEndDateStr && minTransferDateStr > termEndDateStr);
 
+  const minCheckOutDateStr = useMemo(() => getLocalDateOffsetYmd(7), []);
   const checkoutTermEndStr = checkoutContext?.currentResidency?.termEndDate
     ? checkoutContext.currentResidency.termEndDate.slice(0, 10)
     : '';
@@ -204,7 +204,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     () => (checkoutTermEndStr ? offsetYmd(checkoutTermEndStr, -14) : ''),
     [checkoutTermEndStr]
   );
-  const isCheckoutWindowInvalid = Boolean(maxCheckOutDateStr && minTransferDateStr > maxCheckOutDateStr);
+  const isCheckoutWindowInvalid = Boolean(maxCheckOutDateStr && minCheckOutDateStr > maxCheckOutDateStr);
 
   // Cập nhật tự động loại bỏ biên bản hết hạn mỗi giây
   useEffect(() => {
@@ -342,15 +342,9 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         return;
       }
       if (transferDate) {
-        if (isLessThan7DaysLeftInTerm) {
-          setErrorMsg(
-            `Thời gian còn lại của học kỳ ít hơn 1 tuần (kết thúc ngày ${formatDate(termEndDateStr)}), không thể chọn ngày dự kiến chuyển sau 7 ngày kể từ ngày tạo đơn.`
-          );
-          return;
-        }
         if (transferDate < minTransferDateStr) {
           setErrorMsg(
-            `Ngày dự kiến chuyển giường phải sau ít nhất 1 tuần kể từ ngày tạo đơn (từ ngày ${formatDate(minTransferDateStr)} trở đi).`
+            `Ngày dự kiến chuyển giường không được nhỏ hơn ngày hiện tại (từ ngày ${formatDate(minTransferDateStr)} trở đi).`
           );
           return;
         }
@@ -401,9 +395,9 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setErrorMsg('Vui lòng chọn ngày dự kiến trả phòng.');
         return;
       }
-      if (expectedCheckOutDate < minTransferDateStr) {
+      if (expectedCheckOutDate < minCheckOutDateStr) {
         setErrorMsg(
-          `Ngày dự kiến trả phòng phải sau ít nhất 1 tuần kể từ ngày tạo đơn (từ ngày ${formatDate(minTransferDateStr)} trở đi).`
+          `Ngày dự kiến trả phòng phải sau ít nhất 1 tuần kể từ ngày tạo đơn (từ ngày ${formatDate(minCheckOutDateStr)} trở đi).`
         );
         return;
       }
@@ -655,45 +649,26 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                           <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
                             Ngày dự kiến chuyển (tùy chọn)
                           </label>
-                          {isLessThan7DaysLeftInTerm ? (
-                            <div
-                              style={{
-                                padding: '10px 12px',
-                                backgroundColor: '#FFFBEB',
-                                border: '1px solid #FDE68A',
-                                borderRadius: '8px',
-                                color: '#92400E',
-                                fontSize: '12.5px',
-                                lineHeight: 1.5,
-                              }}
-                            >
-                              <strong>Lưu ý:</strong> Học kỳ hiện tại kết thúc vào ngày{' '}
-                              <strong>{formatDate(termEndDateStr)}</strong> (còn ít hơn 1 tuần kể từ hôm nay), nên không thể chọn ngày dự kiến chuyển sau 7 ngày. Bạn có thể để trống trường này để Ban Quản lý xem xét.
-                            </div>
-                          ) : (
-                            <>
-                              <TransferDatePicker
-                                value={transferDate}
-                                minDate={minTransferDateStr}
-                                maxDate={termEndDateStr || undefined}
-                                onChange={setTransferDate}
-                              />
-                              <div style={{ fontSize: '12px', color: '#64748B', marginTop: 4 }}>
-                                Nếu chọn ngày, ngày dự kiến chuyển phải sau ít nhất <strong>1 tuần</strong> kể từ ngày tạo đơn (
-                                {termEndDateStr ? (
-                                  <>
-                                    từ <strong>{formatDate(minTransferDateStr)}</strong> đến{' '}
-                                    <strong>{formatDate(termEndDateStr)}</strong>
-                                  </>
-                                ) : (
-                                  <>
-                                    từ <strong>{formatDate(minTransferDateStr)}</strong> trở đi
-                                  </>
-                                )}
-                                ).
-                              </div>
-                            </>
-                          )}
+                          <TransferDatePicker
+                            value={transferDate}
+                            minDate={minTransferDateStr}
+                            maxDate={termEndDateStr || undefined}
+                            onChange={setTransferDate}
+                          />
+                          <div style={{ fontSize: '12px', color: '#64748B', marginTop: 4 }}>
+                            Nếu chọn ngày, ngày dự kiến chuyển phải{' '}
+                            {termEndDateStr ? (
+                              <>
+                                từ <strong>{formatDate(minTransferDateStr)}</strong> đến{' '}
+                                <strong>{formatDate(termEndDateStr)}</strong>
+                              </>
+                            ) : (
+                              <>
+                                từ <strong>{formatDate(minTransferDateStr)}</strong> trở đi
+                              </>
+                            )}
+                            .
+                          </div>
                         </div>
                       </>
                     )}
@@ -748,13 +723,13 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                           <>
                             <TransferDatePicker
                               value={expectedCheckOutDate}
-                              minDate={minTransferDateStr}
+                              minDate={minCheckOutDateStr}
                               maxDate={maxCheckOutDateStr || undefined}
                               fullWidth
                               onChange={setExpectedCheckOutDate}
                             />
                             <div style={{ fontSize: '12px', color: '#64748B', marginTop: 4 }}>
-                              Khoảng ngày hợp lệ: từ <strong>{formatDate(minTransferDateStr)}</strong> (sau 1 tuần kể từ hôm nay) đến chậm nhất{' '}
+                              Khoảng ngày hợp lệ: từ <strong>{formatDate(minCheckOutDateStr)}</strong> (sau 1 tuần kể từ hôm nay) đến chậm nhất{' '}
                               <strong>{formatDate(maxCheckOutDateStr)}</strong> (trước ngày kết thúc học kỳ 2 tuần).
                             </div>
                           </>

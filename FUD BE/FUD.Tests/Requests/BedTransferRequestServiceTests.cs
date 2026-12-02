@@ -280,7 +280,7 @@ public class BedTransferRequestServiceTests
     }
 
     [Fact]
-    public async Task CreateRequestAsync_BedTransfer_WhenTransferDateLessThan7Days_ThrowsInvalidOperationException()
+    public async Task CreateRequestAsync_BedTransfer_WhenTransferDateInPast_ThrowsInvalidOperationException()
     {
         var student = CreateStudentUser(gender: "Male");
         var residency = CreateActiveResidency(student.Id, bedId: 1, gender: "Male");
@@ -300,16 +300,66 @@ public class BedTransferRequestServiceTests
         {
             RequestType = "BedTransfer",
             ToBedId = 2,
-            TransferDate = todayVn.AddDays(6),
-            Reason = "Chuyển sớm hơn 7 ngày"
+            TransferDate = todayVn.AddDays(-1),
+            Reason = "Chọn ngày trong quá khứ"
         });
 
         await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*ít nhất 1 tuần*");
+            .WithMessage("*không được nhỏ hơn ngày hiện tại*");
     }
 
     [Fact]
-    public async Task CreateRequestAsync_BedTransfer_WhenLessThan7DaysLeftInTermAndDateProvided_ThrowsInvalidOperationException()
+    public async Task CreateRequestAsync_BedTransfer_WhenTransferDateWithin7Days_Succeeds()
+    {
+        var student = CreateStudentUser(gender: "Male");
+        var residency = CreateActiveResidency(student.Id, bedId: 1, gender: "Male");
+        var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        residency.Term.EndDate = todayVn.AddDays(5);
+        var targetBed = CreateTargetBed(bedId: 2, gender: "Male", bedStatus: "Free");
+
+        _requestRepoMock.Setup(r => r.GetUserByIdAsync(student.Id)).ReturnsAsync(student);
+        _requestRepoMock.Setup(r => r.GetStudentActiveResidencyAsync(student.Id)).ReturnsAsync(residency);
+        _requestRepoMock.Setup(r => r.HasOverdueInvoicesAsync(student.Id)).ReturnsAsync(false);
+        _requestRepoMock.Setup(r => r.HasPendingBedTransferAsync(student.Id, residency.TermId)).ReturnsAsync(false);
+        _requestRepoMock.Setup(r => r.GetBedWithLocationByIdAsync(2)).ReturnsAsync(targetBed);
+        _requestRepoMock.Setup(r => r.IsBedAvailableForTransferAsync(2, residency.TermId)).ReturnsAsync(true);
+
+        Request? capturedRequest = null;
+        _requestRepoMock.Setup(r => r.CreateBedTransferRequestAsync(
+                It.IsAny<Request>(),
+                It.IsAny<BedTransferRequest>(),
+                It.IsAny<RequestLog>()))
+            .Callback<Request, BedTransferRequest, RequestLog>((req, tr, _) =>
+            {
+                req.Id = 57;
+                req.Student = new Student { UserId = student.Id, User = student };
+                tr.RequestId = 57;
+                tr.FromBed = residency.Bed;
+                tr.ToBed = targetBed;
+                req.BedTransferRequest = tr;
+                capturedRequest = req;
+            })
+            .ReturnsAsync((Request req, BedTransferRequest _, RequestLog _) => req);
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(57))
+            .ReturnsAsync(() => capturedRequest);
+
+        var sut = CreateSut();
+        var soonTransferDate = todayVn.AddDays(2);
+        var result = await sut.CreateRequestAsync(student.Id, new CreateRequestDto
+        {
+            RequestType = "BedTransfer",
+            ToBedId = 2,
+            TransferDate = soonTransferDate,
+            Reason = "Chuyển trong vòng 2 ngày tới"
+        });
+
+        result.Id.Should().Be(57);
+        result.BedTransfer!.TransferDate.Should().Be(soonTransferDate);
+    }
+
+    [Fact]
+    public async Task CreateRequestAsync_BedTransfer_WhenTransferDateAfterTermEnd_ThrowsInvalidOperationException()
     {
         var student = CreateStudentUser(gender: "Male");
         var residency = CreateActiveResidency(student.Id, bedId: 1, gender: "Male");
@@ -330,11 +380,11 @@ public class BedTransferRequestServiceTests
             RequestType = "BedTransfer",
             ToBedId = 2,
             TransferDate = todayVn.AddDays(7),
-            Reason = "Cuối học kỳ còn dưới 7 ngày"
+            Reason = "Vượt quá ngày kết thúc học kỳ"
         });
 
         await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*ít hơn 1 tuần*");
+            .WithMessage("*không vượt quá ngày*");
     }
 
     [Fact]

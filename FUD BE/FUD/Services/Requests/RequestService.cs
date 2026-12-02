@@ -369,16 +369,10 @@ namespace FUD.Services.Requests
             if (dto.TransferDate.HasValue)
             {
                 var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
-                var minTransferDate = todayVn.AddDays(7);
-                if (minTransferDate > activeResidency.Term.EndDate)
+                if (dto.TransferDate.Value < todayVn)
                 {
                     throw new InvalidOperationException(
-                        $"Thời gian còn lại của học kỳ ít hơn 1 tuần (kết thúc ngày {activeResidency.Term.EndDate:dd/MM/yyyy}), không thể chọn ngày dự kiến chuyển sau 7 ngày kể từ ngày tạo đơn.");
-                }
-                if (dto.TransferDate.Value < minTransferDate)
-                {
-                    throw new InvalidOperationException(
-                        $"Ngày dự kiến chuyển giường phải sau ít nhất 1 tuần kể từ ngày tạo đơn (từ ngày {minTransferDate:dd/MM/yyyy} trở đi).");
+                        $"Ngày dự kiến chuyển giường không được nhỏ hơn ngày hiện tại (từ ngày {todayVn:dd/MM/yyyy} trở đi).");
                 }
                 if (dto.TransferDate.Value > activeResidency.Term.EndDate)
                 {
