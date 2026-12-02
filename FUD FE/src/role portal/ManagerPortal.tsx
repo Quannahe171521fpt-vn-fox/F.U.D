@@ -9,6 +9,7 @@ import { RoomManagement } from '../pages/FacilityManagement/RoomManagement';
 import { BedManagement } from '../pages/FacilityManagement/BedManagement';
 import { ManagerViolationManagement } from '../pages/Violations/ManagerViolationManagement';
 import { ManagerRequestManagement } from '../pages/Requests/ManagerRequestManagement';
+import { ManagerCheckoutManagement } from '../pages/Requests/ManagerCheckoutManagement';
 import { ManagerBookingManagement } from '../pages/Booking/ManagerBookingManagement';
 import { ManagerKeepingManagement } from '../pages/Keeping/ManagerKeepingManagement';
 import { ManagerCheckinManagement } from '../pages/Checkin/ManagerCheckinManagement';
@@ -65,17 +66,19 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
   const [pendingKeepingCount, setPendingKeepingCount] = useState(0);
+  const [pendingExpiredCheckoutsCount, setPendingExpiredCheckoutsCount] = useState(0);
   const [pendingCheckinsCount, setPendingCheckinsCount] = useState(0);
 
   // Kiểm tra số lượng mục chưa xử lý thực tế (đồng bộ realtime qua SignalR & sự kiện xử lý cục bộ)
   const checkPendingManagement = useCallback(async () => {
     try {
-      const [viols, reqs, bookings, keepings, checkins] = await Promise.all([
+      const [viols, reqs, bookings, keepings, checkins, expiredCheckouts] = await Promise.all([
         violationApi.getViolations().catch(() => []),
         requestApi.getAll().catch(() => []),
         bookingApi.getManagerRequests('Pending').catch(() => []),
         keepingManagerApi.getPending().catch(() => []),
         checkinApi.getHistory().catch(() => []),
+        requestApi.getExpiredStayCheckouts().catch(() => []),
       ]);
 
       const unhandledViols = Array.isArray(viols)
@@ -101,6 +104,11 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
       setPendingBookingsCount(pendingBookings.length);
 
       setPendingKeepingCount(Array.isArray(keepings) ? keepings.length : 0);
+
+      const unhandledExpired = Array.isArray(expiredCheckouts)
+        ? expiredCheckouts.filter((c) => c.checkoutState === 'ExpiredStay').length
+        : 0;
+      setPendingExpiredCheckoutsCount(unhandledExpired);
 
       const pendingCheckins = Array.isArray(checkins)
         ? checkins.filter(
@@ -389,6 +397,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
       badgeCount:
         pendingBookingsCount +
         pendingKeepingCount +
+        pendingExpiredCheckoutsCount +
         pendingCheckinsCount +
         pendingViolationsCount +
         pendingRequestsCount,
@@ -404,6 +413,12 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           name: 'Duyệt giữ phòng',
           counter: 'Giữ chỗ kỳ kế tiếp',
           badgeCount: pendingKeepingCount,
+        },
+        {
+          id: 'checkouts',
+          name: 'Quản lý Checkout',
+          counter: 'SV hết hạn lưu trú cuối kỳ',
+          badgeCount: pendingExpiredCheckoutsCount,
         },
         {
           id: 'checkins',
@@ -492,6 +507,8 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           <ManagerBookingManagement />
         ) : activeTab === 'keeping' ? (
           <ManagerKeepingManagement />
+        ) : activeTab === 'checkouts' ? (
+          <ManagerCheckoutManagement />
         ) : activeTab === 'checkins' ? (
           <ManagerCheckinManagement />
         ) : activeTab === 'ew' ? (

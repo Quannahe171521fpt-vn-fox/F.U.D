@@ -20,5 +20,7 @@ namespace FUD.Services.Interfaces.Requests
         Task<CheckoutInspectionTaskDto> SubmitCheckoutInspectionAsync(int requestId, int guardUserId, SubmitCheckoutInspectionDto dto);
         Task<CheckoutSettlementDto> GetCheckoutSettlementAsync(int requestId, int callerUserId, bool isManagerOrAdmin, DateOnly? actualCheckOutDate = null);
         Task<string> UploadCheckoutDamagePhotoAsync(Microsoft.AspNetCore.Http.IFormFile photo);
+        Task<List<ExpiredStayCheckoutItemDto>> GetExpiredStayCheckoutsAsync();
+        Task<BulkCreateExpiredCheckoutResultDto> BulkCreateExpiredCheckoutsAsync(int managerId, BulkCreateExpiredCheckoutDto dto);
     }
 }

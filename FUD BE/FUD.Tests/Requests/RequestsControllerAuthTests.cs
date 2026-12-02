@@ -47,7 +47,7 @@ public class RequestsControllerAuthTests
             .Where(m => !m.IsSpecialName && m.GetCustomAttributes<NonActionAttribute>().Any() == false)
             .ToList();
 
-        publicActions.Should().HaveCount(14);
+        publicActions.Should().HaveCount(16);
 
         foreach (var action in publicActions)
         {

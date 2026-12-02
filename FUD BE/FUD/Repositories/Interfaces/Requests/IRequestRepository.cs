@@ -41,6 +41,10 @@ namespace FUD.Repositories.Interfaces.Requests
         // Checkout
         Task<bool> HasPendingCheckoutAsync(int studentId, int termId);
         Task<Request> CreateCheckoutRequestAsync(Request request, CheckoutRequest checkoutRequest, RequestLog log);
+        Task<List<Residency>> GetExpiredStayResidenciesForCheckoutAsync(DateOnly today);
+        Task<List<Request>> BulkCreateExpiredCheckoutRequestsAsync(
+            int managerId,
+            List<(Request Request, CheckoutRequest Checkout, RequestLog Log, List<Notification> Notifications)> entries);
         Task CancelCheckoutRequestAsync(Request request, RequestLog log);
         Task ApproveCheckoutStep1Async(Request request, CheckoutRequest checkoutRequest, RequestLog log, List<Notification> notifications);
         Task RejectCheckoutAsync(Request request, RequestLog log, Notification notification);

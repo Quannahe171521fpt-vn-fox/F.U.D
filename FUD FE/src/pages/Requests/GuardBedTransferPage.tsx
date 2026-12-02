@@ -26,11 +26,13 @@ interface EditableTransferEquipment extends RoomEquipmentCheckin {
 
 type UnifiedInspectionTask = TransferInspectionTaskDto & {
   taskType: 'BedTransfer' | 'Checkout';
+  isExpiredStayCheckout?: boolean;
 };
 
 function mapCheckoutToUnifiedTask(co: CheckoutInspectionTaskDto): UnifiedInspectionTask {
   return {
     taskType: 'Checkout',
+    isExpiredStayCheckout: Boolean(co.isExpiredStayCheckout),
     requestId: co.requestId,
     requestCode: co.requestCode,
     status: co.status,
@@ -270,11 +272,15 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       setModalError(`Chỉ số nước hiện tại phải >= chỉ số cũ (${selectedTask.previousWaterReading}).`);
       return;
     }
-    if (selectedTask.taskType === 'Checkout' && !belongingsCleared) {
+    if (
+      selectedTask.taskType === 'Checkout' &&
+      !selectedTask.isExpiredStayCheckout &&
+      !belongingsCleared
+    ) {
       setModalError('Bắt buộc xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân trước khi nộp biên bản trả phòng.');
       return;
     }
-    if (!witnessConfirmed) {
+    if (!selectedTask.isExpiredStayCheckout && !witnessConfirmed) {
       setModalError('Vui lòng xác nhận biên bản đã có sự chứng kiến của 3 bên (Sinh viên - Bảo vệ - Bạn cùng phòng).');
       return;
     }
@@ -292,7 +298,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
 
       if (selectedTask.taskType === 'Checkout') {
         const updated = await requestApi.submitCheckoutInspection(selectedTask.requestId, {
-          belongingsCleared: true,
+          belongingsCleared: selectedTask.isExpiredStayCheckout ? Boolean(belongingsCleared) : true,
+          witnessConfirmed: selectedTask.isExpiredStayCheckout ? Boolean(witnessConfirmed) : true,
           currentElectricityReading: elecVal,
           currentWaterReading: waterVal,
           electricityEvidenceImageUrl: elecEvidenceUrl || undefined,
@@ -564,7 +571,11 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                             border: `1px solid ${t.taskType === 'Checkout' ? '#FDBA74' : '#BFDBFE'}`,
                           }}
                         >
-                          {t.taskType === 'Checkout' ? 'Trả phòng KTX' : 'Chuyển giường'}
+                          {t.taskType === 'Checkout'
+                            ? t.isExpiredStayCheckout
+                              ? 'Trả phòng · Hết hạn lưu trú'
+                              : 'Trả phòng KTX'
+                            : 'Chuyển giường'}
                         </span>
                       </td>
                       <td>
@@ -685,7 +696,11 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                     <div>
                       <div style={{ color: '#64748B' }}>Xác nhận 3 bên</div>
                       <div style={{ fontWeight: 700, color: '#047857' }}>
-                        {selectedTask.handover.studentAcceptedFlag ? 'Đã đồng thuận tại chỗ' : 'Chưa xác nhận'}
+                        {selectedTask.handover.studentAcceptedFlag
+                          ? 'Đã đồng thuận tại chỗ'
+                          : selectedTask.isExpiredStayCheckout
+                            ? 'Chốt diện hết hạn lưu trú'
+                            : 'Chưa xác nhận'}
                       </div>
                     </div>
                     <div>
@@ -1004,26 +1019,34 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                       Điện ({formatVnd(estElecShare)}) + Nước ({formatVnd(estWaterShare)}) + Bồi thường ({formatVnd(estCompensation)}) ={' '}
                       <strong>{formatVnd(estElecShare + estWaterShare + estCompensation)}</strong>
                     </div>
-                    {selectedTask.taskType === 'Checkout' && (
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#9A3412', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={belongingsCleared}
-                          onChange={(e) => setBelongingsCleared(e.target.checked)}
-                        />
-                        Xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân khỏi phòng/giường (Bắt buộc).
-                      </label>
+                    {selectedTask.isExpiredStayCheckout ? (
+                      <div style={{ fontSize: 12.5, color: '#9A3412', background: '#FFF7ED', border: '1px solid #FDBA74', borderRadius: 6, padding: '8px 10px' }}>
+                        <strong>Đơn Checkout do hết hạn lưu trú (Ban Quản lý khởi tạo):</strong> Bảo vệ không cần tích xác nhận sinh viên có mặt / dọn đồ để chốt sổ và gửi biên bản.
+                      </div>
+                    ) : (
+                      <>
+                        {selectedTask.taskType === 'Checkout' && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#9A3412', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={belongingsCleared}
+                              onChange={(e) => setBelongingsCleared(e.target.checked)}
+                            />
+                            Xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân khỏi phòng/giường (Bắt buộc).
+                          </label>
+                        )}
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#065F46', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={witnessConfirmed}
+                            onChange={(e) => setWitnessConfirmed(e.target.checked)}
+                          />
+                          {selectedTask.taskType === 'Checkout'
+                            ? 'Xác nhận đã kiểm tra thực tế có sự chứng kiến của 3 bên (Sinh viên trả phòng, Bảo vệ, Bạn cùng phòng).'
+                            : 'Xác nhận đã kiểm tra thực tế có sự chứng kiến của 3 bên (Sinh viên chuyển giường, Bảo vệ, Bạn cùng phòng).'}
+                        </label>
+                      </>
                     )}
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#065F46', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={witnessConfirmed}
-                        onChange={(e) => setWitnessConfirmed(e.target.checked)}
-                      />
-                      {selectedTask.taskType === 'Checkout'
-                        ? 'Xác nhận đã kiểm tra thực tế có sự chứng kiến của 3 bên (Sinh viên trả phòng, Bảo vệ, Bạn cùng phòng).'
-                        : 'Xác nhận đã kiểm tra thực tế có sự chứng kiến của 3 bên (Sinh viên chuyển giường, Bảo vệ, Bạn cùng phòng).'}
-                    </label>
                   </div>
                 </div>
 

@@ -1889,7 +1889,8 @@ namespace FUD.Services.Requests
             if (req.Handover != null || (co.MeterReadings != null && co.MeterReadings.Count > 0))
                 throw new InvalidOperationException("Đơn trả phòng này đã được kiểm tra và lập biên bản bàn giao trước đó.");
 
-            if (!dto.BelongingsCleared)
+            var isExpiredStay = IsExpiredStayCheckout(co);
+            if (!isExpiredStay && !dto.BelongingsCleared)
                 throw new InvalidOperationException("Bắt buộc xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân trước khi lập biên bản trả phòng.");
 
             var roomId = co.Residency.Bed.RoomId;
@@ -1967,6 +1968,7 @@ namespace FUD.Services.Requests
             var hasDamageOrMissing = handoverItems.Any(i => i.ItemCondition != "Good");
             var trimmedNote = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
 
+            var studentAccepted = isExpiredStay ? (dto.BelongingsCleared && dto.WitnessConfirmed) : true;
             var handover = new Handover
             {
                 HandoverType = "Checkout",
@@ -1974,13 +1976,13 @@ namespace FUD.Services.Requests
                 ResidencyId = null,
                 RoomId = roomId,
                 GuardId = guardUserId,
-                BelongingsRemainingFlag = false,
+                BelongingsRemainingFlag = isExpiredStay && !dto.BelongingsCleared,
                 BelongingsNote = trimmedNote,
                 HasDamageOrMissingFlag = hasDamageOrMissing,
                 TotalCompensation = totalCompensation,
                 Status = "Completed",
-                StudentAcceptedFlag = true,
-                StudentAcceptedTime = now,
+                StudentAcceptedFlag = studentAccepted,
+                StudentAcceptedTime = studentAccepted ? now : null,
                 CreatedTime = now,
                 CompletedTime = now
             };
@@ -2751,6 +2753,7 @@ namespace FUD.Services.Requests
                 ActualCheckOutDate = co.Residency?.ActualCheckOutDate,
                 IsExceptionalCase = co.IsExceptionalCase,
                 ExceptionNote = co.ExceptionNote,
+                IsExpiredStayCheckout = IsExpiredStayCheckout(co),
                 AssignedGuardId = co.AssignedGuardId,
                 AssignedGuardName = co.AssignedGuard?.User?.FullName,
                 AssignedGuardCode = co.AssignedGuard?.User?.Code,
@@ -2799,6 +2802,7 @@ namespace FUD.Services.Requests
                 BedCode = bed?.BedCode ?? string.Empty,
                 ExpectedCheckOutDate = co.ExpectedCheckOutDate,
                 Reason = req.Reason ?? string.Empty,
+                IsExpiredStayCheckout = IsExpiredStayCheckout(co),
                 AssignedGuardId = co.AssignedGuardId,
                 AssignedGuardName = co.AssignedGuard?.User?.FullName,
                 PreviousElectricityReading = elecMr?.PreviousValue ?? (prevReadings?.GetValueOrDefault("Electricity", 0m) ?? 0m),
@@ -3337,6 +3341,249 @@ namespace FUD.Services.Requests
                 TotalCompensationAmount = totalComp,
                 FinalTotalAmount = payableUtility + totalComp,
                 Invoices = invoices
+            };
+        }
+
+        private static bool IsExpiredStayCheckout(CheckoutRequest? co)
+        {
+            return co != null
+                && co.IsExceptionalCase
+                && !string.IsNullOrWhiteSpace(co.ExceptionNote)
+                && co.ExceptionNote.Contains("[EXPIRED_STAY]", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public async Task<List<ExpiredStayCheckoutItemDto>> GetExpiredStayCheckoutsAsync()
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+            var residencies = await _requestRepo.GetExpiredStayResidenciesForCheckoutAsync(today);
+            var activeCheckoutStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Pending", "Approved", "Completed"
+            };
+
+            return residencies.Select(r =>
+            {
+                var bed = r.Bed;
+                var room = bed?.Room;
+                var block = room?.Block;
+                var dorm = block?.Dorm;
+                var term = r.Term;
+                var user = r.Student?.User;
+
+                var existingCo = (r.CheckoutRequests ?? Enumerable.Empty<CheckoutRequest>())
+                    .Where(c => c.Request != null && activeCheckoutStatuses.Contains(c.Request.Status))
+                    .OrderByDescending(c => c.Request.CreatedTime)
+                    .FirstOrDefault();
+
+                var effectiveEndDate = r.PlannedCheckOutDate.HasValue && r.PlannedCheckOutDate.Value < (term?.EndDate ?? today)
+                    ? r.PlannedCheckOutDate.Value
+                    : (term?.EndDate ?? today);
+                var overdueDays = Math.Max(0, today.DayNumber - effectiveEndDate.DayNumber);
+
+                return new ExpiredStayCheckoutItemDto
+                {
+                    ResidencyId = r.Id,
+                    ResidencyCode = $"RES-{r.Id:D4}",
+                    ResidencyStatus = r.Status,
+                    StudentId = r.StudentId,
+                    StudentCode = user?.Code ?? string.Empty,
+                    StudentName = user?.FullName ?? string.Empty,
+                    StudentGender = user?.Gender ?? string.Empty,
+                    StudentPhone = user?.Phone,
+                    StudentEmail = user?.Email,
+                    StudentAccountStatus = user?.AccountStatus,
+                    DormId = block?.DormId ?? 0,
+                    DormName = dorm?.Name ?? string.Empty,
+                    BlockId = room?.BlockId ?? 0,
+                    BlockCode = block?.Code ?? string.Empty,
+                    BlockName = block?.Name ?? string.Empty,
+                    RoomId = bed?.RoomId ?? 0,
+                    RoomNumber = room?.RoomNumber ?? string.Empty,
+                    BedId = r.BedId,
+                    BedCode = bed?.BedCode ?? string.Empty,
+                    TermId = r.TermId,
+                    TermName = term?.Name ?? string.Empty,
+                    AcademicYear = term?.AcademicYear ?? string.Empty,
+                    TermStartDate = term?.StartDate ?? DateOnly.MinValue,
+                    TermEndDate = term?.EndDate ?? DateOnly.MinValue,
+                    CheckInDate = r.CheckInDate,
+                    PlannedCheckOutDate = r.PlannedCheckOutDate,
+                    ActualCheckOutDate = r.ActualCheckOutDate,
+                    OverdueDays = overdueDays,
+                    CheckoutState = existingCo != null ? "Processed" : "ExpiredStay",
+                    CheckoutRequestId = existingCo?.RequestId,
+                    CheckoutRequestCode = existingCo != null ? $"REQ-{existingCo.RequestId:D6}" : null,
+                    CheckoutRequestStatus = existingCo?.Request?.Status,
+                    AssignedGuardId = existingCo?.AssignedGuardId,
+                    AssignedGuardName = existingCo?.AssignedGuard?.User?.FullName,
+                    HandoverCompleted = existingCo?.Request?.Handover != null,
+                    CreatedCheckoutTime = existingCo?.Request?.CreatedTime
+                };
+            }).ToList();
+        }
+
+        public async Task<BulkCreateExpiredCheckoutResultDto> BulkCreateExpiredCheckoutsAsync(
+            int managerId,
+            BulkCreateExpiredCheckoutDto dto)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+            var now = DateTime.UtcNow;
+
+            var allCandidates = await _requestRepo.GetExpiredStayResidenciesForCheckoutAsync(today);
+            var activeCheckoutStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Pending", "Approved", "Completed"
+            };
+
+            var unhandledCandidates = allCandidates
+                .Where(r => r.Status == "Active"
+                         && !(r.CheckoutRequests ?? Enumerable.Empty<CheckoutRequest>())
+                             .Any(c => c.Request != null && activeCheckoutStatuses.Contains(c.Request.Status)))
+                .ToList();
+
+            List<Residency> targets;
+            if (dto?.ResidencyIds != null && dto.ResidencyIds.Count > 0)
+            {
+                var targetSet = dto.ResidencyIds.ToHashSet();
+                targets = unhandledCandidates.Where(r => targetSet.Contains(r.Id)).ToList();
+            }
+            else
+            {
+                targets = unhandledCandidates;
+            }
+
+            if (targets.Count == 0)
+            {
+                return new BulkCreateExpiredCheckoutResultDto
+                {
+                    CreatedCount = 0,
+                    SkippedCount = dto?.ResidencyIds?.Count ?? 0,
+                    Message = "Không có sinh viên hết hạn lưu trú nào chưa tạo đơn trả phòng để xử lý."
+                };
+            }
+
+            var allGuards = await _requestRepo.GetGuardsAsync() ?? new List<Guard>();
+            var guardsByDorm = allGuards
+                .GroupBy(g => g.DormId)
+                .ToDictionary(grp => grp.Key, grp => grp.ToList());
+
+            var customNote = string.IsNullOrWhiteSpace(dto?.Note) ? null : dto!.Note!.Trim();
+            var entries = new List<(Request Request, CheckoutRequest Checkout, RequestLog Log, List<Notification> Notifications)>();
+            var allNotifications = new List<Notification>();
+
+            foreach (var r in targets)
+            {
+                var bed = r.Bed;
+                var room = bed?.Room;
+                var block = room?.Block;
+                var dormId = block?.DormId ?? 0;
+                var termName = r.Term != null ? $"{r.Term.Name} ({r.Term.AcademicYear})" : $"Học kỳ #{r.TermId}";
+                var roomNumber = room?.RoomNumber ?? string.Empty;
+                var bedCode = bed?.BedCode ?? string.Empty;
+                var studentUser = r.Student?.User;
+                var studentLabel = studentUser != null
+                    ? $"{studentUser.FullName} ({studentUser.Code})"
+                    : $"SV #{r.StudentId}";
+
+                guardsByDorm.TryGetValue(dormId, out var dormGuards);
+                var primaryGuard = dormGuards?.FirstOrDefault();
+
+                var reasonText = customNote
+                    ?? $"Hết hạn lưu trú {termName} — Sinh viên chưa làm đơn trả phòng và không giữ giường/đăng ký lưu trú kỳ tiếp theo.";
+
+                var request = new Request
+                {
+                    StudentId = r.StudentId,
+                    TermId = r.TermId,
+                    RequestType = "Checkout",
+                    Status = "Approved",
+                    Reason = reasonText.Length > 500 ? reasonText[..500] : reasonText,
+                    ProcessedById = managerId,
+                    CreatedTime = now,
+                    ProcessedTime = now
+                };
+
+                var checkout = new CheckoutRequest
+                {
+                    ResidencyId = r.Id,
+                    ExpectedCheckOutDate = today,
+                    AssignedGuardId = primaryGuard?.UserId,
+                    ReviewedById = managerId,
+                    ReviewedTime = now,
+                    IsExceptionalCase = true,
+                    ExceptionNote = "[EXPIRED_STAY] BQL tạo đơn trả phòng do sinh viên hết hạn lưu trú cuối kỳ (không có Keeping)."
+                };
+
+                var guardLabel = primaryGuard?.User?.FullName ?? "Bảo vệ tòa KTX";
+                var log = new RequestLog
+                {
+                    FromStatus = null,
+                    ToStatus = "Approved",
+                    Note = $"Ban Quản lý tạo đơn trả phòng hết hạn lưu trú P.{roomNumber} - Giường {bedCode} và chuyển {guardLabel} kiểm tra phòng.",
+                    ChangeTime = now,
+                    ChangedById = managerId
+                };
+
+                var notifications = new List<Notification>
+                {
+                    new Notification
+                    {
+                        UserId = r.StudentId,
+                        Channel = "InApp",
+                        Title = "Thông báo trả phòng do hết hạn lưu trú ({REQ_CODE})",
+                        Content = $"Thời gian lưu trú {termName} tại P.{roomNumber} - Giường {bedCode} đã hết hạn. Ban Quản lý đã tạo đơn trả phòng {{REQ_CODE}} và phân công Bảo vệ kiểm tra bàn giao phòng.",
+                        ReferenceType = "Request",
+                        ReferenceId = null,
+                        ReadFlag = false,
+                        SentTime = now
+                    }
+                };
+
+                var notifyGuardIds = dormGuards != null && dormGuards.Count > 0
+                    ? dormGuards.Select(g => g.UserId).Distinct().ToList()
+                    : new List<int>();
+
+                foreach (var gId in notifyGuardIds)
+                {
+                    notifications.Add(new Notification
+                    {
+                        UserId = gId,
+                        Channel = "InApp",
+                        Title = "Nhiệm vụ kiểm tra trả phòng hết hạn lưu trú ({REQ_CODE})",
+                        Content = $"Ban Quản lý đã tạo đơn trả phòng {{REQ_CODE}} cho sinh viên hết hạn lưu trú {studentLabel} tại P.{roomNumber} - Giường {bedCode}. Vui lòng kiểm tra thiết bị và chốt chỉ số điện nước.",
+                        ReferenceType = "Request",
+                        ReferenceId = null,
+                        ReadFlag = false,
+                        SentTime = now
+                    });
+                }
+
+                entries.Add((request, checkout, log, notifications));
+                allNotifications.AddRange(notifications);
+            }
+
+            var createdRequests = await _requestRepo.BulkCreateExpiredCheckoutRequestsAsync(managerId, entries);
+            var createdIds = createdRequests.Select(x => x.Id).ToHashSet();
+            var sentNotifs = allNotifications
+                .Where(n => !string.IsNullOrEmpty(n.ReferenceId) && int.TryParse(n.ReferenceId, out var rId) && createdIds.Contains(rId))
+                .ToList();
+
+            if (sentNotifs.Count > 0)
+            {
+                await PushRealtimeAsync(sentNotifs);
+            }
+
+            var requestedCount = dto?.ResidencyIds?.Count ?? targets.Count;
+            var skippedCount = Math.Max(0, requestedCount - createdRequests.Count);
+
+            return new BulkCreateExpiredCheckoutResultDto
+            {
+                CreatedCount = createdRequests.Count,
+                SkippedCount = skippedCount,
+                CreatedRequestIds = createdRequests.Select(x => x.Id).ToList(),
+                Message = createdRequests.Count > 0
+                    ? $"Đã tạo thành công {createdRequests.Count} đơn Checkout hết hạn lưu trú và chuyển sang cho Bảo vệ kiểm tra phòng."
+                    : "Không có đơn Checkout mới nào được tạo (các sinh viên đã được xử lý trước đó)."
             };
         }
     }

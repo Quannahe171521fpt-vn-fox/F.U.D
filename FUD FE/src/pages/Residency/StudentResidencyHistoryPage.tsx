@@ -138,7 +138,18 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
     }
   };
 
+  const todayYmd = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+
+  const isExpiredActiveStay = (r: ResidencyHistoryItem) =>
+    r.status === 'Active' &&
+    ((Boolean(r.termEndDate) && r.termEndDate.slice(0, 10) < todayYmd) ||
+      (Boolean(r.plannedCheckOutDate) && r.plannedCheckOutDate!.slice(0, 10) < todayYmd));
+
   const activeResidency = history.find(r => r.status === 'Active');
+  const activeResidencyExpired = activeResidency ? isExpiredActiveStay(activeResidency) : false;
   const reservedCount = history.filter(r => r.status === 'Reserved').length;
   const endedCount = history.filter(r => r.status === 'Ended').length;
 
@@ -241,21 +252,21 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
 
         <div
           style={{
-            backgroundColor: activeResidency ? '#F0FDF4' : '#FFFFFF',
+            backgroundColor: activeResidency ? (activeResidencyExpired ? '#FEF2F2' : '#F0FDF4') : '#FFFFFF',
             borderRadius: '12px',
-            border: activeResidency ? '1px solid #86EFAC' : '1px solid #E2E8F0',
+            border: activeResidency ? (activeResidencyExpired ? '1px solid #FCA5A5' : '1px solid #86EFAC') : '1px solid #E2E8F0',
             padding: '16px 18px',
           }}
         >
-          <div style={{ fontSize: '12px', color: activeResidency ? '#166534' : '#64748B', fontWeight: 600, marginBottom: 4 }}>
-            Chỗ ở hiện tại (Active)
+          <div style={{ fontSize: '12px', color: activeResidency ? (activeResidencyExpired ? '#991B1B' : '#166534') : '#64748B', fontWeight: 600, marginBottom: 4 }}>
+            {activeResidencyExpired ? 'Chỗ ở hiện tại (Hết hạn lưu trú)' : 'Chỗ ở hiện tại (Active)'}
           </div>
           {activeResidency ? (
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#15803D' }}>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: activeResidencyExpired ? '#DC2626' : '#15803D' }}>
                 Phòng {activeResidency.roomNumber} · Giường {activeResidency.bedCode}
               </div>
-              <div style={{ fontSize: '12px', color: '#166534', marginTop: 2 }}>
+              <div style={{ fontSize: '12px', color: activeResidencyExpired ? '#991B1B' : '#166534', marginTop: 2 }}>
                 {activeResidency.blockName || `Block ${activeResidency.blockCode}`} — {activeResidency.termName} ({activeResidency.academicYear})
               </div>
             </div>
@@ -514,11 +525,14 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
               </tr>
             ) : (
               paginatedHistory.map(item => {
-                const stStyle = RESIDENCY_STATUS_STYLES[item.status] || {
-                  bg: '#F1F5F9',
-                  color: '#475569',
-                  border: '#CBD5E1',
-                };
+                const expiredStay = isExpiredActiveStay(item);
+                const stStyle = expiredStay
+                  ? { bg: '#FEE2E2', color: '#DC2626', border: '#FCA5A5' }
+                  : RESIDENCY_STATUS_STYLES[item.status] || {
+                      bg: '#F1F5F9',
+                      color: '#475569',
+                      border: '#CBD5E1',
+                    };
                 const checkOutDisplay = item.actualCheckOutDate
                   ? `${formatDate(item.actualCheckOutDate)} (Thực tế)`
                   : item.plannedCheckOutDate
@@ -599,7 +613,9 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                           border: `1px solid ${stStyle.border}`,
                         }}
                       >
-                        {RESIDENCY_STATUS_LABELS[item.status] || item.status}
+                        {expiredStay
+                          ? 'Hết hạn lưu trú'
+                          : RESIDENCY_STATUS_LABELS[item.status] || item.status}
                       </span>
                     </td>
 
