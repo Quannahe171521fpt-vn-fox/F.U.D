@@ -50,6 +50,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   // Extra fields on paper form (Section 2 & Other items)
   const [studentTitle, setStudentTitle] = useState<string>('Sinh viên');
   const [otherItems, setOtherItems] = useState<string>('');
+  const [handoverConfirmed, setHandoverConfirmed] = useState<boolean>(false);
 
   // Completed / History states
   const [completedHandover, setCompletedHandover] = useState<CheckinHandoverDetail | null>(null);
@@ -151,6 +152,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setSelectedStudent(null);
     setCompletedHandover(null);
     setEquipItems([]);
+    setHandoverConfirmed(false);
     setModalErrorMsg('');
   };
 
@@ -188,6 +190,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setEquipItems([]);
     setStudentTitle('Sinh viên');
     setOtherItems('');
+    setHandoverConfirmed(false);
     setModalErrorMsg('');
     setSuccessMsg('');
     setLoadingEquip(true);
@@ -238,6 +241,10 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     e.preventDefault();
     if (!selectedStudent) {
       setModalErrorMsg('Vui lòng chọn một sinh viên trong danh sách chờ nhận phòng.');
+      return;
+    }
+    if (!handoverConfirmed) {
+      setModalErrorMsg('Vui lòng tích xác nhận Bảo vệ và Sinh viên đã kiểm tra thực tế và đồng thuận biên bản bàn giao.');
       return;
     }
 
@@ -850,6 +857,44 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       </div>
                     </div>
                   </div>
+
+                  {/* Tích xác nhận đồng thuận bàn giao (không in ra giấy A4) */}
+                  <div
+                    className="no-print"
+                    style={{
+                      marginTop: 14,
+                      padding: '12px 14px',
+                      borderRadius: 8,
+                      backgroundColor: handoverConfirmed ? '#ECFDF5' : '#FFFBEB',
+                      border: `1px solid ${handoverConfirmed ? '#A7F3D0' : '#FDE68A'}`,
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: handoverConfirmed ? '#065F46' : '#92400E',
+                        cursor: 'pointer',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={handoverConfirmed}
+                        onChange={e => {
+                          setHandoverConfirmed(e.target.checked);
+                          if (e.target.checked) setModalErrorMsg('');
+                        }}
+                        style={{ marginTop: 3, width: 16, height: 16, cursor: 'pointer', accentColor: '#047857' }}
+                      />
+                      <span>
+                        Xác nhận Bảo vệ và Sinh viên đã cùng kiểm tra thực tế tài sản/thiết bị tại phòng và đồng thuận với nội dung biên bản bàn giao (Bắt buộc).
+                      </span>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="checkin-modal-footer no-print">
@@ -864,7 +909,12 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                   >
                     In phôi biên bản
                   </button>
-                  <button type="submit" className="btn-submit" disabled={submitting || loadingEquip}>
+                  <button
+                    type="submit"
+                    className="btn-submit"
+                    disabled={submitting || loadingEquip || !handoverConfirmed}
+                    title={!handoverConfirmed ? 'Vui lòng tích xác nhận biên bản trước khi hoàn tất' : undefined}
+                  >
                     {submitting
                       ? 'Đang xử lý...'
                       : equipItems.some(i => i.itemCondition !== 'Good')

@@ -372,7 +372,7 @@ namespace FUD.Services.Requests
                 if (dto.TransferDate.Value < todayVn)
                 {
                     throw new InvalidOperationException(
-                        $"Ngày dự kiến chuyển giường không được nhỏ hơn ngày hiện tại (từ ngày {todayVn:dd/MM/yyyy} trở đi).");
+                        $"Ngày dự kiến chuyển giường phải sau ngày hiện tại (từ ngày {todayVn:dd/MM/yyyy} trở đi).");
                 }
                 if (dto.TransferDate.Value > activeResidency.Term.EndDate)
                 {
