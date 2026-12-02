@@ -202,7 +202,8 @@ public class AdminUsersController : ControllerBase
     // ─────────────────────────────────────────────
     [HttpPost("import/preview")]
     [RequestSizeLimit(10 * 1024 * 1024)]
-    public async Task<IActionResult> PreviewImport( Microsoft.AspNetCore.Http.IFormFile? file)
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> PreviewImport(Microsoft.AspNetCore.Http.IFormFile? file)
     {
         if (file == null || file.Length == 0)
             return BadRequest(ApiResponse.Fail("Vui lòng chọn file Excel (.xlsx) hoặc CSV (.csv) để tải lên."));

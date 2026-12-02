@@ -85,6 +85,15 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function getInitialRemainingSeconds(tx?: PaymentTransactionDto | null): number {
+  if (!tx) return 0;
+  if (typeof tx.remainingSeconds === 'number' && tx.remainingSeconds > 0) {
+    return tx.remainingSeconds;
+  }
+  const diff = Math.ceil((new Date(tx.expiryTime).getTime() - Date.now()) / 1000);
+  return Math.max(0, Number.isFinite(diff) ? diff : 1200);
+}
+
 interface ChoosePaidItemPageProps {
   navigationParams?: PaymentNavigationParams | null;
   onClearNavigationParams?: () => void;
@@ -117,8 +126,20 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   const [creatingQr, setCreatingQr] = useState<boolean>(false);
 
   // Màn hình Quét mã QR (Step 3)
-  const [activeTx, setActiveTx] = useState<PaymentTransactionDto | null>(null);
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [activeTx, setActiveTx] = useState<PaymentTransactionDto | null>(
+    () => navigationParams?.initialTransaction ?? null
+  );
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
+    getInitialRemainingSeconds(navigationParams?.initialTransaction)
+  );
+  const [preparingAutoQr, setPreparingAutoQr] = useState<boolean>(() => {
+    if (navigationParams?.initialTransaction) return false;
+    if (navigationParams?.autoOpenQr) return true;
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('autoOpenQr') === '1';
+    }
+    return false;
+  });
   const [cancellingTxId, setCancellingTxId] = useState<number | null>(null);
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
 
@@ -168,6 +189,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         autoOpenQr: Boolean(
           overrideParams?.autoOpenQr || navigationParams?.autoOpenQr || urlAutoOpenQr
         ),
+        initialTransaction: overrideParams?.initialTransaction || navigationParams?.initialTransaction,
       };
     },
     [navigationParams]
@@ -195,133 +217,147 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         if (applyPreselect) {
           const target = resolveTargetFromUrlOrProps(overrideParams);
 
-          let matchedInvoices: StudentInvoiceDto[] = [];
-
-          // TH1: Có truyền invoiceId
-          if (target.invoiceId) {
-            const matched = sorted.find((inv) => inv.id === target.invoiceId);
-            if (matched) matchedInvoices = [matched];
-          }
-          // TH2: Có truyền sourceType + sourceId (hỗ trợ nhiều hóa đơn cùng nguồn, VD: BedTransfer gồm INV-TRF + INV-CMP)
-          else if (target.sourceType && target.sourceId) {
-            const normSource = target.sourceType.trim().toLowerCase();
-            matchedInvoices = sorted.filter(
-              (inv) =>
-                inv.sourceId === target.sourceId &&
-                (inv.sourceType || '').toLowerCase() === normSource
-            );
-
-            // Nếu chưa khớp trực tiếp trên list, gọi thêm API by-source để tra cứu chính xác
-            if (matchedInvoices.length === 0) {
-              try {
-                const bySource = await paymentApi.getInvoiceBySource(
-                  target.sourceType,
-                  target.sourceId
-                );
-                if (bySource) {
-                  matchedInvoices = [sorted.find((inv) => inv.id === bySource.id) || bySource];
-                }
-              } catch {
-                // Nếu không có hóa đơn tương ứng thì không tick sẵn
-              }
+          if (target.initialTransaction) {
+            if (
+              target.tabFilter &&
+              ['Checkout', 'RoomFee', 'Utility', 'BedTransfer', 'Compensation'].includes(target.tabFilter)
+            ) {
+              setActiveTab(target.tabFilter as FilterTab);
             }
-          }
-
-          if (
-            target.tabFilter &&
-            ['Checkout', 'RoomFee', 'Utility', 'BedTransfer', 'Compensation'].includes(target.tabFilter)
-          ) {
-            setActiveTab(target.tabFilter as FilterTab);
-          } else if (matchedInvoices.length > 0) {
-            // Đưa về tab "Tất cả" để đảm bảo mọi hóa đơn được chọn sẵn đều hiển thị
-            setActiveTab('All');
-          }
-
-          if (matchedInvoices.length > 0) {
-            const payableMatched = matchedInvoices.filter(
-              (inv) => inv.status === 'Unpaid' || inv.status === 'Overdue'
-            );
-            const processingMatched = matchedInvoices.filter((inv) => inv.status === 'Processing');
-
-            if (target.autoOpenQr && payableMatched.length > 0) {
-              try {
-                const tx = await paymentApi.createTransaction(payableMatched.map((i) => i.id));
-                saveTxToSession(tx);
-                setActiveTx(tx);
-                setRemainingSeconds(tx.remainingSeconds || 1200);
-                setSelectedIds([]);
-                onInvoicesUpdated?.();
-              } catch (qrErr: any) {
-                setSelectedIds(payableMatched.map((inv) => inv.id));
-                setErrorMsg(qrErr.message || 'Không thể khởi tạo mã QR thanh toán tự động.');
-              }
-            } else if (target.autoOpenQr && processingMatched.length > 0 && processingMatched[0].activeTransactionId) {
-              const firstProc = processingMatched[0];
-              const txId = firstProc.activeTransactionId!;
-              const cached = loadTxFromSession(txId);
-              if (cached) {
-                setActiveTx(cached);
-              } else {
-                const relatedInvoices = sorted.filter((i) => i.activeTransactionId === txId);
-                const listToUse = relatedInvoices.length > 0 ? relatedInvoices : [firstProc];
-                const totalAmount = listToUse.reduce((sum, i) => sum + Number(i.amount || 0), 0);
-                const expiryTime =
-                  firstProc.activeTransactionExpiryTime || new Date(Date.now() + 15 * 60 * 1000).toISOString();
-                const fallbackRef = `VQR-TX${txId}`;
-                setActiveTx({
-                  id: txId,
-                  studentId: firstProc.studentId,
-                  method: 'VietQR',
-                  gatewayReference: fallbackRef,
-                  qrLink: `https://img.vietqr.io/image/970436-FUD-compact.png?amount=${Math.round(
-                    totalAmount
-                  )}&addInfo=${encodeURIComponent(fallbackRef)}`,
-                  totalAmount,
-                  status: 'Processing',
-                  createdTime: firstProc.issuedTime,
-                  expiryTime,
-                  remainingSeconds: Math.max(
-                    0,
-                    Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)
-                  ),
-                  invoices: listToUse.map((i) => ({
-                    invoiceId: i.id,
-                    invoiceNumber: i.invoiceNumber,
-                    invoiceType: i.invoiceType,
-                    allocatedAmount: i.amount,
-                    dueDate: i.dueDate,
-                    status: i.status,
-                    items: i.items || [],
-                  })),
-                });
-              }
-            } else if (payableMatched.length === 1) {
-              const single = payableMatched[0];
-              setSelectedIds([single.id]);
-              setInfoBanner(
-                `Đã tự động chọn hóa đơn ${single.invoiceNumber} (${formatVnd(
-                  single.amount
-                )}). Bạn có thể chọn thêm các hóa đơn khác để thanh toán gộp.`
-              );
-            } else if (payableMatched.length > 1) {
-              const total = payableMatched.reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
-              setSelectedIds(payableMatched.map((inv) => inv.id));
-              setInfoBanner(
-                `Đã tự động chọn ${payableMatched.length} hóa đơn (${payableMatched
-                  .map((inv) => inv.invoiceNumber)
-                  .join(', ')}, tổng ${formatVnd(
-                  total
-                )}). Bạn có thể bỏ chọn bớt hoặc thanh toán gộp trong một lần quét QR.`
-              );
-            } else if (processingMatched.length > 0) {
-              setSelectedIds([]);
-              setInfoBanner(
-                `Hóa đơn ${processingMatched[0].invoiceNumber} đang có phiên mã QR chờ thanh toán. Bạn có thể bấm "Tiếp tục thanh toán" hoặc "Hủy phiên cũ" bên dưới.`
-              );
-            }
-          } else if (!target.invoiceId && !target.sourceType) {
-            // Nếu URL không có query param: Không tick sẵn ô nào
+            saveTxToSession(target.initialTransaction);
+            setActiveTx(target.initialTransaction);
+            setRemainingSeconds(getInitialRemainingSeconds(target.initialTransaction));
             setSelectedIds([]);
+            onInvoicesUpdated?.();
+          } else {
+            let matchedInvoices: StudentInvoiceDto[] = [];
+
+            // TH1: Có truyền invoiceId
+            if (target.invoiceId) {
+              const matched = sorted.find((inv) => inv.id === target.invoiceId);
+              if (matched) matchedInvoices = [matched];
+            }
+            // TH2: Có truyền sourceType + sourceId (hỗ trợ nhiều hóa đơn cùng nguồn, VD: BedTransfer gồm INV-TRF + INV-CMP)
+            else if (target.sourceType && target.sourceId) {
+              const normSource = target.sourceType.trim().toLowerCase();
+              matchedInvoices = sorted.filter(
+                (inv) =>
+                  inv.sourceId === target.sourceId &&
+                  (inv.sourceType || '').toLowerCase() === normSource
+              );
+
+              // Nếu chưa khớp trực tiếp trên list, gọi thêm API by-source để tra cứu chính xác
+              if (matchedInvoices.length === 0) {
+                try {
+                  const bySource = await paymentApi.getInvoiceBySource(
+                    target.sourceType,
+                    target.sourceId
+                  );
+                  if (bySource) {
+                    matchedInvoices = [sorted.find((inv) => inv.id === bySource.id) || bySource];
+                  }
+                } catch {
+                  // Nếu không có hóa đơn tương ứng thì không tick sẵn
+                }
+              }
+            }
+
+            if (
+              target.tabFilter &&
+              ['Checkout', 'RoomFee', 'Utility', 'BedTransfer', 'Compensation'].includes(target.tabFilter)
+            ) {
+              setActiveTab(target.tabFilter as FilterTab);
+            } else if (matchedInvoices.length > 0) {
+              // Đưa về tab "Tất cả" để đảm bảo mọi hóa đơn được chọn sẵn đều hiển thị
+              setActiveTab('All');
+            }
+
+            if (matchedInvoices.length > 0) {
+              const payableMatched = matchedInvoices.filter(
+                (inv) => inv.status === 'Unpaid' || inv.status === 'Overdue'
+              );
+              const processingMatched = matchedInvoices.filter((inv) => inv.status === 'Processing');
+
+              if (target.autoOpenQr && payableMatched.length > 0) {
+                try {
+                  const tx = await paymentApi.createTransaction(payableMatched.map((i) => i.id));
+                  saveTxToSession(tx);
+                  setActiveTx(tx);
+                  setRemainingSeconds(getInitialRemainingSeconds(tx));
+                  setSelectedIds([]);
+                  onInvoicesUpdated?.();
+                } catch (qrErr: any) {
+                  setSelectedIds(payableMatched.map((inv) => inv.id));
+                  setErrorMsg(qrErr.message || 'Không thể khởi tạo mã QR thanh toán tự động.');
+                }
+              } else if (target.autoOpenQr && processingMatched.length > 0 && processingMatched[0].activeTransactionId) {
+                const firstProc = processingMatched[0];
+                const txId = firstProc.activeTransactionId!;
+                const cached = loadTxFromSession(txId);
+                if (cached) {
+                  setActiveTx(cached);
+                } else {
+                  const relatedInvoices = sorted.filter((i) => i.activeTransactionId === txId);
+                  const listToUse = relatedInvoices.length > 0 ? relatedInvoices : [firstProc];
+                  const totalAmount = listToUse.reduce((sum, i) => sum + Number(i.amount || 0), 0);
+                  const expiryTime =
+                    firstProc.activeTransactionExpiryTime || new Date(Date.now() + 15 * 60 * 1000).toISOString();
+                  const fallbackRef = `VQR-TX${txId}`;
+                  setActiveTx({
+                    id: txId,
+                    studentId: firstProc.studentId,
+                    method: 'VietQR',
+                    gatewayReference: fallbackRef,
+                    qrLink: `https://img.vietqr.io/image/970436-FUD-compact.png?amount=${Math.round(
+                      totalAmount
+                    )}&addInfo=${encodeURIComponent(fallbackRef)}`,
+                    totalAmount,
+                    status: 'Processing',
+                    createdTime: firstProc.issuedTime,
+                    expiryTime,
+                    remainingSeconds: Math.max(
+                      0,
+                      Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)
+                    ),
+                    invoices: listToUse.map((i) => ({
+                      invoiceId: i.id,
+                      invoiceNumber: i.invoiceNumber,
+                      invoiceType: i.invoiceType,
+                      allocatedAmount: i.amount,
+                      dueDate: i.dueDate,
+                      status: i.status,
+                      items: i.items || [],
+                    })),
+                  });
+                }
+              } else if (payableMatched.length === 1) {
+                const single = payableMatched[0];
+                setSelectedIds([single.id]);
+                setInfoBanner(
+                  `Đã tự động chọn hóa đơn ${single.invoiceNumber} (${formatVnd(
+                    single.amount
+                  )}). Bạn có thể chọn thêm các hóa đơn khác để thanh toán gộp.`
+                );
+              } else if (payableMatched.length > 1) {
+                const total = payableMatched.reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
+                setSelectedIds(payableMatched.map((inv) => inv.id));
+                setInfoBanner(
+                  `Đã tự động chọn ${payableMatched.length} hóa đơn (${payableMatched
+                    .map((inv) => inv.invoiceNumber)
+                    .join(', ')}, tổng ${formatVnd(
+                      total
+                    )}). Bạn có thể bỏ chọn bớt hoặc thanh toán gộp trong một lần quét QR.`
+                );
+              } else if (processingMatched.length > 0) {
+                setSelectedIds([]);
+                setInfoBanner(
+                  `Hóa đơn ${processingMatched[0].invoiceNumber} đang có phiên mã QR chờ thanh toán. Bạn có thể bấm "Tiếp tục thanh toán" hoặc "Hủy phiên cũ" bên dưới.`
+                );
+              }
+            } else if (!target.invoiceId && !target.sourceType) {
+              // Nếu URL không có query param: Không tick sẵn ô nào
+              setSelectedIds([]);
+            }
           }
 
           // Dọn query params thanh toán khỏi URL sau khi đã tiêu thụ để tránh dính lại khi reload
@@ -353,6 +389,9 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         setErrorMsg(err.message || 'Không thể tải danh sách hóa đơn cần thanh toán.');
       } finally {
         setLoading(false);
+        if (applyPreselect) {
+          setPreparingAutoQr(false);
+        }
       }
     },
     [resolveTargetFromUrlOrProps, onClearNavigationParams]
@@ -367,9 +406,19 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   useEffect(() => {
     const onNavigatePayment = (e: Event) => {
       const custom = e as CustomEvent<PaymentNavigationParams | undefined>;
-      setActiveTx(null);
+      const detail = custom.detail || null;
       setPaymentReceipt(null);
-      void loadInvoices(true, custom.detail || null);
+      setShowHistory(false);
+      if (detail?.initialTransaction) {
+        saveTxToSession(detail.initialTransaction);
+        setActiveTx(detail.initialTransaction);
+        setRemainingSeconds(getInitialRemainingSeconds(detail.initialTransaction));
+        setPreparingAutoQr(false);
+      } else {
+        setActiveTx(null);
+        setPreparingAutoQr(Boolean(detail?.autoOpenQr));
+      }
+      void loadInvoices(true, detail);
     };
     window.addEventListener('fud:navigate-payment', onNavigatePayment);
     return () => window.removeEventListener('fud:navigate-payment', onNavigatePayment);
@@ -1242,6 +1291,34 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   }
 
   // ============================================================================
+  // RENDER 2.2: ĐANG KHỞI TẠO MÃ VIETQR (TRÁNH NHÁY MÀN HÌNH DANH SÁCH HÓA ĐƠN)
+  // ============================================================================
+  if (preparingAutoQr) {
+    return (
+      <div style={{ padding: '64px 24px', maxWidth: '520px', margin: '0 auto', textAlign: 'center' }}>
+        {popup}
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '14px',
+            border: '1px solid #E2E8F0',
+            padding: '36px 28px',
+            boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+          }}
+        >
+          <div style={{ fontSize: '36px', marginBottom: 12 }}>💳</div>
+          <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', margin: '0 0 8px' }}>
+            Đang khởi tạo mã VietQR thanh toán...
+          </h2>
+          <p style={{ color: '#64748B', fontSize: '13.5px', margin: 0, lineHeight: 1.6 }}>
+            Vui lòng chờ trong giây lát để hệ thống mở màn hình quét mã thanh toán cho bạn.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
   // RENDER 2.5: MÀN HÌNH LỊCH SỬ THANH TOÁN & GIAO DỊCH
   // ============================================================================
   if (showHistory) {
@@ -1722,30 +1799,30 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
           inv.invoiceType === 'Utility' ||
           inv.invoiceType === 'Compensation'
       ) && (
-        <div
-          style={{
-            backgroundColor: '#FFFBEB',
-            border: '1.5px solid #F59E0B',
-            borderRadius: '12px',
-            padding: '14px 18px',
-            marginBottom: 18,
-            color: '#92400E',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 12,
-          }}
-        >
-          <span style={{ fontSize: '20px', lineHeight: 1 }}>🔔</span>
-          <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
-            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: 2 }}>
-              Nhắc nhở quan trọng: Hoàn tất thanh toán trước khi bước sang học kỳ mới!
-            </div>
-            <div>
-              Bạn đang có hóa đơn <strong>quyết toán trả phòng (Check-out)</strong> hoặc <strong>điện nước / bồi thường học kỳ</strong> chưa thanh toán. Vui lòng hoàn tất thanh toán đúng hạn — nếu còn công nợ chưa thanh toán khi sang kỳ mới, hệ thống sẽ <strong>khóa quyền đăng ký Đặt phòng (Booking) và Giữ phòng</strong> của bạn ở học kỳ tiếp theo.
+          <div
+            style={{
+              backgroundColor: '#FFFBEB',
+              border: '1.5px solid #F59E0B',
+              borderRadius: '12px',
+              padding: '14px 18px',
+              marginBottom: 18,
+              color: '#92400E',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 12,
+            }}
+          >
+            <span style={{ fontSize: '20px', lineHeight: 1 }}>🔔</span>
+            <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+              <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: 2 }}>
+                Nhắc nhở quan trọng: Hoàn tất thanh toán trước khi bước sang học kỳ mới!
+              </div>
+              <div>
+                Bạn đang có hóa đơn <strong>quyết toán trả phòng (Check-out)</strong> hoặc <strong>điện nước / bồi thường học kỳ</strong> chưa thanh toán. Vui lòng hoàn tất thanh toán đúng hạn — nếu còn công nợ chưa thanh toán khi sang kỳ mới, hệ thống sẽ <strong>khóa quyền đăng ký Đặt phòng (Booking) và Giữ phòng</strong> của bạn ở học kỳ tiếp theo.
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* Banner cảnh báo nợ quá hạn (Overdue) */}
       {overdueCount > 0 && (
@@ -1982,10 +2059,10 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                       backgroundColor: isChecked
                         ? '#FFF7ED'
                         : isOverdueRow
-                        ? '#FFF5F5'
-                        : inv.status === 'Processing'
-                        ? '#F8FAFC'
-                        : 'transparent',
+                          ? '#FFF5F5'
+                          : inv.status === 'Processing'
+                            ? '#F8FAFC'
+                            : 'transparent',
                     }}
                   >
                     {/* Checkbox */}
@@ -2039,9 +2116,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                           backgroundColor:
                             inv.sourceType === 'Checkout' ? '#FFF7ED' : typeMeta.bg,
                           color: inv.sourceType === 'Checkout' ? '#C2410C' : typeMeta.color,
-                          border: `1px solid ${
-                            inv.sourceType === 'Checkout' ? '#FDBA74' : typeMeta.border
-                          }`,
+                          border: `1px solid ${inv.sourceType === 'Checkout' ? '#FDBA74' : typeMeta.border
+                            }`,
                         }}
                       >
                         {inv.sourceType === 'Checkout'
@@ -2049,8 +2125,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                             ? 'Bồi thường Trả phòng (Check-out)'
                             : 'Điện nước Trả phòng (Check-out)'
                           : inv.invoiceType === 'Utility' && inv.sourceType === 'Utility'
-                          ? 'Điện nước tổng hợp cả kỳ'
-                          : typeMeta.label}
+                            ? 'Điện nước tổng hợp cả kỳ'
+                            : typeMeta.label}
                       </span>
                     </td>
 

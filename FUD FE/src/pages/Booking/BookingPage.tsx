@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   bookingApi,
+  paymentApi,
   navigateToStudentPayment,
   type BookingEligibilityDto,
   type BookingAvailableDormDto,
@@ -8,6 +9,7 @@ import {
   type BookingAvailableRoomDto,
   type BookingAvailableBedDto,
   type BookingRequestItemDto,
+  type PaymentTransactionDto,
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePopup } from '../../components/PopupDialog';
@@ -191,12 +193,19 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
         agreementToRegulations: true,
       });
       if (res.requiresPayment && res.invoiceId) {
+        let initialTransaction: PaymentTransactionDto | undefined;
+        try {
+          initialTransaction = await paymentApi.createTransaction([res.invoiceId]);
+        } catch {
+          // Fallback: ChoosePaidItemPage will create/resume QR while showing the QR loading view
+        }
         navigateToStudentPayment({
           invoiceId: res.invoiceId,
           sourceType: 'Booking',
           sourceId: res.requestId,
           tabFilter: 'RoomFee',
           autoOpenQr: true,
+          initialTransaction,
         });
         return;
       }
