@@ -19,29 +19,9 @@ namespace FUD.Repositories.Requests
         public async Task<List<Request>> GetAllRequestsAsync(string? requestType = null, string? status = null)
         {
             var query = _context.Requests
-                .AsSplitQuery()
-                .Include(r => r.Term).ThenInclude(t => t.UtilityPrices)
+                .AsNoTracking()
                 .Include(r => r.Student).ThenInclude(s => s.User)
-                .Include(r => r.Student).ThenInclude(s => s.Residencies).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block)
-                .Include(r => r.ProcessedBy).ThenInclude(m => m.User)
-                .Include(r => r.ComplaintRequest).ThenInclude(c => c!.ComplaintEvidences)
-                .Include(r => r.ComplaintRequest).ThenInclude(c => c!.Violation).ThenInclude(v => v!.ViolationType)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromResidency)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.RoomType)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.AssignedGuard).ThenInclude(g => g!.User)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.MeterReadings)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.Invoices)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.AssignedGuard).ThenInclude(g => g!.User)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
-                .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
-                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
-                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
-                .Include(r => r.Handover).ThenInclude(h => h!.Invoices).ThenInclude(inv => inv.InvoiceItems)
+                .Include(r => r.ProcessedBy).ThenInclude(m => m!.User)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(requestType))
@@ -54,65 +34,412 @@ namespace FUD.Repositories.Requests
                 query = query.Where(r => r.Status == status);
             }
 
-            return await query.OrderByDescending(r => r.CreatedTime).ToListAsync();
+            var requests = await query
+                .OrderByDescending(r => r.CreatedTime)
+                .ToListAsync();
+
+            await HydrateRequestsDetailsAsync(requests, includeStudentRoom: true);
+            return requests;
         }
 
         public async Task<List<Request>> GetStudentRequestsAsync(int studentId)
         {
-            return await _context.Requests
-                .AsSplitQuery()
-                .Include(r => r.Term).ThenInclude(t => t.UtilityPrices)
+            var requests = await _context.Requests
+                .AsNoTracking()
                 .Include(r => r.Student).ThenInclude(s => s.User)
-                .Include(r => r.ProcessedBy).ThenInclude(m => m.User)
-                .Include(r => r.ComplaintRequest).ThenInclude(c => c!.ComplaintEvidences)
-                .Include(r => r.ComplaintRequest).ThenInclude(c => c!.Violation).ThenInclude(v => v!.ViolationType)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromResidency)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.RoomType)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.AssignedGuard).ThenInclude(g => g!.User)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.MeterReadings)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.Invoices)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.AssignedGuard).ThenInclude(g => g!.User)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
-                .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
-                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
-                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
-                .Include(r => r.Handover).ThenInclude(h => h!.Invoices).ThenInclude(inv => inv.InvoiceItems)
+                .Include(r => r.ProcessedBy).ThenInclude(m => m!.User)
                 .Where(r => r.StudentId == studentId)
                 .OrderByDescending(r => r.CreatedTime)
                 .ToListAsync();
+
+            await HydrateRequestsDetailsAsync(requests, includeStudentRoom: false);
+            return requests;
         }
 
         public async Task<Request?> GetRequestByIdAsync(int id)
         {
-            return await _context.Requests
-                .AsSplitQuery()
-                .Include(r => r.Term).ThenInclude(t => t.UtilityPrices)
+            var req = await _context.Requests
                 .Include(r => r.Student).ThenInclude(s => s.User)
-                .Include(r => r.ProcessedBy).ThenInclude(m => m.User)
-                .Include(r => r.ComplaintRequest).ThenInclude(c => c!.ComplaintEvidences)
-                .Include(r => r.ComplaintRequest).ThenInclude(c => c!.Violation).ThenInclude(v => v!.ViolationType)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromResidency)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.RoomType)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.AssignedGuard).ThenInclude(g => g!.User)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.MeterReadings)
-                .Include(r => r.BedTransferRequest).ThenInclude(bt => bt!.Invoices)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.AssignedGuard).ThenInclude(g => g!.User)
-                .Include(r => r.CheckoutRequest).ThenInclude(co => co!.MeterReadings)
-                .Include(r => r.Handover).ThenInclude(h => h!.Guard).ThenInclude(g => g.User)
-                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
-                .Include(r => r.Handover).ThenInclude(h => h!.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
-                .Include(r => r.Handover).ThenInclude(h => h!.Invoices).ThenInclude(inv => inv.InvoiceItems)
+                .Include(r => r.ProcessedBy).ThenInclude(m => m!.User)
                 .FirstOrDefaultAsync(r => r.Id == id);
+
+            if (req == null)
+            {
+                return null;
+            }
+
+            if (string.Equals(req.RequestType, "Complaint", System.StringComparison.OrdinalIgnoreCase))
+            {
+                await _context.Entry(req)
+                    .Reference(r => r.ComplaintRequest)
+                    .Query()
+                    .Include(c => c.ComplaintEvidences)
+                    .Include(c => c.Violation).ThenInclude(v => v!.ViolationType)
+                    .LoadAsync();
+            }
+            else if (string.Equals(req.RequestType, "BedTransfer", System.StringComparison.OrdinalIgnoreCase))
+            {
+                await _context.Entry(req)
+                    .Reference(r => r.Term)
+                    .Query()
+                    .Include(t => t.UtilityPrices)
+                    .LoadAsync();
+
+                await _context.Entry(req)
+                    .Reference(r => r.BedTransferRequest)
+                    .Query()
+                    .AsSplitQuery()
+                    .Include(bt => bt.FromResidency)
+                    .Include(bt => bt.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                    .Include(bt => bt.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies.Where(res => res.TermId == req.TermId))
+                    .Include(bt => bt.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.RoomType)
+                    .Include(bt => bt.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                    .Include(bt => bt.AssignedGuard).ThenInclude(g => g!.User)
+                    .Include(bt => bt.MeterReadings)
+                    .Include(bt => bt.Invoices)
+                    .LoadAsync();
+
+                await _context.Entry(req)
+                    .Reference(r => r.Handover)
+                    .Query()
+                    .AsSplitQuery()
+                    .Include(h => h.Guard).ThenInclude(g => g.User)
+                    .Include(h => h.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
+                    .Include(h => h.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                    .Include(h => h.Invoices)
+                    .LoadAsync();
+            }
+            else if (string.Equals(req.RequestType, "Checkout", System.StringComparison.OrdinalIgnoreCase))
+            {
+                await _context.Entry(req)
+                    .Reference(r => r.Term)
+                    .Query()
+                    .Include(t => t.UtilityPrices)
+                    .LoadAsync();
+
+                await _context.Entry(req)
+                    .Reference(r => r.CheckoutRequest)
+                    .Query()
+                    .AsSplitQuery()
+                    .Include(co => co.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                    .Include(co => co.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Beds).ThenInclude(bd => bd.Residencies.Where(res => res.TermId == req.TermId))
+                    .Include(co => co.AssignedGuard).ThenInclude(g => g!.User)
+                    .Include(co => co.MeterReadings)
+                    .LoadAsync();
+
+                await _context.Entry(req)
+                    .Reference(r => r.Handover)
+                    .Query()
+                    .AsSplitQuery()
+                    .Include(h => h.Guard).ThenInclude(g => g.User)
+                    .Include(h => h.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
+                    .Include(h => h.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                    .Include(h => h.Invoices).ThenInclude(inv => inv.InvoiceItems)
+                    .LoadAsync();
+            }
+            else
+            {
+                await _context.Entry(req)
+                    .Reference(r => r.Term)
+                    .LoadAsync();
+            }
+
+            return req;
+        }
+
+        private async Task HydrateRequestsDetailsAsync(List<Request> requests, bool includeStudentRoom)
+        {
+            if (requests.Count == 0)
+            {
+                return;
+            }
+
+            if (includeStudentRoom)
+            {
+                await HydrateStudentRoomsAsync(requests);
+            }
+
+            var complaintIds = requests
+                .Where(r => string.Equals(r.RequestType, "Complaint", System.StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.Id)
+                .ToList();
+
+            var bedTransferIds = requests
+                .Where(r => string.Equals(r.RequestType, "BedTransfer", System.StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.Id)
+                .ToList();
+
+            var checkoutIds = requests
+                .Where(r => string.Equals(r.RequestType, "Checkout", System.StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.Id)
+                .ToList();
+
+            if (complaintIds.Count > 0)
+            {
+                await HydrateComplaintsAsync(requests, complaintIds);
+            }
+
+            var handoverRequestIds = new List<int>(bedTransferIds.Count + checkoutIds.Count);
+            if (bedTransferIds.Count > 0)
+            {
+                await HydrateBedTransfersAsync(requests, bedTransferIds);
+                handoverRequestIds.AddRange(bedTransferIds);
+            }
+
+            if (checkoutIds.Count > 0)
+            {
+                await HydrateCheckoutsAsync(requests, checkoutIds);
+                handoverRequestIds.AddRange(checkoutIds);
+            }
+
+            if (handoverRequestIds.Count > 0)
+            {
+                await HydrateTermsWithUtilityPricesAsync(requests, handoverRequestIds);
+                await HydrateRoomTermResidenciesAsync(requests);
+                await HydrateHandoversAsync(requests, handoverRequestIds);
+            }
+        }
+
+        private async Task HydrateStudentRoomsAsync(List<Request> requests)
+        {
+            var studentIds = requests
+                .Select(r => r.StudentId)
+                .Distinct()
+                .ToList();
+
+            if (studentIds.Count == 0)
+            {
+                return;
+            }
+
+            var rows = await _context.Residencies
+                .AsNoTracking()
+                .Where(res => studentIds.Contains(res.StudentId))
+                .OrderByDescending(res => res.Status == "Active")
+                .ThenByDescending(res => res.Id)
+                .Select(res => new
+                {
+                    res.StudentId,
+                    RoomNumber = res.Bed.Room.RoomNumber,
+                    BlockName = res.Bed.Room.Block.Name
+                })
+                .ToListAsync();
+
+            var roomByStudent = rows
+                .GroupBy(x => x.StudentId)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            foreach (var req in requests)
+            {
+                if (req.Student != null && roomByStudent.TryGetValue(req.StudentId, out var info))
+                {
+                    req.Student.Residencies = new List<Residency>
+                    {
+                        new Residency
+                        {
+                            StudentId = req.StudentId,
+                            Bed = new Bed
+                            {
+                                Room = new Room
+                                {
+                                    RoomNumber = info.RoomNumber,
+                                    Block = new Block { Name = info.BlockName }
+                                }
+                            }
+                        }
+                    };
+                }
+            }
+        }
+
+        private async Task HydrateComplaintsAsync(List<Request> requests, List<int> complaintIds)
+        {
+            var complaints = await _context.ComplaintRequests
+                .AsNoTracking()
+                .Include(c => c.ComplaintEvidences)
+                .Include(c => c.Violation).ThenInclude(v => v!.ViolationType)
+                .Where(c => complaintIds.Contains(c.RequestId))
+                .ToDictionaryAsync(c => c.RequestId);
+
+            foreach (var req in requests)
+            {
+                if (complaints.TryGetValue(req.Id, out var complaint))
+                {
+                    req.ComplaintRequest = complaint;
+                }
+            }
+        }
+
+        private async Task HydrateBedTransfersAsync(List<Request> requests, List<int> bedTransferIds)
+        {
+            var bedTransfers = await _context.BedTransferRequests
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(bt => bt.FromResidency)
+                .Include(bt => bt.FromBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                .Include(bt => bt.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.RoomType)
+                .Include(bt => bt.ToBed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                .Include(bt => bt.AssignedGuard).ThenInclude(g => g!.User)
+                .Include(bt => bt.MeterReadings)
+                .Include(bt => bt.Invoices)
+                .Where(bt => bedTransferIds.Contains(bt.RequestId))
+                .ToDictionaryAsync(bt => bt.RequestId);
+
+            foreach (var req in requests)
+            {
+                if (bedTransfers.TryGetValue(req.Id, out var bt))
+                {
+                    req.BedTransferRequest = bt;
+                }
+            }
+        }
+
+        private async Task HydrateCheckoutsAsync(List<Request> requests, List<int> checkoutIds)
+        {
+            var checkouts = await _context.CheckoutRequests
+                .AsNoTracking()
+                .Include(co => co.Residency).ThenInclude(res => res.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                .Include(co => co.AssignedGuard).ThenInclude(g => g!.User)
+                .Include(co => co.MeterReadings)
+                .Where(co => checkoutIds.Contains(co.RequestId))
+                .ToDictionaryAsync(co => co.RequestId);
+
+            foreach (var req in requests)
+            {
+                if (checkouts.TryGetValue(req.Id, out var co))
+                {
+                    req.CheckoutRequest = co;
+                }
+            }
+        }
+
+        private async Task HydrateTermsWithUtilityPricesAsync(List<Request> requests, List<int> targetRequestIds)
+        {
+            var targetSet = targetRequestIds.ToHashSet();
+            var termIds = requests
+                .Where(r => targetSet.Contains(r.Id))
+                .Select(r => r.TermId)
+                .Distinct()
+                .ToList();
+
+            if (termIds.Count == 0)
+            {
+                return;
+            }
+
+            var terms = await _context.Terms
+                .AsNoTracking()
+                .Include(t => t.UtilityPrices)
+                .Where(t => termIds.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id);
+
+            foreach (var req in requests)
+            {
+                if (targetSet.Contains(req.Id) && terms.TryGetValue(req.TermId, out var term))
+                {
+                    req.Term = term;
+                }
+            }
+        }
+
+        private async Task HydrateRoomTermResidenciesAsync(List<Request> requests)
+        {
+            var roomIds = new HashSet<int>();
+            var termIds = new HashSet<int>();
+
+            foreach (var req in requests)
+            {
+                if (req.BedTransferRequest?.FromBed != null)
+                {
+                    roomIds.Add(req.BedTransferRequest.FromBed.RoomId);
+                    termIds.Add(req.TermId);
+                }
+
+                if (req.CheckoutRequest?.Residency?.Bed != null)
+                {
+                    roomIds.Add(req.CheckoutRequest.Residency.Bed.RoomId);
+                    termIds.Add(req.TermId);
+                }
+            }
+
+            if (roomIds.Count == 0 || termIds.Count == 0)
+            {
+                return;
+            }
+
+            var rows = await _context.Residencies
+                .AsNoTracking()
+                .Where(res => termIds.Contains(res.TermId) && roomIds.Contains(res.Bed.RoomId))
+                .Select(res => new
+                {
+                    res.Id,
+                    res.TermId,
+                    res.Status,
+                    res.BedId,
+                    RoomId = res.Bed.RoomId
+                })
+                .ToListAsync();
+
+            var bedsByRoom = rows
+                .GroupBy(x => x.RoomId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (ICollection<Bed>)g
+                        .GroupBy(x => x.BedId)
+                        .Select(bg => new Bed
+                        {
+                            Id = bg.Key,
+                            RoomId = g.Key,
+                            Residencies = bg.Select(r => new Residency
+                            {
+                                Id = r.Id,
+                                TermId = r.TermId,
+                                Status = r.Status,
+                                BedId = r.BedId
+                            }).ToList()
+                        })
+                        .ToList());
+
+            foreach (var req in requests)
+            {
+                var btRoom = req.BedTransferRequest?.FromBed?.Room;
+                if (btRoom != null && bedsByRoom.TryGetValue(btRoom.Id, out var btBeds))
+                {
+                    btRoom.Beds = btBeds;
+                }
+
+                var coRoom = req.CheckoutRequest?.Residency?.Bed?.Room;
+                if (coRoom != null && bedsByRoom.TryGetValue(coRoom.Id, out var coBeds))
+                {
+                    coRoom.Beds = coBeds;
+                }
+            }
+        }
+
+        private async Task HydrateHandoversAsync(List<Request> requests, List<int> requestIds)
+        {
+            var handovers = await _context.Handovers
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(h => h.Guard).ThenInclude(g => g.User)
+                .Include(h => h.HandoverItems).ThenInclude(hi => hi.Equipment).ThenInclude(eq => eq.Catalog)
+                .Include(h => h.HandoverItems).ThenInclude(hi => hi.HandoverPhotos)
+                .Include(h => h.Invoices)
+                .Where(h => h.RequestId.HasValue && requestIds.Contains(h.RequestId.Value))
+                .ToListAsync();
+
+            var handoverByRequest = handovers
+                .Where(h => h.RequestId.HasValue)
+                .GroupBy(h => h.RequestId!.Value)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            foreach (var req in requests)
+            {
+                if (handoverByRequest.TryGetValue(req.Id, out var handover))
+                {
+                    req.Handover = handover;
+                }
+            }
         }
 
         public async Task<Request> CreateRequestAsync(Request request)
