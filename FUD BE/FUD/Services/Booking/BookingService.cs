@@ -148,6 +148,18 @@ public class BookingService : IBookingService
         return await _bookingRepo.GetAvailableDormsAsync(term.Id, user.Gender);
     }
 
+    public async Task<List<BookingAvailableDormDto>> GetAvailableDormsAsync(int studentId, int roomTypeId)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var (period, term) = await _bookingRepo.GetOpenBookingPeriodAsync(today);
+        if (term == null) return new List<BookingAvailableDormDto>();
+
+        var user = await _bookingRepo.GetUserByIdAsync(studentId);
+        if (user == null) return new List<BookingAvailableDormDto>();
+
+        return await _bookingRepo.GetAvailableDormsAsync(term.Id, user.Gender, roomTypeId);
+    }
+
     public async Task<List<BookingAvailableBlockDto>> GetAvailableBlocksAsync(int studentId, int dormId)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
@@ -160,6 +172,18 @@ public class BookingService : IBookingService
         return await _bookingRepo.GetAvailableBlocksAsync(dormId, user.Gender, term.Id);
     }
 
+    public async Task<List<BookingAvailableBlockDto>> GetAvailableBlocksAsync(int studentId, int dormId, int roomTypeId)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var (period, term) = await _bookingRepo.GetOpenBookingPeriodAsync(today);
+        if (term == null) return new List<BookingAvailableBlockDto>();
+
+        var user = await _bookingRepo.GetUserByIdAsync(studentId);
+        if (user == null) return new List<BookingAvailableBlockDto>();
+
+        return await _bookingRepo.GetAvailableBlocksAsync(dormId, user.Gender, term.Id, roomTypeId);
+    }
+
     public async Task<List<BookingAvailableRoomDto>> GetAvailableRoomsAsync(int blockId)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
@@ -169,6 +193,15 @@ public class BookingService : IBookingService
         return await _bookingRepo.GetAvailableRoomsAsync(blockId, term.Id);
     }
 
+    public async Task<List<BookingAvailableRoomDto>> GetAvailableRoomsAsync(int blockId, int roomTypeId)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var (period, term) = await _bookingRepo.GetOpenBookingPeriodAsync(today);
+        if (term == null) return new List<BookingAvailableRoomDto>();
+
+        return await _bookingRepo.GetAvailableRoomsAsync(blockId, term.Id, roomTypeId);
+    }
+
     public async Task<List<BookingAvailableBedDto>> GetAvailableBedsAsync(int roomId)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
@@ -176,6 +209,27 @@ public class BookingService : IBookingService
         if (term == null) return new List<BookingAvailableBedDto>();
 
         return await _bookingRepo.GetAvailableBedsAsync(roomId, term.Id);
+    }
+
+    public async Task<List<BookingRoomTypePriceDto>> GetRoomTypePricesAsync()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var (period, term) = await _bookingRepo.GetOpenBookingPeriodAsync(today);
+        if (term == null) return new List<BookingRoomTypePriceDto>();
+
+        return await _bookingRepo.GetRoomTypePricesAsync(term.Id);
+    }
+
+    public async Task<List<BookingRoomTypePriceDto>> GetRoomTypePricesAsync(int studentId)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var (period, term) = await _bookingRepo.GetOpenBookingPeriodAsync(today);
+        if (term == null) return new List<BookingRoomTypePriceDto>();
+
+        var user = await _bookingRepo.GetUserByIdAsync(studentId);
+        if (user == null) return await _bookingRepo.GetRoomTypePricesAsync(term.Id);
+
+        return await _bookingRepo.GetRoomTypePricesAsync(term.Id, user.Gender);
     }
 
     public async Task<BookingRequestResponseDto> CreateBookingAsync(int studentId, CreateBookingRequestDto dto)
