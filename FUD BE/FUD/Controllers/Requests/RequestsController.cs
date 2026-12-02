@@ -199,6 +199,56 @@ namespace FUD.Controllers.Requests
         }
 
         /// <summary>
+        /// Danh sách sinh viên đã hết hạn lưu trú trong kỳ (không có Keeping / cư trú kỳ kế tiếp) để Quản lý tạo đơn Checkout
+        /// </summary>
+        [HttpGet("checkout/expired-stays")]
+        [Authorize(Roles = "Manager,Admin")]
+        public async Task<IActionResult> GetExpiredStayCheckouts()
+        {
+            try
+            {
+                var result = await _requestService.GetExpiredStayCheckoutsAsync();
+                return Ok(result);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." });
+            }
+        }
+
+        /// <summary>
+        /// Quản lý tạo đơn Checkout hàng loạt (hoặc theo danh sách chọn) cho sinh viên hết hạn lưu trú và chuyển Bảo vệ kiểm tra
+        /// </summary>
+        [HttpPost("checkout/expired-stays/bulk-create")]
+        [Authorize(Roles = "Manager,Admin")]
+        public async Task<IActionResult> BulkCreateExpiredCheckouts([FromBody] BulkCreateExpiredCheckoutDto? dto = null)
+        {
+            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userIdStr) || !int.TryParse(userIdStr, out var managerId))
+            {
+                return Unauthorized(new { message = "Không xác định được danh tính người dùng." });
+            }
+
+            try
+            {
+                var result = await _requestService.BulkCreateExpiredCheckoutsAsync(managerId, dto ?? new BulkCreateExpiredCheckoutDto());
+                return Ok(result);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." });
+            }
+        }
+
+        /// <summary>
         /// Danh sách nhiệm vụ kiểm tra trả phòng & chốt điện nước cho Bảo vệ được phân công
         /// </summary>
         [HttpGet("checkout/guard-tasks")]

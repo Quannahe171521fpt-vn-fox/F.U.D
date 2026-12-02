@@ -673,6 +673,138 @@ namespace FUD.Repositories.Requests
             }
         }
 
+        public async Task<List<Residency>> GetExpiredStayResidenciesForCheckoutAsync(DateOnly today)
+        {
+            var activeBookingStatuses = new[] { "Pending Payment", "Pending", "Approved", "Completed" };
+            var activeCheckoutStatuses = new[] { "Pending", "Approved", "Completed" };
+
+            return await _context.Residencies
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(r => r.Term)
+                .Include(r => r.Student).ThenInclude(s => s.User)
+                .Include(r => r.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(bl => bl.Dorm)
+                .Include(r => r.CheckoutRequests).ThenInclude(co => co.Request).ThenInclude(req => req.Handover)
+                .Include(r => r.CheckoutRequests).ThenInclude(co => co.AssignedGuard).ThenInclude(g => g!.User)
+                .Where(r =>
+                    (r.Term.EndDate < today || (r.PlannedCheckOutDate != null && r.PlannedCheckOutDate < today))
+                    && (
+                        // 1. Đã được BQL tạo đơn Checkout quá hạn trước đó -> giữ lại hiển thị trạng thái "Đã xử lý"
+                        r.CheckoutRequests.Any(co =>
+                            co.IsExceptionalCase
+                            && co.ExceptionNote != null
+                            && co.ExceptionNote.Contains("[EXPIRED_STAY]")
+                            && co.Request.Status != "Cancelled"
+                            && co.Request.Status != "Rejected")
+                        ||
+                        // 2. Sinh viên vẫn đang Active, chưa tự làm đơn Checkout và không có Keeping / cư trú kỳ kế tiếp trong KTX
+                        (r.Status == "Active"
+                         && !r.CheckoutRequests.Any(co => activeCheckoutStatuses.Contains(co.Request.Status))
+                         && !_context.BookingRequests.Any(b =>
+                             b.StudentId == r.StudentId
+                             && activeBookingStatuses.Contains(b.Status)
+                             && (b.KeepFromResidencyId == r.Id
+                                 || b.Term.StartDate > r.Term.EndDate
+                                 || b.Term.EndDate >= today))
+                         && !_context.Residencies.Any(res2 =>
+                             res2.StudentId == r.StudentId
+                             && res2.Id != r.Id
+                             && (res2.Status == "Active" || res2.Status == "Reserved")
+                             && res2.Term.EndDate >= today))
+                    ))
+                .OrderBy(r => r.CheckoutRequests.Any(co => activeCheckoutStatuses.Contains(co.Request.Status)) ? 1 : 0)
+                .ThenBy(r => r.Term.EndDate)
+                .ThenBy(r => r.Bed.Room.Block.Dorm.Code)
+                .ThenBy(r => r.Bed.Room.Block.Code)
+                .ThenBy(r => r.Bed.Room.RoomNumber)
+                .ThenBy(r => r.Bed.BedCode)
+                .ToListAsync();
+        }
+
+        public async Task<List<Request>> BulkCreateExpiredCheckoutRequestsAsync(
+            int managerId,
+            List<(Request Request, CheckoutRequest Checkout, RequestLog Log, List<Notification> Notifications)> entries)
+        {
+            if (entries == null || entries.Count == 0)
+            {
+                return new List<Request>();
+            }
+
+            if (!await _context.Managers.AnyAsync(m => m.UserId == managerId))
+            {
+                _context.Managers.Add(new Manager { UserId = managerId });
+                await _context.SaveChangesAsync();
+            }
+
+            var isInMemory = _context.Database.ProviderName != null
+                && _context.Database.ProviderName.Contains("InMemory", System.StringComparison.OrdinalIgnoreCase);
+
+            await using var transaction = isInMemory ? null : await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var createdRequests = new List<Request>();
+                var activeCheckoutStatuses = new[] { "Pending", "Approved", "Completed" };
+
+                foreach (var (req, co, log, notifications) in entries)
+                {
+                    var residencyStillActive = await _context.Residencies
+                        .AsNoTracking()
+                        .AnyAsync(r => r.Id == co.ResidencyId && r.Status == "Active");
+                    if (!residencyStillActive)
+                    {
+                        continue;
+                    }
+
+                    var alreadyHasCheckout = await _context.CheckoutRequests
+                        .AsNoTracking()
+                        .AnyAsync(c => c.ResidencyId == co.ResidencyId && activeCheckoutStatuses.Contains(c.Request.Status));
+                    if (alreadyHasCheckout)
+                    {
+                        continue;
+                    }
+
+                    await _context.Requests.AddAsync(req);
+                    await _context.SaveChangesAsync();
+
+                    var reqCode = $"REQ-{req.Id:D6}";
+                    co.RequestId = req.Id;
+                    log.RequestId = req.Id;
+
+                    await _context.CheckoutRequests.AddAsync(co);
+                    await _context.RequestLogs.AddAsync(log);
+
+                    if (notifications != null && notifications.Count > 0)
+                    {
+                        foreach (var notif in notifications)
+                        {
+                            notif.ReferenceId = req.Id.ToString();
+                            notif.Title = notif.Title.Replace("{REQ_CODE}", reqCode);
+                            notif.Content = notif.Content.Replace("{REQ_CODE}", reqCode);
+                        }
+                        await _context.Notifications.AddRangeAsync(notifications);
+                    }
+
+                    await _context.SaveChangesAsync();
+                    createdRequests.Add(req);
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return createdRequests;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync();
+                }
+                throw;
+            }
+        }
+
         public async Task CancelCheckoutRequestAsync(Request request, RequestLog log)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();

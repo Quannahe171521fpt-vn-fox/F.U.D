@@ -1392,6 +1392,7 @@ export interface CheckoutDetailDto {
   actualCheckOutDate?: string;
   isExceptionalCase?: boolean;
   exceptionNote?: string;
+  isExpiredStayCheckout?: boolean;
   assignedGuardId?: number;
   assignedGuardName?: string;
   assignedGuardCode?: string;
@@ -1422,6 +1423,7 @@ export interface CheckoutInspectionTaskDto {
   bedCode: string;
   expectedCheckOutDate: string;
   reason: string;
+  isExpiredStayCheckout?: boolean;
   assignedGuardId?: number;
   assignedGuardName?: string;
   previousElectricityReading: number;
@@ -1436,6 +1438,7 @@ export interface CheckoutInspectionTaskDto {
 
 export interface SubmitCheckoutInspectionPayload {
   belongingsCleared: boolean;
+  witnessConfirmed?: boolean;
   currentElectricityReading: number;
   currentWaterReading: number;
   electricityEvidenceImageUrl?: string;
@@ -1447,6 +1450,52 @@ export interface SubmitCheckoutInspectionPayload {
     description?: string;
     compensationAmount: number;
   }[];
+}
+
+export interface ExpiredStayCheckoutItemDto {
+  residencyId: number;
+  residencyCode: string;
+  residencyStatus: string;
+  studentId: number;
+  studentCode: string;
+  studentName: string;
+  studentGender: string;
+  studentPhone?: string;
+  studentEmail?: string;
+  studentAccountStatus?: string;
+  dormId: number;
+  dormName: string;
+  blockId: number;
+  blockCode: string;
+  blockName: string;
+  roomId: number;
+  roomNumber: string;
+  bedId: number;
+  bedCode: string;
+  termId: number;
+  termName: string;
+  academicYear: string;
+  termStartDate: string;
+  termEndDate: string;
+  checkInDate?: string;
+  plannedCheckOutDate?: string;
+  actualCheckOutDate?: string;
+  overdueDays: number;
+  checkoutState: 'ExpiredStay' | 'Processed' | string;
+  checkoutRequestId?: number | null;
+  checkoutRequestCode?: string | null;
+  checkoutRequestStatus?: string | null;
+  assignedGuardId?: number | null;
+  assignedGuardName?: string | null;
+  handoverCompleted: boolean;
+  createdCheckoutTime?: string | null;
+}
+
+export interface BulkCreateExpiredCheckoutResultDto {
+  createdCount: number;
+  skippedCount: number;
+  createdRequestIds: number[];
+  message: string;
 }
 
 export interface CheckoutUtilityMonthRowDto {
@@ -1714,6 +1763,27 @@ export const requestApi = {
     });
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json?.message || 'Không thể hủy đơn trả phòng');
+    return json?.data || json;
+  },
+
+  getExpiredStayCheckouts: async (): Promise<ExpiredStayCheckoutItemDto[]> => {
+    const res = await authFetch(`${BASE_URL}/requests/checkout/expired-stays`);
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể tải danh sách sinh viên hết hạn lưu trú');
+    return Array.isArray(json) ? json : json?.data || [];
+  },
+
+  bulkCreateExpiredCheckouts: async (payload?: {
+    residencyIds?: number[];
+    note?: string;
+  }): Promise<BulkCreateExpiredCheckoutResultDto> => {
+    const res = await authFetch(`${BASE_URL}/requests/checkout/expired-stays/bulk-create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể tạo đơn Checkout hết hạn lưu trú');
     return json?.data || json;
   },
 

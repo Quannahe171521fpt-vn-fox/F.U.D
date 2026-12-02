@@ -34,6 +34,7 @@ export type ManagerTab =
   | 'ew'
   | 'bookings'
   | 'keeping'
+  | 'checkouts'
   | 'checkins'
   | 'impersonate';
 
@@ -82,6 +83,7 @@ const MANAGER_TABS: readonly string[] = [
   'ew',
   'bookings',
   'keeping',
+  'checkouts',
   'checkins',
   'impersonate',
 ];

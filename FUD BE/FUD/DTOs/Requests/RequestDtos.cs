@@ -328,6 +328,7 @@ namespace FUD.DTOs.Requests
         public DateOnly? ActualCheckOutDate { get; set; }
         public bool IsExceptionalCase { get; set; }
         public string? ExceptionNote { get; set; }
+        public bool IsExpiredStayCheckout { get; set; }
         public int? AssignedGuardId { get; set; }
         public string? AssignedGuardName { get; set; }
         public string? AssignedGuardCode { get; set; }
@@ -359,6 +360,7 @@ namespace FUD.DTOs.Requests
         public string BedCode { get; set; } = string.Empty;
         public DateOnly ExpectedCheckOutDate { get; set; }
         public string Reason { get; set; } = string.Empty;
+        public bool IsExpiredStayCheckout { get; set; }
         public int? AssignedGuardId { get; set; }
         public string? AssignedGuardName { get; set; }
         public decimal PreviousElectricityReading { get; set; }
@@ -374,6 +376,7 @@ namespace FUD.DTOs.Requests
     public class SubmitCheckoutInspectionDto
     {
         public bool BelongingsCleared { get; set; }
+        public bool WitnessConfirmed { get; set; } = true;
         public decimal CurrentElectricityReading { get; set; }
         public decimal CurrentWaterReading { get; set; }
         public string? ElectricityEvidenceImageUrl { get; set; }
@@ -499,6 +502,66 @@ namespace FUD.DTOs.Requests
         public string? Description { get; set; }
         public decimal CompensationAmount { get; set; }
         public List<string> PhotoUrls { get; set; } = new();
+    }
+
+    // ==================== QUẢN LÝ CHECKOUT HẾT HẠN LƯU TRÚ ====================
+
+    public class ExpiredStayCheckoutItemDto
+    {
+        public int ResidencyId { get; set; }
+        public string ResidencyCode { get; set; } = string.Empty;
+        public string ResidencyStatus { get; set; } = string.Empty;
+        public int StudentId { get; set; }
+        public string StudentCode { get; set; } = string.Empty;
+        public string StudentName { get; set; } = string.Empty;
+        public string StudentGender { get; set; } = string.Empty;
+        public string? StudentPhone { get; set; }
+        public string? StudentEmail { get; set; }
+        public string? StudentAccountStatus { get; set; }
+
+        public int DormId { get; set; }
+        public string DormName { get; set; } = string.Empty;
+        public int BlockId { get; set; }
+        public string BlockCode { get; set; } = string.Empty;
+        public string BlockName { get; set; } = string.Empty;
+        public int RoomId { get; set; }
+        public string RoomNumber { get; set; } = string.Empty;
+        public int BedId { get; set; }
+        public string BedCode { get; set; } = string.Empty;
+
+        public int TermId { get; set; }
+        public string TermName { get; set; } = string.Empty;
+        public string AcademicYear { get; set; } = string.Empty;
+        public DateOnly TermStartDate { get; set; }
+        public DateOnly TermEndDate { get; set; }
+        public DateOnly? CheckInDate { get; set; }
+        public DateOnly? PlannedCheckOutDate { get; set; }
+        public DateOnly? ActualCheckOutDate { get; set; }
+        public int OverdueDays { get; set; }
+
+        // Trạng thái trên màn Quản lý Checkout: "ExpiredStay" (Hết hạn lưu trú) | "Processed" (Đã xử lý)
+        public string CheckoutState { get; set; } = "ExpiredStay";
+        public int? CheckoutRequestId { get; set; }
+        public string? CheckoutRequestCode { get; set; }
+        public string? CheckoutRequestStatus { get; set; }
+        public int? AssignedGuardId { get; set; }
+        public string? AssignedGuardName { get; set; }
+        public bool HandoverCompleted { get; set; }
+        public DateTime? CreatedCheckoutTime { get; set; }
+    }
+
+    public class BulkCreateExpiredCheckoutDto
+    {
+        public List<int>? ResidencyIds { get; set; }
+        public string? Note { get; set; }
+    }
+
+    public class BulkCreateExpiredCheckoutResultDto
+    {
+        public int CreatedCount { get; set; }
+        public int SkippedCount { get; set; }
+        public List<int> CreatedRequestIds { get; set; } = new();
+        public string Message { get; set; } = string.Empty;
     }
 }
 
