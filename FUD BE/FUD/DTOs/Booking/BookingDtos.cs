@@ -22,6 +22,7 @@ public class BookingAvailableDormDto
     public string DormName { get; set; } = string.Empty;
     public string DormCode { get; set; } = string.Empty;
     public int TotalAvailableBeds { get; set; }
+    public decimal? TermPrice { get; set; }
 }
 
 public class BookingAvailableBlockDto
@@ -44,6 +45,17 @@ public class BookingAvailableRoomDto
     public int BedCapacity { get; set; }
     public int FreeBeds { get; set; }
     public int BlockId { get; set; }
+    public decimal? TermPrice { get; set; }
+}
+
+public class BookingRoomTypePriceDto
+{
+    public int RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public int BedCapacity { get; set; }
+    public decimal? UnitPrice { get; set; }
+    public decimal? MaxUnitPrice { get; set; }
+    public int? TotalAvailableBeds { get; set; }
 }
 
 public class BookingAvailableBedDto

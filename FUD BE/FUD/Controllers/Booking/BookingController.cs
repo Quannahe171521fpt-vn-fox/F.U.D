@@ -46,7 +46,7 @@ public class BookingController : ControllerBase
 
     [HttpGet("available-dorms")]
     [Authorize(Roles = "Student")]
-    public async Task<IActionResult> GetAvailableDorms()
+    public async Task<IActionResult> GetAvailableDorms([FromQuery] int? roomTypeId = null)
     {
         var studentId = GetCurrentUserId();
         if (studentId == 0)
@@ -54,13 +54,15 @@ public class BookingController : ControllerBase
             return Unauthorized(ApiResponse.Fail("Không xác định được danh tính sinh viên từ token đăng nhập."));
         }
 
-        var result = await _bookingService.GetAvailableDormsAsync(studentId);
+        var result = roomTypeId.HasValue
+            ? await _bookingService.GetAvailableDormsAsync(studentId, roomTypeId.Value)
+            : await _bookingService.GetAvailableDormsAsync(studentId);
         return Ok(ApiResponse<object>.Ok(result));
     }
 
     [HttpGet("available-blocks")]
     [Authorize(Roles = "Student")]
-    public async Task<IActionResult> GetAvailableBlocks([FromQuery] int dormId)
+    public async Task<IActionResult> GetAvailableBlocks([FromQuery] int dormId, [FromQuery] int? roomTypeId = null)
     {
         var studentId = GetCurrentUserId();
         if (studentId == 0)
@@ -68,15 +70,19 @@ public class BookingController : ControllerBase
             return Unauthorized(ApiResponse.Fail("Không xác định được danh tính sinh viên từ token đăng nhập."));
         }
 
-        var result = await _bookingService.GetAvailableBlocksAsync(studentId, dormId);
+        var result = roomTypeId.HasValue
+            ? await _bookingService.GetAvailableBlocksAsync(studentId, dormId, roomTypeId.Value)
+            : await _bookingService.GetAvailableBlocksAsync(studentId, dormId);
         return Ok(ApiResponse<object>.Ok(result));
     }
 
     [HttpGet("available-rooms")]
     [Authorize(Roles = "Student")]
-    public async Task<IActionResult> GetAvailableRooms([FromQuery] int blockId)
+    public async Task<IActionResult> GetAvailableRooms([FromQuery] int blockId, [FromQuery] int? roomTypeId = null)
     {
-        var result = await _bookingService.GetAvailableRoomsAsync(blockId);
+        var result = roomTypeId.HasValue
+            ? await _bookingService.GetAvailableRoomsAsync(blockId, roomTypeId.Value)
+            : await _bookingService.GetAvailableRoomsAsync(blockId);
         return Ok(ApiResponse<object>.Ok(result));
     }
 
@@ -85,6 +91,17 @@ public class BookingController : ControllerBase
     public async Task<IActionResult> GetAvailableBeds([FromQuery] int roomId)
     {
         var result = await _bookingService.GetAvailableBedsAsync(roomId);
+        return Ok(ApiResponse<object>.Ok(result));
+    }
+
+    [HttpGet("room-type-prices")]
+    [Authorize(Roles = "Student")]
+    public async Task<IActionResult> GetRoomTypePrices()
+    {
+        var studentId = GetCurrentUserId();
+        var result = studentId > 0
+            ? await _bookingService.GetRoomTypePricesAsync(studentId)
+            : await _bookingService.GetRoomTypePricesAsync();
         return Ok(ApiResponse<object>.Ok(result));
     }
 
