@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { checkinApi, type CheckinHandoverDetail } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/checkin.css';
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -18,24 +19,34 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
   const [error, setError] = useState<string | null>(null);
   const [viewingHandover, setViewingHandover] = useState<CheckinHandoverDetail | null>(null);
 
-  const loadMyCheckins = async () => {
+  const loadMyCheckins = async (showLoadingIndicator = true) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (showLoadingIndicator) {
+        setLoading(true);
+        setError(null);
+      }
       const data = await checkinApi.getMyCheckins();
       setHandovers(data);
       // Nếu chỉ có 1 biên bản duy nhất, có thể giữ danh sách hoặc mở trực tiếp
     } catch (err: any) {
       console.error('Lỗi tải biên bản check-in:', err);
-      setError(err?.message || 'Không thể tải biên bản nhận phòng.');
+      if (showLoadingIndicator) {
+        setError(err?.message || 'Không thể tải biên bản nhận phòng.');
+      }
     } finally {
-      setLoading(false);
+      if (showLoadingIndicator) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadMyCheckins();
+    void loadMyCheckins(true);
   }, []);
+
+  useRealtimeRefresh(['Checkin'], () => {
+    void loadMyCheckins(false);
+  });
 
   const handlePrint = (handover: CheckinHandoverDetail) => {
     setViewingHandover(handover);
@@ -216,7 +227,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
           <div style={{ fontSize: '13px', marginBottom: 12 }}>{error}</div>
           <button
             type="button"
-            onClick={loadMyCheckins}
+            onClick={() => void loadMyCheckins(true)}
             style={{
               padding: '6px 14px',
               backgroundColor: '#DC2626',
@@ -270,7 +281,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
           </p>
           <button
             type="button"
-            onClick={loadMyCheckins}
+            onClick={() => void loadMyCheckins(true)}
             style={{
               padding: '8px 18px',
               backgroundColor: '#EA580C',

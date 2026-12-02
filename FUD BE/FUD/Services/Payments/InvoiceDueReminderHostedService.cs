@@ -2,6 +2,7 @@ using System.Net;
 using FUD.DTOs.Payments;
 using FUD.Infrastructure.Email;
 using FUD.Models;
+using FUD.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace FUD.Services.Payments
@@ -60,6 +61,7 @@ namespace FUD.Services.Payments
             using var scope = _scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<FudContext>();
             var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+            var realtimeDispatcher = scope.ServiceProvider.GetService<INotificationRealtimeDispatcher>();
 
             var now = DateTime.Now;
             var today = DateOnly.FromDateTime(now);
@@ -104,6 +106,7 @@ namespace FUD.Services.Payments
                 .ToDictionaryAsync(u => u.Id, cancellationToken);
 
             var addedAny = false;
+            var createdNotifications = new List<Notification>();
 
             foreach (var invoice in pendingInvoices)
             {
@@ -133,7 +136,7 @@ namespace FUD.Services.Payments
 
                 await emailSender.SendEmailAsync(user.Email, subject, htmlBody);
 
-                context.Notifications.Add(new Notification
+                var notification = new Notification
                 {
                     UserId = invoice.StudentId,
                     Channel = "InApp",
@@ -143,7 +146,9 @@ namespace FUD.Services.Payments
                     ReferenceId = key,
                     ReadFlag = false,
                     SentTime = now
-                });
+                };
+                context.Notifications.Add(notification);
+                createdNotifications.Add(notification);
 
                 context.AuditLogs.Add(new AuditLog
                 {
@@ -161,6 +166,10 @@ namespace FUD.Services.Payments
             if (addedAny)
             {
                 await context.SaveChangesAsync(cancellationToken);
+                if (realtimeDispatcher != null && createdNotifications.Count > 0)
+                {
+                    await realtimeDispatcher.PushNotificationsAsync(createdNotifications, cancellationToken);
+                }
             }
         }
     }

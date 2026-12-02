@@ -4,7 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -97,10 +97,9 @@ export const StudentViolationHistoryPage: React.FC = () => {
     loadHistory(true);
   }, [filterStatus, filterTerm]);
 
-  // Tự động polling cập nhật lịch sử vi phạm theo thời gian thực (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadHistory(false);
-  }, 5000, { immediate: false });
+  useRealtimeRefresh(['Violation', 'Request'], () => loadHistory(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const filteredHistory = history
     .filter(v => {

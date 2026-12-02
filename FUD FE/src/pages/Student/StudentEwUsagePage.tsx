@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ewApi, navigateToStudentPayment, type StudentTermOptionDto, type StudentEwReportDto, type StudentEwMonthlyRowDto } from '../../services/api';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/management.css';
 
 export const StudentEwUsagePage: React.FC = () => {
@@ -53,6 +54,20 @@ export const StudentEwUsagePage: React.FC = () => {
 
     fetchReport();
   }, [selectedTermId]);
+
+  useRealtimeRefresh(
+    ['Utility', 'Invoice'],
+    async () => {
+      if (!selectedTermId) return;
+      try {
+        const data = await ewApi.getMyUsage(selectedTermId);
+        setReport(data);
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời khi làm mới ngầm
+      }
+    },
+    { enabled: Boolean(selectedTermId) }
+  );
 
   // Gom nhóm các dòng theo Tháng - Năm để gộp ô (rowSpan)
   const groupedByMonth = React.useMemo(() => {

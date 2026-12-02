@@ -16,8 +16,9 @@ import { EwManagement } from '../pages/FacilityManagement/EwManagement';
 import { ImpersonateStudentPage } from '../pages/Manager/ImpersonateStudentPage';
 import { SharedSidebar, type SidebarSection } from './SharedSidebar';
 import type { NewsItem, EquipmentRecord, EquipmentCatalogItem } from '../types/management';
-import { equipmentApi, newsApi, violationApi, requestApi, bookingApi } from '../services/api';
+import { equipmentApi, newsApi, violationApi, requestApi, bookingApi, keepingManagerApi, checkinApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { useRealtimeRefresh } from '../utils/useRealtimeRefresh';
 import type { ManagerTab } from '../utils/notificationRouting';
 
 interface ManagerPortalProps {
@@ -63,53 +64,69 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   const [pendingViolationsCount, setPendingViolationsCount] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
+  const [pendingKeepingCount, setPendingKeepingCount] = useState(0);
+  const [pendingCheckinsCount, setPendingCheckinsCount] = useState(0);
 
-  const currentUserId = currentUser?.id;
-
-  // Polling thời gian thực kiểm tra biên bản vi phạm, đơn từ và đơn đặt phòng cần xử lý
+  // Kiểm tra số lượng mục chưa xử lý thực tế (đồng bộ realtime qua SignalR & sự kiện xử lý cục bộ)
   const checkPendingManagement = useCallback(async () => {
     try {
-      const [viols, reqs, bookings] = await Promise.all([
+      const [viols, reqs, bookings, keepings, checkins] = await Promise.all([
         violationApi.getViolations().catch(() => []),
-        requestApi.getAll({ status: 'Pending' }).catch(() => []),
+        requestApi.getAll().catch(() => []),
         bookingApi.getManagerRequests('Pending').catch(() => []),
+        keepingManagerApi.getPending().catch(() => []),
+        checkinApi.getHistory().catch(() => []),
       ]);
-      const lastSeenViolationsTime = Number(localStorage.getItem(`lastSeenManagerViols_${currentUserId || 'mgr'}`) || 0);
-      const lastSeenRequestsTime = Number(localStorage.getItem(`lastSeenManagerReqs_${currentUserId || 'mgr'}`) || 0);
-      const lastSeenBookingsTime = Number(localStorage.getItem(`lastSeenManagerBookings_${currentUserId || 'mgr'}`) || 0);
 
-      // Có biên bản vi phạm mới ghi nhận cần định mức/xét duyệt VÀ mới hơn lần xem cuối
-      const unhandledViols = viols.filter((v: any) => {
-        if (v.status !== 'Recorded') return false;
-        const time = new Date(v.occurrenceTime || 0).getTime();
-        return !lastSeenViolationsTime || time > lastSeenViolationsTime;
-      });
+      const unhandledViols = Array.isArray(viols)
+        ? viols.filter((v) => v.status === 'Recorded' && !v.finalLevel && !v.linkedRequestId)
+        : [];
       setPendingViolationsCount(unhandledViols.length);
 
-      // Có đơn yêu cầu đang chờ duyệt VÀ mới hơn lần xem cuối
-      const pendingReqs = Array.isArray(reqs) ? reqs.filter((r: any) => {
-        if (r.status !== 'Pending') return false;
-        const time = new Date(r.createdTime || 0).getTime();
-        return !lastSeenRequestsTime || time > lastSeenRequestsTime;
-      }) : [];
-      setPendingRequestsCount(pendingReqs.length);
+      const unhandledReqs = Array.isArray(reqs)
+        ? reqs.filter((r) => {
+            if (r.status === 'Pending') return true;
+            if (r.status === 'Approved') {
+              if (r.requestType === 'BedTransfer' && r.bedTransfer?.handover) return true;
+              if (r.requestType === 'Checkout' && r.checkout?.handover) return true;
+            }
+            return false;
+          })
+        : [];
+      setPendingRequestsCount(unhandledReqs.length);
 
-      // Có đơn đặt phòng đang chờ duyệt VÀ mới hơn lần xem cuối
-      const pendingBookings = Array.isArray(bookings) ? bookings.filter((b: any) => {
-        if (b.Status !== 'Pending') return false;
-        const time = new Date(b.CreatedTime || 0).getTime();
-        return !lastSeenBookingsTime || time > lastSeenBookingsTime;
-      }) : [];
+      const pendingBookings = Array.isArray(bookings)
+        ? bookings.filter((b) => b.status === 'Pending')
+        : [];
       setPendingBookingsCount(pendingBookings.length);
+
+      setPendingKeepingCount(Array.isArray(keepings) ? keepings.length : 0);
+
+      const pendingCheckins = Array.isArray(checkins)
+        ? checkins.filter(
+            (h) =>
+              h.workflowStage === 'PendingManagerTroubleshooting' ||
+              h.status === 'Draft' ||
+              h.workflowStage === 'PendingManagerCheckRecord' ||
+              (h.status === 'Completed' && !h.managerReviewedTime)
+          )
+        : [];
+      setPendingCheckinsCount(pendingCheckins.length);
     } catch (err) {
-      console.error('Lỗi khi kiểm tra thông báo vi phạm/đơn từ/đặt phòng:', err);
+      console.error('Lỗi khi kiểm tra số lượng đơn/thông báo chưa xử lý:', err);
     }
-  }, [currentUserId]);
+  }, []);
 
   useEffect(() => {
     if (!currentUser?.id) return;
     void checkPendingManagement();
   }, [currentUser?.id, activeTab, checkPendingManagement]);
+
+  useRealtimeRefresh(
+    ['Booking', 'Keeping', 'Checkin', 'Violation', 'Request', 'Invoice'],
+    checkPendingManagement,
+    { enabled: Boolean(currentUser?.id), fallbackPollingMs: 30000 }
+  );
 
   useEffect(() => {
     const onBadgesUpdated = () => { void checkPendingManagement(); };
@@ -118,17 +135,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   }, [checkPendingManagement]);
 
   const handleSelectTab = (id: string) => {
-    setActiveTab(id as any);
-    if (id === 'violations') {
-      setPendingViolationsCount(0);
-      localStorage.setItem(`lastSeenManagerViols_${currentUser?.id || 'mgr'}`, Date.now().toString());
-    } else if (id === 'requests') {
-      setPendingRequestsCount(0);
-      localStorage.setItem(`lastSeenManagerReqs_${currentUser?.id || 'mgr'}`, Date.now().toString());
-    } else if (id === 'bookings') {
-      setPendingBookingsCount(0);
-      localStorage.setItem(`lastSeenManagerBookings_${currentUser?.id || 'mgr'}`, Date.now().toString());
-    }
+    setActiveTab(id as ManagerTab);
   };
 
   // Fetch data from database via backend – run all in parallel
@@ -379,7 +386,12 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
     },
     {
       label: 'QUẢN TRỊ VI PHẠM & ĐƠN TỪ',
-      badgeCount: pendingViolationsCount + pendingRequestsCount + pendingBookingsCount,
+      badgeCount:
+        pendingBookingsCount +
+        pendingKeepingCount +
+        pendingCheckinsCount +
+        pendingViolationsCount +
+        pendingRequestsCount,
       items: [
         {
           id: 'bookings',
@@ -391,12 +403,13 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           id: 'keeping',
           name: 'Duyệt giữ phòng',
           counter: 'Giữ chỗ kỳ kế tiếp',
-          badgeCount: pendingBookingsCount,
+          badgeCount: pendingKeepingCount,
         },
         {
           id: 'checkins',
           name: 'Hậu kiểm Check-in',
           counter: 'Troubleshooting & Check record',
+          badgeCount: pendingCheckinsCount,
         },
         {
           id: 'violations',

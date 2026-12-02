@@ -200,7 +200,8 @@ namespace FUD.Services.Violations
                     "Biên bản vi phạm mới",
                     $"Bảo vệ vừa lập {violationsToCreate.Count} biên bản vi phạm ({codes}).",
                     "Violation",
-                    violationsToCreate[0].Id.ToString());
+                    violationsToCreate[0].Id.ToString(),
+                    skipEmail: true);
 
                 var managerEmails = await _violationRepo.GetManagerEmailsAsync();
                 foreach (var mEmail in managerEmails)
@@ -222,7 +223,8 @@ namespace FUD.Services.Violations
                         $"Thông báo biên bản vi phạm {v.Code}",
                         $"Bạn vừa bị lập biên bản vi phạm {v.Code}. Bạn có 24 giờ để gửi đơn khiếu nại nếu chưa đồng ý.",
                         "Violation",
-                        v.Id.ToString());
+                        v.Id.ToString(),
+                        skipEmail: true);
 
                     if (studentEmails.TryGetValue(v.StudentId, out var studentEmail) &&
                         !string.IsNullOrWhiteSpace(studentEmail))
@@ -467,7 +469,8 @@ namespace FUD.Services.Violations
                         $"Biên bản vi phạm {violation.Code} đã được bác bỏ",
                         $"Ban Quản lý đã bác bỏ biên bản {violation.Code}. Lý do: {request.ManagerNote}",
                         "Violation",
-                        violation.Id.ToString());
+                        violation.Id.ToString(),
+                        skipEmail: true);
                 }
 
                 // Gửi email thông báo bác bỏ cho sinh viên
@@ -508,7 +511,8 @@ namespace FUD.Services.Violations
                     $"Thông báo xử lý vi phạm {violation.Code}",
                     $"Hành vi: {updated?.ViolationType?.Name}. Mức độ đánh giá: {request.InitialLevel}. Bạn có 24 giờ để gửi đơn khiếu nại nếu chưa đồng ý.",
                     "Violation",
-                    violation.Id.ToString());
+                    violation.Id.ToString(),
+                    skipEmail: true);
             }
 
             // Gửi email thông báo quyết định xử lý vi phạm cho sinh viên
@@ -556,7 +560,8 @@ namespace FUD.Services.Violations
                     "Tài khoản nội trú đã được mở khóa",
                     note ?? "Ban Quản lý đã mở khóa quyền nội trú & đặt phòng của bạn.",
                     "Violation",
-                    studentId.ToString());
+                    studentId.ToString(),
+                    skipEmail: true);
             }
 
             if (!string.IsNullOrWhiteSpace(studentUser.Email))

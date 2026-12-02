@@ -31,15 +31,18 @@ public class InAppNotificationService : IInAppNotificationService
     private readonly INotificationRepository _repo;
     private readonly INotificationService _emailService;
     private readonly ILogger<InAppNotificationService> _logger;
+    private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
 
     public InAppNotificationService(
         INotificationRepository repo,
         INotificationService emailService,
-        ILogger<InAppNotificationService> logger)
+        ILogger<InAppNotificationService> logger,
+        INotificationRealtimeDispatcher? realtimeDispatcher = null)
     {
         _repo = repo;
         _emailService = emailService;
         _logger = logger;
+        _realtimeDispatcher = realtimeDispatcher;
     }
 
     public async Task<NotificationListResponseDto> GetMyNotificationsAsync(
@@ -70,6 +73,7 @@ public class InAppNotificationService : IInAppNotificationService
             {
                 "news" => "News",
                 "booking" => "Booking",
+                "keeping" => "Keeping",
                 "request" => "Request",
                 "violation" => "Violation",
                 "checkin" => "Checkin",
@@ -114,6 +118,11 @@ public class InAppNotificationService : IInAppNotificationService
             throw new KeyNotFoundException("Không tìm thấy thông báo.");
         }
 
+        if (_realtimeDispatcher != null)
+        {
+            await TryPushUnreadCountAsync(userId, unreadCount);
+        }
+
         return new MarkNotificationReadResponseDto
         {
             Id = entity.Id,
@@ -126,6 +135,11 @@ public class InAppNotificationService : IInAppNotificationService
     public async Task<MarkAllReadResponseDto> MarkAllAsReadAsync(int userId)
     {
         var marked = await _repo.MarkAllAsReadAsync(userId, DateTime.UtcNow);
+        if (_realtimeDispatcher != null)
+        {
+            await TryPushUnreadCountAsync(userId, 0);
+        }
+
         return new MarkAllReadResponseDto
         {
             MarkedCount = marked,
@@ -198,6 +212,22 @@ public class InAppNotificationService : IInAppNotificationService
             return;
         }
 
+        if (_realtimeDispatcher != null)
+        {
+            try
+            {
+                await _realtimeDispatcher.PushNotificationsAsync(entities);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Không thể đẩy thông báo realtime '{Title}' cho {Count} người dùng",
+                    safeTitle,
+                    targetIds.Count);
+            }
+        }
+
         if (!skipEmail && !string.IsNullOrWhiteSpace(safeRefType) && EmailEnabledReferenceTypes.Contains(safeRefType))
         {
             await SendNotificationEmailsAsync(targetIds, safeTitle, safeContent);
@@ -206,7 +236,8 @@ public class InAppNotificationService : IInAppNotificationService
 
     public async Task NotifyRolesAsync(
         IEnumerable<string> roles, string title, string? content,
-        string? referenceType = null, string? referenceId = null)
+        string? referenceType = null, string? referenceId = null,
+        bool skipEmail = false)
     {
         var roleList = roles
             .Where(r => !string.IsNullOrWhiteSpace(r))
@@ -221,7 +252,7 @@ public class InAppNotificationService : IInAppNotificationService
         try
         {
             var userIds = await _repo.GetActiveUserIdsByRolesAsync(roleList);
-            await NotifyUsersAsync(userIds, title, content, referenceType, referenceId);
+            await NotifyUsersAsync(userIds, title, content, referenceType, referenceId, skipEmail);
         }
         catch (Exception ex)
         {
@@ -292,6 +323,27 @@ public class InAppNotificationService : IInAppNotificationService
                 "Không thể gửi email thông báo '{Title}' cho {Count} người dùng",
                 title,
                 userIds.Count);
+        }
+    }
+
+    private async Task TryPushUnreadCountAsync(int userId, int unreadCount)
+    {
+        if (_realtimeDispatcher == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _realtimeDispatcher.PushUnreadCountAsync(userId, unreadCount);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Không thể đồng bộ unreadCount={UnreadCount} qua SignalR cho UserId={UserId}",
+                unreadCount,
+                userId);
         }
     }
 

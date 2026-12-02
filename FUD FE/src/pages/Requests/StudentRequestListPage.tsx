@@ -6,7 +6,7 @@ import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { INVOICE_STATUS_META, INVOICE_TYPE_META } from '../Payment/ChoosePaidItemPage';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -54,9 +54,9 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
     loadMyRequests(true);
   }, []);
 
-  useIdleAwarePolling(() => {
-    void loadMyRequests(false);
-  }, 15000);
+  useRealtimeRefresh(['Request', 'Invoice'], () => loadMyRequests(false), {
+    fallbackPollingMs: 30000,
+  });
 
   const filteredRequests = requests.filter(r => {
     if (filterType && r.requestType !== filterType) return false;

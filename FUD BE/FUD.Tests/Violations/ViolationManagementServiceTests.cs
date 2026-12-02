@@ -8,6 +8,7 @@ using FUD.Infrastructure.Email;
 using FUD.Infrastructure.Storage;
 using FUD.Models;
 using FUD.Repositories.Interfaces.Violations;
+using FUD.Services.Interfaces;
 using FUD.Services.Violations;
 using Moq;
 using Xunit;
@@ -418,5 +419,54 @@ public class ViolationManagementServiceTests
         capturedBody.Should().Contain("&lt;script&gt;alert(1)&lt;/script&gt;");
         capturedBody.Should().NotContain("<img src=x onerror=alert(2)>");
         capturedBody.Should().NotContain("<script>alert(1)</script>");
+    }
+
+    [Fact]
+    public async Task EvaluateAndUnsuspend_PassSkipEmailTrueToInAppNotificationService()
+    {
+        var inAppMock = new Mock<IInAppNotificationService>();
+        var sut = new ViolationService(
+            _violationRepoMock.Object,
+            _fileStorageMock.Object,
+            _emailSenderMock.Object,
+            inAppMock.Object);
+
+        var studentUser = new User { Id = 108, FullName = "Student Test", Email = "se108@fpt.edu.vn", AccountStatus = "Suspended" };
+        var student = new Student { UserId = 108, User = studentUser };
+        var recordedViolation = new Violation
+        {
+            Id = 201,
+            Code = "VIO-201",
+            StudentId = 108,
+            Student = student,
+            ViolationType = new ViolationType { Id = 1, Name = "Ồn ào" },
+            Status = "Recorded",
+            OccurrenceTime = DateTime.UtcNow,
+            ViolationEvidences = new List<ViolationEvidence>()
+        };
+        var dismissedViolation = new Violation
+        {
+            Id = 202,
+            Code = "VIO-202",
+            StudentId = 108,
+            Student = student,
+            Status = "Recorded",
+            OccurrenceTime = DateTime.UtcNow,
+            ViolationEvidences = new List<ViolationEvidence>()
+        };
+
+        _violationRepoMock.Setup(r => r.GetViolationByIdAsync(201)).ReturnsAsync(recordedViolation);
+        _violationRepoMock.Setup(r => r.GetViolationByIdAsync(202)).ReturnsAsync(dismissedViolation);
+        _violationRepoMock.Setup(r => r.UpdateViolationAsync(It.IsAny<Violation>())).Returns(Task.CompletedTask);
+        _violationRepoMock.Setup(r => r.GetUserByIdAsync(108)).ReturnsAsync(studentUser);
+        _violationRepoMock.Setup(r => r.UpdateUserAsync(It.IsAny<User>())).Returns(Task.CompletedTask);
+
+        await sut.EvaluateViolationAsync(201, 2, new EvaluateViolationRequestDto { InitialLevel = "Cảnh cáo" });
+        await sut.EvaluateViolationAsync(202, 2, new EvaluateViolationRequestDto { InitialLevel = "Bác bỏ", ManagerNote = "Thiếu chứng cứ" });
+        await sut.UnsuspendStudentAsync(108, 2, "Hoàn thành kỷ luật");
+
+        inAppMock.Verify(n => n.NotifyUserAsync(108, It.Is<string>(t => t.Contains("VIO-201")), It.IsAny<string?>(), "Violation", "201", true), Times.Once);
+        inAppMock.Verify(n => n.NotifyUserAsync(108, It.Is<string>(t => t.Contains("VIO-202")), It.IsAny<string?>(), "Violation", "202", true), Times.Once);
+        inAppMock.Verify(n => n.NotifyUserAsync(108, It.Is<string>(t => t.Contains("mở khóa")), It.IsAny<string?>(), "Violation", "108", true), Times.Once);
     }
 }

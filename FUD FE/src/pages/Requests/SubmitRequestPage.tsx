@@ -8,7 +8,7 @@ import {
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
-import { useIdleAwarePolling } from '../../utils/useIdleAwarePolling';
+import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
@@ -245,10 +245,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     }
   };
 
-  // Polling mỗi 5 giây để đồng bộ danh sách biên bản có thể khiếu nại (tạm dừng khi ẩn tab hoặc idle)
-  useIdleAwarePolling(() => {
-    void loadViolationsForAppeal();
-  }, 5000, { enabled: requestType === 'Complaint', immediate: false });
+  useRealtimeRefresh(
+    ['Request', 'Violation', 'Invoice'],
+    () => loadViolationsForAppeal(),
+    { enabled: requestType === 'Complaint', fallbackPollingMs: 30000 }
+  );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
