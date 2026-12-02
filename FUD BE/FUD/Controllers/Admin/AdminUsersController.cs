@@ -184,6 +184,70 @@ public class AdminUsersController : ControllerBase
         }
     }
 
+    // ─────────────────────────────────────────────
+    // GET /api/admin/users/import/template — Tải file Excel mẫu (OR-04 / UC34)
+    // ─────────────────────────────────────────────
+    [HttpGet("import/template")]
+    public IActionResult DownloadImportTemplate()
+    {
+        var bytes = _accountService.GenerateImportTemplateExcel();
+        return File(
+            bytes,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "FUD_Account_Import_Template.xlsx");
+    }
+
+    // ─────────────────────────────────────────────
+    // POST /api/admin/users/import/preview — Upload Excel/CSV & Xem trước kết quả kiểm tra (OR-04 / UC34)
+    // ─────────────────────────────────────────────
+    [HttpPost("import/preview")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<IActionResult> PreviewImport([FromForm] Microsoft.AspNetCore.Http.IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(ApiResponse.Fail("Vui lòng chọn file Excel (.xlsx) hoặc CSV (.csv) để tải lên."));
+
+        if (file.Length > 10 * 1024 * 1024)
+            return BadRequest(ApiResponse.Fail("Invalid file format or template. Please use the standard template (max 10 MB)."));
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var preview = await _accountService.PreviewBatchImportAsync(stream, file.FileName);
+            var msg = preview.ErrorRows > 0
+                ? $"{preview.ErrorRows} row(s) contain errors. You can import valid rows only or fix the file and upload again."
+                : $"Đã kiểm tra {preview.TotalRows} dòng dữ liệu: tất cả đều hợp lệ.";
+            return Ok(ApiResponse<object>.Ok(preview, msg));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message));
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    // POST /api/admin/users/import/confirm — Bỏ qua dòng lỗi, nhập các dòng hợp lệ & Xem màn hình hoàn tất (OR-04 / UC34)
+    // ─────────────────────────────────────────────
+    [HttpPost("import/confirm")]
+    public async Task<IActionResult> ConfirmImport([FromBody] BatchImportConfirmRequestDto dto)
+    {
+        var adminId = GetCurrentAdminId();
+        if (adminId == null)
+            return Unauthorized(ApiResponse.Fail("Token không hợp lệ"));
+
+        try
+        {
+            var result = await _accountService.ConfirmBatchImportAsync(dto, adminId.Value);
+            return Ok(ApiResponse<object>.Ok(
+                result,
+                $"Đã nhập thành công {result.CreatedCount} tài khoản hợp lệ (bỏ qua {result.SkippedCount} dòng lỗi)."));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message));
+        }
+    }
+
     /// <summary>Lấy Id của Admin đang đăng nhập tời JWT.</summary>
     private int? GetCurrentAdminId()
     {

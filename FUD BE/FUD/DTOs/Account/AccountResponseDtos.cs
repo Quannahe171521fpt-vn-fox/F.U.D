@@ -85,3 +85,38 @@ public class RoleChangeHistoryDto
 
     public DateTime ChangedAt { get; set; }
 }
+
+/// <summary>Kết quả kiểm tra từng dòng khi xem trước file Excel/CSV (OR-04 / UC34).</summary>
+public class BatchImportPreviewRowDto
+{
+    public int RowNumber { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string? Gender { get; set; }
+    public string Role { get; set; } = string.Empty;
+    public string? Password { get; set; }
+    public bool IsValid { get; set; }
+    public List<string> Errors { get; set; } = new List<string>();
+}
+
+/// <summary>Phản hồi bước Xem trước kết quả kiểm tra file Excel/CSV (POST /api/admin/users/import/preview).</summary>
+public class BatchImportPreviewResponseDto
+{
+    public string FileName { get; set; } = string.Empty;
+    public int TotalRows { get; set; }
+    public int ValidRows { get; set; }
+    public int ErrorRows { get; set; }
+    public List<BatchImportPreviewRowDto> Rows { get; set; } = new List<BatchImportPreviewRowDto>();
+}
+
+/// <summary>Phản hồi bước Hoàn tất nhập tài khoản hàng loạt (POST /api/admin/users/import/confirm).</summary>
+public class BatchImportConfirmResponseDto
+{
+    public int TotalRows { get; set; }
+    public int CreatedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public List<AccountDto> CreatedAccounts { get; set; } = new List<AccountDto>();
+    public List<BatchImportPreviewRowDto> SkippedRows { get; set; } = new List<BatchImportPreviewRowDto>();
+}

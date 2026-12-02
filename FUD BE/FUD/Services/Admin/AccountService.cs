@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using ClosedXML.Excel;
 using FUD.Common;
 using FUD.DTOs.Account;
 using FUD.Infrastructure.Auth;
@@ -479,6 +483,549 @@ public class AccountService : IAccountService
 
         var updated = await _accountRepo.GetByIdAsync(userId);
         return MapToDto(updated ?? user);
+    }
+
+    // ─────────────────────────────────────────────
+    // BATCH IMPORT ACCOUNTS FROM EXCEL / CSV (OR-04 / UC34)
+    // ─────────────────────────────────────────────
+
+    private static readonly Regex BatchUsernameRegex = new(@"^[a-zA-Z0-9._\-]+$", RegexOptions.Compiled);
+    private static readonly Regex BatchEmailRegex = new(@"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$", RegexOptions.Compiled);
+    private static readonly Regex BatchPhoneRegex = new(@"^[0-9+\-\s]*$", RegexOptions.Compiled);
+
+    public byte[] GenerateImportTemplateExcel()
+    {
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("Accounts");
+
+        var headers = new[]
+        {
+            "Username",
+            "FullName",
+            "Email",
+            "Role",
+            "Gender",
+            "Phone",
+            "Password"
+        };
+
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var cell = ws.Cell(1, i + 1);
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#EA580C");
+            cell.Style.Font.FontColor = XLColor.White;
+        }
+
+        // Dòng mẫu hợp lệ 1 (Sinh viên)
+        ws.Cell(2, 1).Value = "he180001";
+        ws.Cell(2, 2).Value = "Nguyen Van An";
+        ws.Cell(2, 3).Value = "annvhe180001@fpt.edu.vn";
+        ws.Cell(2, 4).Value = "Student";
+        ws.Cell(2, 5).Value = "Male";
+        ws.Cell(2, 6).Value = "0901234567";
+        ws.Cell(2, 7).Value = "Fpt@2026";
+
+        // Dòng mẫu hợp lệ 2 (Sinh viên Nữ)
+        ws.Cell(3, 1).Value = "he180002";
+        ws.Cell(3, 2).Value = "Tran Thi Binh";
+        ws.Cell(3, 3).Value = "binhtthe180002@fpt.edu.vn";
+        ws.Cell(3, 4).Value = "Student";
+        ws.Cell(3, 5).Value = "Female";
+        ws.Cell(3, 6).Value = "0912345678";
+        ws.Cell(3, 7).Value = "Fpt@2026";
+
+        // Dòng mẫu hợp lệ 3 (Bảo vệ)
+        ws.Cell(4, 1).Value = "guard_dom_a";
+        ws.Cell(4, 2).Value = "Le Van Cuong";
+        ws.Cell(4, 3).Value = "cuonglv_guard@fpt.edu.vn";
+        ws.Cell(4, 4).Value = "Guard";
+        ws.Cell(4, 5).Value = "Male";
+        ws.Cell(4, 6).Value = "0987654321";
+        ws.Cell(4, 7).Value = "Fpt@2026";
+
+        ws.Columns().AdjustToContents();
+
+        using var ms = new MemoryStream();
+        workbook.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public async Task<BatchImportPreviewResponseDto> PreviewBatchImportAsync(Stream fileStream, string fileName)
+    {
+        if (fileStream == null)
+            throw new InvalidOperationException("Invalid file format or template. Please use the standard template (max 10 MB).");
+
+        var ext = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
+        if (ext != ".xlsx" && ext != ".csv")
+            throw new InvalidOperationException("Invalid file format or template. Please use the standard template (.xlsx or .csv, max 10 MB).");
+
+        List<BatchImportAccountRowDto> rawRows;
+        try
+        {
+            rawRows = ext == ".csv"
+                ? ParseCsvRows(fileStream)
+                : ParseExcelRows(fileStream);
+        }
+        catch (InvalidOperationException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Lỗi đọc file import tài khoản {FileName}", fileName);
+            throw new InvalidOperationException("Invalid file format or template. Please use the standard template (max 10 MB).");
+        }
+
+        if (rawRows.Count == 0)
+            throw new InvalidOperationException("File không chứa dòng dữ liệu nào. Vui lòng nhập ít nhất 1 dòng tài khoản vào file mẫu.");
+
+        var previewRows = new List<BatchImportPreviewRowDto>();
+        var seenUsernames = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var seenEmails = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in rawRows)
+        {
+            var errors = new List<string>();
+            var username = (raw.Username ?? string.Empty).Trim();
+            var fullName = (raw.FullName ?? string.Empty).Trim();
+            var email = (raw.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var phone = string.IsNullOrWhiteSpace(raw.Phone) ? null : raw.Phone.Trim();
+            var normalizedGender = NormalizeGender(raw.Gender, out var genderValid);
+            var normalizedRole = NormalizeRole(raw.Role, out var roleValid);
+            var password = string.IsNullOrWhiteSpace(raw.Password) ? "Fpt@2026" : raw.Password.Trim();
+
+            // 1. Validate Username
+            if (string.IsNullOrWhiteSpace(username))
+                errors.Add("Thiếu Mã định danh / Username");
+            else if (username.Length > 50)
+                errors.Add("Username vượt quá 50 ký tự");
+            else if (!BatchUsernameRegex.IsMatch(username))
+                errors.Add("Username chỉ được chứa chữ, số và ký tự . _ -");
+
+            // 2. Validate FullName
+            if (string.IsNullOrWhiteSpace(fullName))
+                errors.Add("Thiếu Họ và tên");
+            else if (fullName.Length > 100)
+                errors.Add("Họ tên vượt quá 100 ký tự");
+
+            // 3. Validate Email
+            if (string.IsNullOrWhiteSpace(email))
+                errors.Add("Thiếu Email");
+            else if (email.Length > 100 || !BatchEmailRegex.IsMatch(email))
+                errors.Add("Email không đúng định dạng");
+
+            // 4. Validate Role
+            if (!roleValid)
+                errors.Add($"Vai trò '{raw.Role}' không hợp lệ (chỉ chấp nhận Student, Manager, Guard, Admin)");
+
+            // 5. Validate Gender
+            if (!genderValid)
+                errors.Add($"Giới tính '{raw.Gender}' không hợp lệ (chỉ chấp nhận Male/Nam hoặc Female/Nữ)");
+
+            // 6. Validate Phone
+            if (!string.IsNullOrEmpty(phone) && (phone.Length > 20 || !BatchPhoneRegex.IsMatch(phone)))
+                errors.Add("Số điện thoại không hợp lệ");
+
+            // 7. Validate Password
+            if (password.Length < 8 || !Regex.IsMatch(password, "[A-Z]") || !Regex.IsMatch(password, "[a-z]") || !Regex.IsMatch(password, "[0-9]"))
+                errors.Add("Mật khẩu phải tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số");
+
+            // 8. Kiểm tra trùng lặp ngay trong file
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                if (seenUsernames.TryGetValue(username, out var firstRow))
+                    errors.Add($"Trùng Username '{username}' với dòng #{firstRow} trong file");
+                else
+                    seenUsernames[username] = raw.RowNumber;
+            }
+
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                if (seenEmails.TryGetValue(email, out var firstEmailRow))
+                    errors.Add($"Trùng Email '{email}' với dòng #{firstEmailRow} trong file");
+                else
+                    seenEmails[email] = raw.RowNumber;
+            }
+
+            // 9. Kiểm tra trùng lặp trong CSDL
+            if (errors.Count == 0)
+            {
+                var existsInDb = await _accountRepo.ExistsByUsernameOrEmailAsync(username, email);
+                if (existsInDb)
+                    errors.Add($"Username '{username}' hoặc Email '{email}' đã tồn tại trong hệ thống");
+            }
+
+            previewRows.Add(new BatchImportPreviewRowDto
+            {
+                RowNumber = raw.RowNumber,
+                Username = username,
+                FullName = fullName,
+                Email = email,
+                Phone = phone,
+                Gender = normalizedGender,
+                Role = normalizedRole,
+                Password = password,
+                IsValid = errors.Count == 0,
+                Errors = errors
+            });
+        }
+
+        var validCount = previewRows.Count(r => r.IsValid);
+        var errorCount = previewRows.Count - validCount;
+
+        return new BatchImportPreviewResponseDto
+        {
+            FileName = fileName ?? "accounts.xlsx",
+            TotalRows = previewRows.Count,
+            ValidRows = validCount,
+            ErrorRows = errorCount,
+            Rows = previewRows
+        };
+    }
+
+    public async Task<BatchImportConfirmResponseDto> ConfirmBatchImportAsync(BatchImportConfirmRequestDto dto, int adminUserId)
+    {
+        if (dto == null || dto.Rows == null || dto.Rows.Count == 0)
+            throw new InvalidOperationException("Không có dòng dữ liệu hợp lệ nào để nhập vào hệ thống.");
+
+        var createdAccounts = new List<AccountDto>();
+        var skippedRows = new List<BatchImportPreviewRowDto>();
+
+        foreach (var row in dto.Rows)
+        {
+            var username = (row.Username ?? string.Empty).Trim();
+            var fullName = (row.FullName ?? string.Empty).Trim();
+            var email = (row.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var normalizedRole = NormalizeRole(row.Role, out var roleValid);
+            var normalizedGender = NormalizeGender(row.Gender, out var genderValid);
+            var password = string.IsNullOrWhiteSpace(row.Password) ? "Fpt@2026" : row.Password.Trim();
+
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email) || !roleValid || !genderValid)
+            {
+                if (!dto.SkipInvalidRows)
+                    throw new InvalidOperationException($"Dòng #{row.RowNumber} ({username}) chứa dữ liệu không hợp lệ.");
+
+                skippedRows.Add(new BatchImportPreviewRowDto
+                {
+                    RowNumber = row.RowNumber,
+                    Username = username,
+                    FullName = fullName,
+                    Email = email,
+                    Phone = row.Phone,
+                    Gender = normalizedGender,
+                    Role = normalizedRole,
+                    IsValid = false,
+                    Errors = new List<string> { "Dữ liệu dòng không hợp lệ khi xác nhận nhập" }
+                });
+                continue;
+            }
+
+            try
+            {
+                var created = await CreateAsync(new CreateAccountDto
+                {
+                    Username = username,
+                    FullName = fullName,
+                    Email = email,
+                    Password = password,
+                    Phone = row.Phone,
+                    Gender = normalizedGender,
+                    Roles = new List<string> { normalizedRole }
+                }, adminUserId);
+
+                createdAccounts.Add(created);
+            }
+            catch (Exception ex)
+            {
+                if (!dto.SkipInvalidRows)
+                    throw;
+
+                skippedRows.Add(new BatchImportPreviewRowDto
+                {
+                    RowNumber = row.RowNumber,
+                    Username = username,
+                    FullName = fullName,
+                    Email = email,
+                    Phone = row.Phone,
+                    Gender = normalizedGender,
+                    Role = normalizedRole,
+                    IsValid = false,
+                    Errors = new List<string> { ex.Message }
+                });
+            }
+        }
+
+        var totalSkipped = Math.Max(dto.SkippedErrorRows, 0) + skippedRows.Count;
+        var totalRows = dto.TotalScannedRows > 0
+            ? dto.TotalScannedRows
+            : createdAccounts.Count + totalSkipped;
+
+        _logger.LogInformation("Admin {AdminId} đã hoàn tất Batch Import tài khoản (OR-04): Tạo mới {CreatedCount}, Bỏ qua {SkippedCount}",
+            adminUserId, createdAccounts.Count, totalSkipped);
+
+        return new BatchImportConfirmResponseDto
+        {
+            TotalRows = totalRows,
+            CreatedCount = createdAccounts.Count,
+            SkippedCount = totalSkipped,
+            CreatedAccounts = createdAccounts,
+            SkippedRows = skippedRows
+        };
+    }
+
+    private static List<BatchImportAccountRowDto> ParseExcelRows(Stream stream)
+    {
+        using var workbook = new XLWorkbook(stream);
+        var ws = workbook.Worksheets.FirstOrDefault()
+                 ?? throw new InvalidOperationException("Invalid file format or template. Please use the standard template (max 10 MB).");
+
+        var lastRowUsed = ws.LastRowUsed()?.RowNumber() ?? 0;
+        var lastColUsed = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
+        if (lastRowUsed < 1 || lastColUsed < 3)
+            throw new InvalidOperationException("Invalid file format or template. Please use the standard template (max 10 MB).");
+
+        var colMap = MapHeaderColumns(
+            Enumerable.Range(1, lastColUsed)
+                .Select(c => ws.Cell(1, c).GetString()?.Trim() ?? string.Empty)
+                .ToList());
+
+        var rows = new List<BatchImportAccountRowDto>();
+        for (var r = 2; r <= lastRowUsed; r++)
+        {
+            var username = GetExcelCell(ws, r, colMap.UsernameCol);
+            var fullName = GetExcelCell(ws, r, colMap.FullNameCol);
+            var email = GetExcelCell(ws, r, colMap.EmailCol);
+            var role = GetExcelCell(ws, r, colMap.RoleCol);
+            var gender = GetExcelCell(ws, r, colMap.GenderCol);
+            var phone = GetExcelCell(ws, r, colMap.PhoneCol);
+            var password = GetExcelCell(ws, r, colMap.PasswordCol);
+
+            if (string.IsNullOrWhiteSpace(username) &&
+                string.IsNullOrWhiteSpace(fullName) &&
+                string.IsNullOrWhiteSpace(email) &&
+                string.IsNullOrWhiteSpace(role))
+            {
+                continue;
+            }
+
+            rows.Add(new BatchImportAccountRowDto
+            {
+                RowNumber = r,
+                Username = username,
+                FullName = fullName,
+                Email = email,
+                Role = string.IsNullOrWhiteSpace(role) ? "Student" : role,
+                Gender = string.IsNullOrWhiteSpace(gender) ? "Male" : gender,
+                Phone = phone,
+                Password = password
+            });
+        }
+
+        return rows;
+    }
+
+    private static string GetExcelCell(IXLWorksheet ws, int row, int col)
+    {
+        if (col <= 0) return string.Empty;
+        return ws.Cell(row, col).GetString()?.Trim() ?? string.Empty;
+    }
+
+    private static List<BatchImportAccountRowDto> ParseCsvRows(Stream stream)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var content = reader.ReadToEnd();
+        var lines = content
+            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+            .ToList();
+
+        if (lines.Count == 0 || string.IsNullOrWhiteSpace(lines[0]))
+            throw new InvalidOperationException("Invalid file format or template. Please use the standard template (max 10 MB).");
+
+        var headerCells = SplitCsvLine(lines[0]);
+        var colMap = MapHeaderColumns(headerCells);
+
+        var rows = new List<BatchImportAccountRowDto>();
+        for (var i = 1; i < lines.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i])) continue;
+            var cells = SplitCsvLine(lines[i]);
+            string CellAt(int col) => col > 0 && col <= cells.Count ? cells[col - 1].Trim() : string.Empty;
+
+            var username = CellAt(colMap.UsernameCol);
+            var fullName = CellAt(colMap.FullNameCol);
+            var email = CellAt(colMap.EmailCol);
+            var role = CellAt(colMap.RoleCol);
+            var gender = CellAt(colMap.GenderCol);
+            var phone = CellAt(colMap.PhoneCol);
+            var password = CellAt(colMap.PasswordCol);
+
+            if (string.IsNullOrWhiteSpace(username) &&
+                string.IsNullOrWhiteSpace(fullName) &&
+                string.IsNullOrWhiteSpace(email) &&
+                string.IsNullOrWhiteSpace(role))
+            {
+                continue;
+            }
+
+            rows.Add(new BatchImportAccountRowDto
+            {
+                RowNumber = i + 1,
+                Username = username,
+                FullName = fullName,
+                Email = email,
+                Role = string.IsNullOrWhiteSpace(role) ? "Student" : role,
+                Gender = string.IsNullOrWhiteSpace(gender) ? "Male" : gender,
+                Phone = phone,
+                Password = password
+            });
+        }
+
+        return rows;
+    }
+
+    private static List<string> SplitCsvLine(string line)
+    {
+        var result = new List<string>();
+        var sb = new StringBuilder();
+        var inQuotes = false;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (c == '"')
+            {
+                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    sb.Append('"');
+                    i++;
+                }
+                else
+                {
+                    inQuotes = !inQuotes;
+                }
+            }
+            else if (c == ',' && !inQuotes)
+            {
+                result.Add(sb.ToString());
+                sb.Clear();
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        result.Add(sb.ToString());
+        return result;
+    }
+
+    private sealed record HeaderColumnMap(
+        int UsernameCol,
+        int FullNameCol,
+        int EmailCol,
+        int RoleCol,
+        int GenderCol,
+        int PhoneCol,
+        int PasswordCol);
+
+    private static HeaderColumnMap MapHeaderColumns(List<string> headers)
+    {
+        int FindCol(params string[] aliases)
+        {
+            for (var i = 0; i < headers.Count; i++)
+            {
+                var h = (headers[i] ?? string.Empty).Trim().Replace(" ", "").Replace("_", "").ToLowerInvariant();
+                if (aliases.Any(a => h == a || h.Contains(a)))
+                    return i + 1;
+            }
+            return -1;
+        }
+
+        var usernameCol = FindCol("username", "code", "studentcode", "identificationcode", "mssv", "madinhdanh");
+        var fullNameCol = FindCol("fullname", "name", "hoten", "hovaten");
+        var emailCol = FindCol("email", "mail");
+        var roleCol = FindCol("role", "roles", "systemrole", "vaitro");
+        var genderCol = FindCol("gender", "sex", "gioitinh");
+        var phoneCol = FindCol("phone", "phonenumber", "sdt", "sodienthoai");
+        var passwordCol = FindCol("password", "matkhau", "initialpassword");
+
+        if (usernameCol <= 0 || fullNameCol <= 0 || emailCol <= 0)
+        {
+            throw new InvalidOperationException("Invalid file format or template. Required columns: Username (or Code), FullName, Email.");
+        }
+
+        return new HeaderColumnMap(usernameCol, fullNameCol, emailCol, roleCol, genderCol, phoneCol, passwordCol);
+    }
+
+    private static string NormalizeRole(string? rawRole, out bool isValid)
+    {
+        var r = (rawRole ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(r))
+        {
+            isValid = true;
+            return AccountConstants.Roles.Student;
+        }
+
+        switch (r.ToLowerInvariant())
+        {
+            case "student":
+            case "sinh viên":
+            case "sinhvien":
+            case "sv":
+                isValid = true;
+                return AccountConstants.Roles.Student;
+            case "manager":
+            case "dom manager":
+            case "quản lý":
+            case "quản lý ktx":
+            case "ban quản lý":
+            case "quanly":
+                isValid = true;
+                return AccountConstants.Roles.Manager;
+            case "guard":
+            case "security guard":
+            case "bảo vệ":
+            case "baove":
+                isValid = true;
+                return AccountConstants.Roles.GuardRole;
+            case "admin":
+            case "administrator":
+            case "quản trị viên":
+            case "quantrivien":
+                isValid = true;
+                return AccountConstants.Roles.Admin;
+            default:
+                isValid = false;
+                return r;
+        }
+    }
+
+    private static string NormalizeGender(string? rawGender, out bool isValid)
+    {
+        var g = (rawGender ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(g))
+        {
+            isValid = true;
+            return "Male";
+        }
+
+        switch (g.ToLowerInvariant())
+        {
+            case "male":
+            case "nam":
+            case "m":
+                isValid = true;
+                return "Male";
+            case "female":
+            case "nữ":
+            case "nu":
+            case "f":
+                isValid = true;
+                return "Female";
+            default:
+                isValid = false;
+                return g;
+        }
     }
 
     // ─────────────────────────────────────────────

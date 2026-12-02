@@ -48,3 +48,32 @@ public class RestoreAccountDto
     /// <summary>Lý do khôi phục (không bắt buộc).</summary>
     public string? Reason { get; set; }
 }
+
+/// <summary>Một dòng tài khoản trong yêu cầu xác nhận nhập hàng loạt từ Excel/CSV (OR-04 / UC34).</summary>
+public class BatchImportAccountRowDto
+{
+    public int RowNumber { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string? Gender { get; set; }
+    public string Role { get; set; } = "Student";
+    public string? Password { get; set; }
+}
+
+/// <summary>Body cho POST /api/admin/users/import/confirm — Nhập các dòng hợp lệ (bỏ qua dòng lỗi).</summary>
+public class BatchImportConfirmRequestDto
+{
+    /// <summary>Cờ xác nhận bỏ qua các dòng lỗi và chỉ nhập các dòng hợp lệ.</summary>
+    public bool SkipInvalidRows { get; set; } = true;
+
+    /// <summary>Tổng số dòng đã quét từ file (để báo cáo hoàn tất).</summary>
+    public int TotalScannedRows { get; set; }
+
+    /// <summary>Số dòng lỗi đã bỏ qua ở bước xem trước.</summary>
+    public int SkippedErrorRows { get; set; }
+
+    /// <summary>Danh sách các dòng hợp lệ cần nhập vào hệ thống.</summary>
+    public List<BatchImportAccountRowDto> Rows { get; set; } = new List<BatchImportAccountRowDto>();
+}

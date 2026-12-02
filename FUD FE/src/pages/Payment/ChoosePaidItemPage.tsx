@@ -152,6 +152,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
       const urlSourceType = search.get('sourceType') || undefined;
       const urlSourceId = Number(search.get('sourceId') || 0);
       const urlInvoiceType = search.get('invoiceType') || undefined;
+      const urlAutoOpenQr = search.get('autoOpenQr') === '1';
 
       return {
         invoiceId:
@@ -164,6 +165,9 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
           navigationParams?.sourceId ||
           (urlSourceId > 0 ? urlSourceId : undefined),
         tabFilter: overrideParams?.tabFilter || navigationParams?.tabFilter || urlInvoiceType,
+        autoOpenQr: Boolean(
+          overrideParams?.autoOpenQr || navigationParams?.autoOpenQr || urlAutoOpenQr
+        ),
       };
     },
     [navigationParams]
@@ -239,7 +243,59 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             );
             const processingMatched = matchedInvoices.filter((inv) => inv.status === 'Processing');
 
-            if (payableMatched.length === 1) {
+            if (target.autoOpenQr && payableMatched.length > 0) {
+              try {
+                const tx = await paymentApi.createTransaction(payableMatched.map((i) => i.id));
+                saveTxToSession(tx);
+                setActiveTx(tx);
+                setRemainingSeconds(tx.remainingSeconds || 1200);
+                setSelectedIds([]);
+                onInvoicesUpdated?.();
+              } catch (qrErr: any) {
+                setSelectedIds(payableMatched.map((inv) => inv.id));
+                setErrorMsg(qrErr.message || 'Không thể khởi tạo mã QR thanh toán tự động.');
+              }
+            } else if (target.autoOpenQr && processingMatched.length > 0 && processingMatched[0].activeTransactionId) {
+              const firstProc = processingMatched[0];
+              const txId = firstProc.activeTransactionId!;
+              const cached = loadTxFromSession(txId);
+              if (cached) {
+                setActiveTx(cached);
+              } else {
+                const relatedInvoices = sorted.filter((i) => i.activeTransactionId === txId);
+                const listToUse = relatedInvoices.length > 0 ? relatedInvoices : [firstProc];
+                const totalAmount = listToUse.reduce((sum, i) => sum + Number(i.amount || 0), 0);
+                const expiryTime =
+                  firstProc.activeTransactionExpiryTime || new Date(Date.now() + 15 * 60 * 1000).toISOString();
+                const fallbackRef = `VQR-TX${txId}`;
+                setActiveTx({
+                  id: txId,
+                  studentId: firstProc.studentId,
+                  method: 'VietQR',
+                  gatewayReference: fallbackRef,
+                  qrLink: `https://img.vietqr.io/image/970436-FUD-compact.png?amount=${Math.round(
+                    totalAmount
+                  )}&addInfo=${encodeURIComponent(fallbackRef)}`,
+                  totalAmount,
+                  status: 'Processing',
+                  createdTime: firstProc.issuedTime,
+                  expiryTime,
+                  remainingSeconds: Math.max(
+                    0,
+                    Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)
+                  ),
+                  invoices: listToUse.map((i) => ({
+                    invoiceId: i.id,
+                    invoiceNumber: i.invoiceNumber,
+                    invoiceType: i.invoiceType,
+                    allocatedAmount: i.amount,
+                    dueDate: i.dueDate,
+                    status: i.status,
+                    items: i.items || [],
+                  })),
+                });
+              }
+            } else if (payableMatched.length === 1) {
               const single = payableMatched[0];
               setSelectedIds([single.id]);
               setInfoBanner(
@@ -275,7 +331,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               currentSearch.has('invoiceId') ||
               currentSearch.has('sourceType') ||
               currentSearch.has('sourceId') ||
-              currentSearch.has('invoiceType')
+              currentSearch.has('invoiceType') ||
+              currentSearch.has('autoOpenQr')
             ) {
               window.history.replaceState({}, '', window.location.pathname);
             }

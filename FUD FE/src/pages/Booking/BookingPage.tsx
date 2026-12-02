@@ -190,6 +190,16 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
         bedId: selectedBedId,
         agreementToRegulations: true,
       });
+      if (res.requiresPayment && res.invoiceId) {
+        navigateToStudentPayment({
+          invoiceId: res.invoiceId,
+          sourceType: 'Booking',
+          sourceId: res.requestId,
+          tabFilter: 'RoomFee',
+          autoOpenQr: true,
+        });
+        return;
+      }
       setSubmitSuccess(res);
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi gửi yêu cầu đặt phòng.');
@@ -273,7 +283,14 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             {(booking.status === 'Pending Payment' || booking.status === 'Pending') && (
               <button
                 type="button"
-                onClick={() => navigateToStudentPayment({ sourceType: 'Booking', sourceId: booking.requestId })}
+                onClick={() =>
+                  navigateToStudentPayment({
+                    sourceType: 'Booking',
+                    sourceId: booking.requestId,
+                    tabFilter: 'RoomFee',
+                    autoOpenQr: true,
+                  })
+                }
                 style={{
                   padding: '10px 18px',
                   backgroundColor: '#16A34A',
@@ -407,7 +424,10 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={() =>
                   navigateToStudentPayment({
                     invoiceId: submitSuccess.invoiceId,
+                    sourceType: 'Booking',
+                    sourceId: submitSuccess.requestId,
                     tabFilter: 'RoomFee',
+                    autoOpenQr: true,
                   })
                 }
                 style={{

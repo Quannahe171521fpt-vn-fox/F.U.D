@@ -24,6 +24,15 @@ public interface IAccountService
 
     /// <summary>Khôi phục tài khoản đang bị tạm ngưng.</summary>
     Task<AccountDto> RestoreAsync(int userId, RestoreAccountDto dto, int adminUserId);
+
+    /// <summary>Sinh file Excel (.xlsx) mẫu chuẩn để nạp tài khoản hàng loạt (OR-04 / UC34).</summary>
+    byte[] GenerateImportTemplateExcel();
+
+    /// <summary>Đọc file Excel (.xlsx) hoặc CSV (.csv), kiểm tra tính hợp lệ của từng dòng và trả về danh sách xem trước (OR-04 / UC34).</summary>
+    Task<BatchImportPreviewResponseDto> PreviewBatchImportAsync(System.IO.Stream fileStream, string fileName);
+
+    /// <summary>Thực hiện nhập các dòng hợp lệ (bỏ qua dòng lỗi) vào CSDL và trả về màn hình kết quả hoàn tất (OR-04 / UC34).</summary>
+    Task<BatchImportConfirmResponseDto> ConfirmBatchImportAsync(BatchImportConfirmRequestDto dto, int adminUserId);
 }
 
 /// <summary>Đăng ký FluentValidator cho các request DTO của module Account Management.</summary>
