@@ -214,11 +214,11 @@ export const BlockManagement: React.FC = () => {
       {/* Header */}
       <div className="facilities-header">
         <div className="facilities-title-group">
-          <span className="facilities-sub">Hệ thống KTX FUD</span>
+          <span className="facilities-sub">Hệ thống KTX UDM</span>
           <h1 className="facilities-title">Quản lý Block</h1>
         </div>
         <div>
-          <button type="button" className="btn-fud-primary" onClick={openCreate}>
+          <button type="button" className="btn-UDM-primary" onClick={openCreate}>
             + Thêm block
           </button>
         </div>
@@ -277,7 +277,7 @@ export const BlockManagement: React.FC = () => {
             <option value="Active">Đang hoạt động</option>
             <option value="Maintenance">Đang bảo trì</option>
           </select>
-          <button type="button" className="btn-fud-secondary" onClick={() => loadBlocks()}>
+          <button type="button" className="btn-UDM-secondary" onClick={() => loadBlocks()}>
             Làm mới
           </button>
         </div>
@@ -453,10 +453,10 @@ export const BlockManagement: React.FC = () => {
               </div>
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
                 Hủy
               </button>
-              <button type="button" className="btn-fud-primary" onClick={handleSave} disabled={isSaving}>
+              <button type="button" className="btn-UDM-primary" onClick={handleSave} disabled={isSaving}>
                 {isSaving ? 'Đang lưu...' : (editingBlock ? 'Cập nhật' : 'Tạo mới')}
               </button>
             </div>
@@ -487,12 +487,12 @@ export const BlockManagement: React.FC = () => {
               </p>
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>
                 Hủy
               </button>
               <button
                 type="button"
-                className={statusModalTarget.status === 'Active' ? 'btn-fud-danger' : 'btn-fud-primary'}
+                className={statusModalTarget.status === 'Active' ? 'btn-UDM-danger' : 'btn-UDM-primary'}
                 onClick={handleToggleStatus}
                 disabled={isChangingStatus}
               >
@@ -529,10 +529,10 @@ export const BlockManagement: React.FC = () => {
               </p>
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setGenderModalTarget(null)} disabled={isChangingGender}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setGenderModalTarget(null)} disabled={isChangingGender}>
                 Hủy
               </button>
-              <button type="button" className="btn-fud-primary" onClick={handleChangeGender} disabled={isChangingGender}>
+              <button type="button" className="btn-UDM-primary" onClick={handleChangeGender} disabled={isChangingGender}>
                 {isChangingGender ? 'Đang lưu...' : 'Xác nhận đổi giới tính'}
               </button>
             </div>

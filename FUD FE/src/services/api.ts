@@ -436,7 +436,6 @@ export interface ViolationItem {
   initialLevel?: string;
   finalLevel?: string;
   managerNote?: string;
-  requestDeadline?: string;
   status: string;
   recordedByName?: string;
   evaluatedByName?: string;
@@ -446,7 +445,6 @@ export interface ViolationItem {
   priorViolationsCount?: number;
   studentAccountStatus?: string;
   suspensionReason?: string;
-  linkedRequestId?: number;
 }
 
 // ── Violation API (UC19, UC20, UC21, UC22, UC23) ───────────────
@@ -1175,7 +1173,7 @@ export const bedApi = {
 };
 
 
-// ── Requests API (Booking, BedTransfer, Checkout, Complaint, Others) ───────────
+// ── Requests API (Booking, BedTransfer, Checkout, Others) ───────────
 export interface BedTransferHandoverItemDto {
   id: number;
   equipmentId: number;
@@ -1624,18 +1622,6 @@ export interface RequestItemDto {
   processedByName?: string;
   studentAccountStatus?: string;
   suspensionReason?: string;
-  complaint?: {
-    targetType: string;
-    violationId?: number;
-    violationCode?: string;
-    violationTypeName?: string;
-    initialLevel?: string;
-    finalLevel?: string;
-    violationStatus?: string;
-    content: string;
-    resolutionNote?: string;
-    evidences: string[];
-  };
   bedTransfer?: BedTransferDetailDto;
   checkout?: CheckoutDetailDto;
 }
@@ -3502,7 +3488,7 @@ export function navigateToStudentPayment(params?: PaymentNavigationParams): void
   const qs = search.toString();
   const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
   window.history.pushState({}, '', nextUrl);
-  window.dispatchEvent(new CustomEvent<PaymentNavigationParams>('fud:navigate-payment', { detail: params || {} }));
+  window.dispatchEvent(new CustomEvent<PaymentNavigationParams>('UDM:navigate-payment', { detail: params || {} }));
 }
 
 async function studentPaymentRequest<T>(url: string, init: RequestInit | undefined, defaultError: string): Promise<T> {

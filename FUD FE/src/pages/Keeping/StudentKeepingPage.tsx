@@ -37,7 +37,7 @@ const card: React.CSSProperties = {
 const cardTitle: React.CSSProperties = {
   fontSize: '12px',
   fontWeight: 700,
-  color: '#C2410C',
+  color: '#0284C7',
   textTransform: 'uppercase',
   marginBottom: 10,
 };
@@ -185,7 +185,7 @@ export const StudentKeepingPage: React.FC = () => {
               }
               style={{
                 padding: '7px 14px',
-                backgroundColor: '#EA580C',
+                backgroundColor: '#1DA1F2',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '6px',
@@ -235,7 +235,7 @@ export const StudentKeepingPage: React.FC = () => {
                       onClick={() => navigateToStudentPayment()}
                       style={{
                         padding: '7px 14px',
-                        backgroundColor: '#EA580C',
+                        backgroundColor: '#1DA1F2',
                         color: '#FFFFFF',
                         border: 'none',
                         borderRadius: '6px',
@@ -284,7 +284,7 @@ export const StudentKeepingPage: React.FC = () => {
                 {fee && (
                   <div style={{ gridColumn: '1 / -1' }}>
                     <strong>Phí giữ phòng:</strong>{' '}
-                    <span style={{ color: '#C2410C', fontWeight: 700 }}>{formatMoney(fee.amount, fee.currency)}</span>
+                    <span style={{ color: '#0284C7', fontWeight: 700 }}>{formatMoney(fee.amount, fee.currency)}</span>
                     {fee.months > 0 && ` (${fee.months} tháng)`}
                     {fee.description && <div style={{ color: '#64748B', fontSize: '12px' }}>{fee.description}</div>}
                   </div>
@@ -325,7 +325,7 @@ export const StudentKeepingPage: React.FC = () => {
                   disabled={submitting || !agreed}
                   style={{
                     padding: '10px 20px',
-                    backgroundColor: '#C2410C',
+                    backgroundColor: '#1DA1F2',
                     color: '#FFF',
                     border: 'none',
                     borderRadius: '6px',

@@ -91,8 +91,8 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
 
   useEffect(() => {
     const onBadgesUpdated = () => { void checkGuardBadges(); };
-    window.addEventListener('fud:badges-updated', onBadgesUpdated);
-    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
+    window.addEventListener('UDM:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('UDM:badges-updated', onBadgesUpdated);
   }, [checkGuardBadges]);
 
   const guardSections: SidebarSection[] = [
@@ -283,106 +283,6 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
                 </div>
                 <div style={{ fontSize: '12px', color: '#047857', fontWeight: 600 }}>Mở Check-in →</div>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('checkin-list')}
-                style={{
-                  textAlign: 'left',
-                  padding: '16px 18px',
-                  borderRadius: '12px',
-                  border: pendingGuardConfirmCount > 0 ? '1px solid #A5B4FC' : '1px solid #E2E8F0',
-                  backgroundColor: pendingGuardConfirmCount > 0 ? '#EEF2FF' : '#FFFFFF',
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ fontSize: '12px', fontWeight: 600, color: '#3730A3', marginBottom: 6 }}>
-                  Chờ xác nhận sau xử lý sự cố
-                </div>
-                <div style={{ fontSize: '24px', fontWeight: 700, color: '#3730A3', marginBottom: 4 }}>
-                  {pendingGuardConfirmCount}
-                </div>
-                <div style={{ fontSize: '12px', color: '#3730A3', fontWeight: 600 }}>Xác nhận biên bản →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('bed-transfer')}
-                style={{
-                  textAlign: 'left',
-                  padding: '16px 18px',
-                  borderRadius: '12px',
-                  border: '1px solid #E2E8F0',
-                  backgroundColor: '#FFFFFF',
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: 6 }}>
-                  Chờ kiểm tra trả / chuyển giường
-                </div>
-                <div style={{ fontSize: '24px', fontWeight: 700, color: '#C2410C', marginBottom: 4 }}>
-                  {pendingTransferCount}
-                </div>
-                <div style={{ fontSize: '12px', color: '#C2410C', fontWeight: 600 }}>Kiểm tra phòng cũ →</div>
-              </button>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                flexWrap: 'wrap',
-                marginBottom: '24px',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setActiveTab('ew')}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  backgroundColor: '#FFFFFF',
-                  color: '#0F172A',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                }}
-              >
-                Chụp ảnh công tơ điện – nước (AI)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('create')}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  backgroundColor: '#FFFFFF',
-                  color: '#0F172A',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                }}
-              >
-                Lập biên bản vi phạm mới
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('rooms')}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  backgroundColor: '#FFFFFF',
-                  color: '#0F172A',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                }}
-              >
-                Tra cứu phòng &amp; sinh viên
-              </button>
             </div>
 
             <div
@@ -390,36 +290,16 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
                 backgroundColor: '#FFFFFF',
                 borderRadius: '14px',
                 border: '1px solid #E2E8F0',
-                padding: '24px',
+                padding: '20px 24px',
+                marginBottom: '16px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px', flexWrap: 'wrap' }}>
-                <div
-                  style={{
-                    width: '52px',
-                    height: '52px',
-                    borderRadius: '50%',
-                    backgroundColor: '#ECFDF5',
-                    color: '#047857',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                </div>
-                <div>
-                  <h2 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 4px', color: '#0F172A' }}>
-                    {currentUser?.fullName || 'Cán bộ bảo vệ'}
-                  </h2>
-                  <p style={{ color: '#475569', fontSize: '13px', margin: 0 }}>
-                    Đội an ninh trật tự &amp; vận hành Ký túc xá FUD
-                  </p>
-                </div>
-              </div>
+              <h2 style={{ fontSize: '20px', fontWeight: 700, margin: '0 0 4px', color: '#0F172A' }}>
+                {currentUser?.fullName || 'Cán bộ bảo vệ'}
+              </h2>
+              <p style={{ color: '#64748B', fontSize: '13px', margin: '0 0 16px' }}>
+                Đội an ninh trật tự & quản lý kỷ luật Ký túc xá UDM
+              </p>
 
               <div
                 style={{
@@ -431,8 +311,8 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
                   color: '#334155',
                 }}
               >
-                <div><strong>Mã cán bộ:</strong> {currentUser?.code || 'Chưa cập nhật'}</div>
-                <div><strong>Email công vụ:</strong> {currentUser?.email || 'Chưa cập nhật'}</div>
+                <div><strong>Mã cán bộ:</strong> {currentUser?.code || 'GRD01'}</div>
+                <div><strong>Email công vụ:</strong> {currentUser?.email || 'guard@UDM.edu.vn'}</div>
                 {currentUser?.dormName && (
                   <div><strong>KTX phụ trách:</strong> {currentUser.dormName}</div>
                 )}

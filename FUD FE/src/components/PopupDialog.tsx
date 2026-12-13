@@ -15,9 +15,9 @@ interface PopupState extends PopupOptions {
 }
 
 const VARIANT_STYLE: Record<PopupVariant, { bg: string; color: string; icon: string; btn: string }> = {
-  info: { bg: '#EFF6FF', color: '#1D4ED8', icon: 'i', btn: '#EA580C' },
+  info: { bg: '#EFF6FF', color: '#1D4ED8', icon: 'i', btn: '#1DA1F2' },
   success: { bg: '#DCFCE7', color: '#15803D', icon: '✓', btn: '#16A34A' },
-  warning: { bg: '#FEF3C7', color: '#B45309', icon: '!', btn: '#EA580C' },
+  warning: { bg: '#FEF3C7', color: '#B45309', icon: '!', btn: '#1DA1F2' },
   danger: { bg: '#FEE2E2', color: '#B91C1C', icon: '!', btn: '#DC2626' },
 };
 

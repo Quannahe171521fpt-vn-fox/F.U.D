@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { SharedSidebar, type SidebarSection } from './SharedSidebar';
-import { StudentViolationNoticesPage } from '../pages/Violations/StudentViolationNoticesPage';
 import { StudentViolationHistoryPage } from '../pages/Violations/StudentViolationHistoryPage';
 import { SubmitRequestPage } from '../pages/Requests/SubmitRequestPage';
 import { StudentRequestListPage } from '../pages/Requests/StudentRequestListPage';
@@ -66,8 +65,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const [overdueInvoiceCount, setOverdueInvoiceCount] = useState<number>(0);
   const [totalOutstandingAmount, setTotalOutstandingAmount] = useState<number>(0);
   const [paymentNavParams, setPaymentNavParams] = useState<PaymentNavigationParams | null>(null);
-  const [submitRequestInitialType, setSubmitRequestInitialType] = useState<'BedTransfer' | 'Checkout' | 'Complaint' | 'Others' | undefined>(undefined);
-  const [portalSyncError, setPortalSyncError] = useState<string | null>(null);
+  const [submitRequestInitialType, setSubmitRequestInitialType] = useState<'BedTransfer' | 'Checkout' | 'Others' | undefined>(undefined);
   const [helpModalOpen, setHelpModalOpen] = useState<boolean>(false);
 
   // Nếu URL có query param ?invoiceId=... hoặc ?sourceType=...&sourceId=... hoặc sự kiện điều hướng thanh toán -> tự mở tab payment
@@ -93,8 +91,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       setPaymentNavParams(custom.detail || null);
       setActiveTab('payment');
     };
-    window.addEventListener('fud:navigate-payment', handleNavigatePayment);
-    return () => window.removeEventListener('fud:navigate-payment', handleNavigatePayment);
+    window.addEventListener('UDM:navigate-payment', handleNavigatePayment);
+    return () => window.removeEventListener('UDM:navigate-payment', handleNavigatePayment);
   }, []);
 
   // Kiểm tra cổng đặt phòng, giữ phòng và lưu trú hiện tại cho màn Tổng quan
@@ -140,7 +138,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         status: 'Published' as const,
       }));
       setNewsList(mapped);
-      setPortalSyncError(null);
 
       // Kiểm tra xem có tin tức mới (chưa xem)
       const lastSeenNewsTime = Number(localStorage.getItem(`lastSeenNews_${currentUser?.id || 'guest'}`) || 0);
@@ -155,7 +152,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       }
     } catch (err) {
       console.error('Không thể tải tin tức:', err);
-      setPortalSyncError('Không thể đồng bộ bản tin KTX. Vui lòng thử lại.');
     }
   }, [currentUser?.id]);
 
@@ -173,14 +169,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         requestApi.getMyRequests(),
         paymentApi.getUnpaidInvoices(),
       ]);
-
-      const anyFailed =
-        noticesRes.status === 'rejected' ||
-        requestsRes.status === 'rejected' ||
-        invoiceRes.status === 'rejected';
-      setPortalSyncError(
-        anyFailed ? 'Một số dữ liệu thông báo hoặc công nợ chưa đồng bộ được. Vui lòng thử lại.' : null
-      );
 
       if (invoiceRes.status === 'fulfilled' && invoiceRes.value) {
         const invoiceSummary = invoiceRes.value;
@@ -220,7 +208,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       }
     } catch (err) {
       console.error('Lỗi khi kiểm tra thông báo sidebar:', err);
-      setPortalSyncError('Không thể kiểm tra trạng thái thông báo và hóa đơn.');
     }
   }, [currentUserId]);
 
@@ -242,8 +229,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   useEffect(() => {
     const onBadgesUpdated = () => { void checkBadges(); };
-    window.addEventListener('fud:badges-updated', onBadgesUpdated);
-    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
+    window.addEventListener('UDM:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('UDM:badges-updated', onBadgesUpdated);
   }, [checkBadges]);
 
   const markAnnouncementsViewed = useCallback(() => {
@@ -255,11 +242,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     localStorage.setItem(`lastSeenReq_${currentUser?.id || 'guest'}`, Date.now().toString());
     void checkBadges();
   }, [currentUser?.id, checkBadges]);
-
-  const markNoticesViewed = useCallback(() => {
-    setUnreadViolationCount(0);
-    localStorage.setItem(`lastSeenNotice_${currentUser?.id || 'guest'}`, Date.now().toString());
-  }, [currentUser?.id]);
 
   const handleTabSelect = (tabId: string) => {
     if (isStudentTab(tabId)) {
@@ -403,18 +385,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           ),
         },
         {
-          id: 'notices',
-          name: 'Thông báo vi phạm',
-          badgeCount: unreadViolationCount,
-          icon: (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-              <line x1="12" y1="9" x2="12" y2="13" />
-              <line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
-          ),
-        },
-        {
           id: 'history',
           name: 'Lịch sử vi phạm',
           icon: (
@@ -432,8 +402,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     <div className="manager-shell" style={{ display: 'flex', width: '100%', minHeight: 'calc(100vh - var(--app-header-height, 65px))' }}>
       {/* Sidebar */}
       <SharedSidebar
-        roleBadge="SINH VIÊN"
-        roleBadgeColor={{ bg: '#C2410C', text: '#FFFFFF' }}
+        roleBadge="STUDENT"
+        roleBadgeColor={{ bg: '#0284C7', text: '#FFFFFF' }}
         title="Cổng Sinh Viên"
         subText={currentUser?.fullName || 'Sinh viên KTX'}
         sections={sidebarSections}
@@ -471,48 +441,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       />
 
       {/* Main Content Area */}
-      <main className="manager-content" style={{ flex: 1, backgroundColor: '#F8FAFC', overflowY: 'auto' }}>
-        {portalSyncError && (
-          <div
-            role="status"
-            style={{
-              margin: '16px 32px 0',
-              padding: '10px 16px',
-              backgroundColor: '#FEF2F2',
-              border: '1px solid #FCA5A5',
-              borderRadius: '8px',
-              color: '#991B1B',
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <span>{portalSyncError}</span>
-            <button
-              type="button"
-              onClick={() => {
-                void loadNews();
-                void checkBadges();
-              }}
-              style={{
-                padding: '5px 12px',
-                backgroundColor: '#FFFFFF',
-                color: '#991B1B',
-                border: '1px solid #FCA5A5',
-                borderRadius: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Thử lại
-            </button>
-          </div>
-        )}
-
+      <main className="manager-content" style={{ flex: 1, backgroundColor: '#F0F9FF', overflowY: 'auto' }}>
         {currentUser?.accountStatus === 'Suspended' && (
           <div
             style={{
@@ -550,28 +479,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               </div>
               <div style={{ fontSize: '13px', lineHeight: 1.5 }}>
                 {currentUser?.suspensionReason || 'Bạn đã bị đình chỉ nội trú do vi phạm quy chế KTX.'}{' '}
-                <strong>Hệ thống đã khóa quyền đặt phòng, giữ phòng và toàn bộ chức năng gửi đơn yêu cầu (Request).</strong>{' '}
+                <strong>Hệ thống đã khóa quyền đặt phòng, giữ phòng và chuyển giường (Bed Transfer).</strong>{' '}
                 Vui lòng liên hệ trực tiếp Văn phòng Ban Quản lý KTX để được hướng dẫn xử lý và mở lại tài khoản.
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
-                {activeTab !== 'notices' && (
-                  <button
-                    type="button"
-                    onClick={() => handleTabSelect('notices')}
-                    style={{
-                      padding: '6px 12px',
-                      backgroundColor: '#FFFFFF',
-                      color: '#991B1B',
-                      border: '1px solid #FCA5A5',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Xem thông báo vi phạm
-                  </button>
-                )}
                 {activeTab !== 'history' && (
                   <button
                     type="button"
@@ -597,17 +508,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
         {activeTab === 'booking' && (
           <BookingPage onGoToRequests={() => setActiveTab('request-list')} />
-        )}
-
-        {activeTab === 'notices' && (
-          <StudentViolationNoticesPage
-            unreadCount={unreadViolationCount}
-            onMarkViewed={markNoticesViewed}
-            onGoToAppeal={() => {
-              setSubmitRequestInitialType('Complaint');
-              handleTabSelect('submit-request');
-            }}
-          />
         )}
 
         {activeTab === 'history' && <StudentViolationHistoryPage />}
@@ -676,8 +576,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
                 Tổng quan &amp; Hồ sơ sinh viên
               </h1>
-              <p style={{ color: '#475569', fontSize: '13px', margin: 0 }}>
-                Theo dõi chỗ ở nội trú, công nợ, đơn từ và thông tin sinh viên tại Ký túc xá Đại học FPT
+              <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
+                Thông tin sinh viên nội trú ký túc xá Đại học UDM
               </p>
             </div>
 
@@ -697,8 +597,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     width: '54px',
                     height: '54px',
                     borderRadius: '50%',
-                    backgroundColor: '#FFF7ED',
-                    color: '#C2410C',
+                    backgroundColor: '#F0F9FF',
+                    color: '#1DA1F2',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -715,34 +615,19 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   <h2 style={{ fontSize: '19px', fontWeight: 700, margin: '0 0 4px', color: '#0F172A' }}>
                     {currentUser?.fullName || 'Sinh viên KTX'}
                   </h2>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        padding: '3px 10px',
-                        borderRadius: '9999px',
-                        backgroundColor: '#FFF7ED',
-                        color: '#C2410C',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                      }}
-                    >
-                      SINH VIÊN NỘI TRÚ
-                    </span>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        padding: '3px 10px',
-                        borderRadius: '9999px',
-                        backgroundColor: currentUser?.accountStatus === 'Suspended' ? '#FEE2E2' : '#DCFCE7',
-                        color: currentUser?.accountStatus === 'Suspended' ? '#B91C1C' : '#15803D',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                      }}
-                    >
-                      {currentUser?.accountStatus === 'Suspended' ? 'Đình chỉ nội trú' : 'Đang hoạt động'}
-                    </span>
-                  </div>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '3px 10px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#F0F9FF',
+                      color: '#0284C7',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                    }}
+                  >
+                    SINH VIÊN NỘI TRÚ
+                  </span>
                 </div>
               </div>
 
@@ -758,43 +643,31 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                 }}
               >
                 <div><strong>Mã sinh viên (MSSV):</strong> {currentUser?.code || 'SE...'}</div>
-                <div><strong>Email FPT:</strong> {currentUser?.email || '—'}</div>
+                <div><strong>Email UDM:</strong> {currentUser?.email || '—'}</div>
                 <div><strong>Họ và tên:</strong> {currentUser?.fullName || '—'}</div>
                 <div><strong>Vai trò hệ thống:</strong> Sinh viên</div>
               </div>
-            </div>
-
-            {/* Lưới 4 thẻ trạng thái theo ngữ cảnh */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                gap: '16px',
-              }}
-            >
-              {/* Thẻ 1: Chỗ ở nội trú & Đăng ký phòng */}
-              <section
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderRadius: '12px',
-                  border: isBookingOpen || keepingSummary?.eligible ? '1.5px solid #FDBA74' : '1px solid #E2E8F0',
-                  padding: '20px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: 14,
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                      Chỗ ở &amp; Đăng ký phòng
-                    </h3>
-                    {(isBookingOpen || keepingSummary?.eligible) && (
-                      <span style={{ padding: '2px 8px', borderRadius: '9999px', backgroundColor: '#FFF7ED', color: '#C2410C', fontSize: '11px', fontWeight: 700 }}>
-                        Đang mở cổng
-                      </span>
-                    )}
+              {isBookingOpen && (
+                <>
+                <div
+                  style={{
+                    marginBottom: 20,
+                    padding: '16px 20px',
+                    backgroundColor: '#F0F9FF',
+                    border: '1.5px solid #1DA1F2',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '15px', color: '#0369A1', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>🛏️</span> Cổng Đặt phòng KTX đang mở!
+                    </div>
+                    <div style={{ fontSize: '13px', color: '#0284C7', marginTop: 2 }}>
+                      Đang trong thời gian đăng ký chỗ ở Ký túc xá cho học kỳ mới.
+                    </div>
                   </div>
 
                   {keepingSummary?.currentStay ? (
@@ -870,11 +743,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     type="button"
                     onClick={() => handleTabSelect('residency-history')}
                     style={{
-                      flex: '1 1 auto',
-                      padding: '9px 14px',
-                      backgroundColor: '#F1F5F9',
-                      color: '#0F172A',
-                      border: '1px solid #CBD5E1',
+                      padding: '10px 20px',
+                      backgroundColor: '#1DA1F2',
+                      color: '#FFFFFF',
+                      border: 'none',
                       borderRadius: '8px',
                       fontSize: '13px',
                       fontWeight: 600,
@@ -884,7 +756,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     Lịch sử lưu trú
                   </button>
                 </div>
-              </section>
+                </>
+              )}
 
               {/* Thẻ 2: Hóa đơn & Công nợ */}
               <section
@@ -1025,7 +898,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   {unreadViolationCount > 0 ? (
                     <button
                       type="button"
-                      onClick={() => handleTabSelect('notices')}
+                      onClick={() => handleTabSelect('history')}
                       style={{
                         flex: '1 1 auto',
                         padding: '9px 14px',
@@ -1038,7 +911,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         cursor: 'pointer',
                       }}
                     >
-                      Xem thông báo vi phạm
+                      Xem lịch sử vi phạm
                     </button>
                   ) : (
                     <button
@@ -1123,8 +996,26 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   type="button"
                   onClick={() => handleTabSelect('announcements')}
                   style={{
-                    width: '100%',
-                    padding: '9px 14px',
+                    padding: '12px 16px',
+                    backgroundColor: '#1DA1F2',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  Xem Thông báo vi phạm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('history')}
+                  style={{
+                    padding: '12px 16px',
                     backgroundColor: '#F1F5F9',
                     color: '#0F172A',
                     border: '1px solid #CBD5E1',
@@ -1137,6 +1028,143 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   Mở Bảng tin KTX
                 </button>
               </section>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('booking')}
+                  style={{
+                    padding: '12px 16px',
+                    backgroundColor: isBookingOpen ? '#1DA1F2' : '#F0F9FF',
+                    color: isBookingOpen ? '#FFFFFF' : '#0284C7',
+                    border: isBookingOpen ? 'none' : '1px solid #FDBA74',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span>🛏️</span> {isBookingOpen ? 'Booking now (Đang mở)' : 'Đặt phòng KTX'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('residency-history')}
+                  style={{
+                    padding: '12px 16px',
+                    backgroundColor: '#F0F9FF',
+                    color: '#0284C7',
+                    border: '1px solid #FDBA74',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span>🏠</span> Xem Lịch sử lưu trú
+                </button>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('checkin-records')}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    backgroundColor: '#F0F9FF',
+                    color: '#0284C7',
+                    border: '1px solid #FDBA74',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span>📋</span> Xem Biên bản nhận phòng
+                </button>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('payment')}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    backgroundColor: overdueInvoiceCount > 0 ? '#FEF2F2' : '#F0F9FF',
+                    color: overdueInvoiceCount > 0 ? '#B91C1C' : '#0284C7',
+                    border: `1px solid ${overdueInvoiceCount > 0 ? '#FCA5A5' : '#FDBA74'}`,
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span>💳</span> Thanh toán hóa đơn & Công nợ KTX
+                  {unpaidInvoiceCount > 0 ? ` (${unpaidInvoiceCount} hóa đơn)` : ''}
+                </button>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('student-ew')}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    backgroundColor: '#EFF6FF',
+                    color: '#1D4ED8',
+                    border: '1px solid #BFDBFE',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span></span> Xem Điện nước & Phí phụ trội
+                </button>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('announcements')}
+                  style={{
+                    width: '100%',
+                    padding: '10px 16px',
+                    backgroundColor: '#FFFFFF',
+                    color: '#475569',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Xem bảng tin thông báo KTX
+                </button>
+              </div>
             </div>
           </div>
         )}

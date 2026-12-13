@@ -464,8 +464,8 @@ export const RoomManagement: React.FC = () => {
         <div className="facilities-title-group">
           <span className="facilities-sub">
             {isGuardOnly
-              ? `An ninh KTX FUD${guardDormLabel ? ` · Khu phụ trách: ${guardDormLabel}` : ''}`
-              : 'Ban Quản lý KTX FUD'}
+              ? `An ninh KTX UDM${guardDormLabel ? ` · Khu phụ trách: ${guardDormLabel}` : ''}`
+              : 'Ban Quản lý KTX UDM'}
           </span>
           <h1 className="facilities-title">
             {isGuardOnly ? 'Tra cứu Phòng & Sinh viên' : 'Quản lý Phòng (Room)'}
@@ -473,7 +473,7 @@ export const RoomManagement: React.FC = () => {
         </div>
         {!isGuardOnly && (
           <div>
-            <button type="button" className="btn-fud-primary" onClick={openCreate}>
+            <button type="button" className="btn-UDM-primary" onClick={openCreate}>
               + Thêm phòng mới
             </button>
           </div>
@@ -624,11 +624,11 @@ export const RoomManagement: React.FC = () => {
           )}
 
           {hasActiveFilters && (
-            <button type="button" className="btn-fud-secondary" onClick={resetFilters}>
+            <button type="button" className="btn-UDM-secondary" onClick={resetFilters}>
               Đặt lại lọc
             </button>
           )}
-          <button type="button" className="btn-fud-secondary" onClick={handleRefresh}>
+          <button type="button" className="btn-UDM-secondary" onClick={handleRefresh}>
             Làm mới
           </button>
         </div>
@@ -985,7 +985,7 @@ export const RoomManagement: React.FC = () => {
                 <>
                   <button
                     type="button"
-                    className="btn-fud-secondary"
+                    className="btn-UDM-secondary"
                     onClick={() => {
                       const targetRoom: RoomDto = {
                         id: roomDetail.id,
@@ -1014,7 +1014,7 @@ export const RoomManagement: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="btn-fud-primary"
+                    className="btn-UDM-primary"
                     disabled={roomDetail.occupiedBeds > 0}
                     title={
                       roomDetail.occupiedBeds > 0
@@ -1050,7 +1050,7 @@ export const RoomManagement: React.FC = () => {
                   </button>
                 </>
               )}
-              <button type="button" className="btn-fud-secondary" onClick={closeRoomDetail}>
+              <button type="button" className="btn-UDM-secondary" onClick={closeRoomDetail}>
                 Đóng
               </button>
             </div>
@@ -1169,10 +1169,10 @@ export const RoomManagement: React.FC = () => {
               })()}
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
                 Hủy
               </button>
-              <button type="button" className="btn-fud-primary" onClick={handleSave} disabled={isSaving}>
+              <button type="button" className="btn-UDM-primary" onClick={handleSave} disabled={isSaving}>
                 {isSaving ? 'Đang lưu...' : (editingRoom ? 'Cập nhật' : 'Tạo mới')}
               </button>
             </div>
@@ -1208,18 +1208,18 @@ export const RoomManagement: React.FC = () => {
                 </strong>
               </p>
               {statusModalTarget.status === 'Active' && (
-                <p style={{ fontSize: '13px', color: '#9a3412', margin: 0, backgroundColor: '#fff7ed', padding: '10px', borderRadius: '6px', border: '1px solid #ffedd5' }}>
+                <p style={{ fontSize: '13px', color: '#1DA1F2', margin: 0, backgroundColor: '#F0F9FF', padding: '10px', borderRadius: '6px', border: '1px solid #E0F2FE' }}>
                   Lưu ý: Khi chuyển phòng sang trạng thái Bảo trì, toàn bộ giường trống trong phòng sẽ tự động chuyển sang Bảo trì.
                 </p>
               )}
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>
                 Hủy
               </button>
               <button
                 type="button"
-                className={statusModalTarget.status === 'Active' ? 'btn-fud-danger' : 'btn-fud-primary'}
+                className={statusModalTarget.status === 'Active' ? 'btn-UDM-danger' : 'btn-UDM-primary'}
                 onClick={handleToggleStatus}
                 disabled={isChangingStatus}
               >

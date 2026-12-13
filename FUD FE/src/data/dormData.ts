@@ -52,7 +52,7 @@ export const FAQS: FaqItem[] = [
     id: 'faq-1',
     category: 'dang-ky',
     question: 'Thời gian mở cổng đăng ký KTX cho học kỳ mới là khi nào?',
-    answer: 'Cổng đăng ký KTX thường mở trước kỳ học mới 3 tuần (khoảng tháng 1, tháng 5 và tháng 9 hàng năm). Thông báo chính thức sẽ được gửi qua email sinh viên (@fpt.edu.vn) và đăng tải trên cổng thông tin KTX.',
+    answer: 'Cổng đăng ký KTX thường mở trước kỳ học mới 3 tuần (khoảng tháng 1, tháng 5 và tháng 9 hàng năm). Thông báo chính thức sẽ được gửi qua email sinh viên (@UDM.edu.vn) và đăng tải trên cổng thông tin KTX.',
   },
   {
     id: 'faq-2',

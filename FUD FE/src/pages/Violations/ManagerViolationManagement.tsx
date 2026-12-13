@@ -6,6 +6,7 @@ import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
+import '../../styles/checkin.css';
 
 const PAGE_SIZE = 10;
 
@@ -152,7 +153,7 @@ export const ManagerViolationManagement: React.FC = () => {
       setSuccessMsg(`Đã ban hành mức phạt "${initialLevel}" và thông báo tới sinh viên thành công.`);
       handleCloseModal();
       await loadViolations();
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi định mức vi phạm');
     } finally {
@@ -300,7 +301,7 @@ export const ManagerViolationManagement: React.FC = () => {
             onClick={() => loadViolations(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#EA580C',
+              backgroundColor: '#1DA1F2',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -315,8 +316,8 @@ export const ManagerViolationManagement: React.FC = () => {
       </div>
 
       {/* Bảng dữ liệu: Chuẩn không co, không trượt ngang */}
-      <div className="fud-table-wrapper">
-        <table className="fud-table">
+      <div className="checkin-pending-table-wrap">
+        <table className="checkin-pending-table">
           <colgroup>
             <col style={{ width: '9%' }} />
             <col style={{ width: '15%' }} />
@@ -357,7 +358,7 @@ export const ManagerViolationManagement: React.FC = () => {
                 <tr key={item.id}>
                   {/* Mã biên bản (1 dòng, hover xem full) */}
                   <td>
-                    <span className="cell-text-1line" title={item.code} style={{ fontWeight: 700, color: '#C2410C' }}>
+                    <span className="cell-text-1line" title={item.code} style={{ fontWeight: 700, color: '#0284C7' }}>
                       {item.code}
                     </span>
                   </td>
@@ -452,39 +453,25 @@ export const ManagerViolationManagement: React.FC = () => {
                       >
                         Chi tiết
                       </button>
-                      {item.status === 'Recorded' && !item.finalLevel && !item.linkedRequestId && (
-                        (() => {
-                          const isExpired24h = Boolean(
-                            item.requestDeadline &&
-                            new Date(item.requestDeadline).getTime() <= Date.now()
-                          );
-                          return (
-                            <button
-                              type="button"
-                              disabled={!isExpired24h}
-                              title={
-                                !isExpired24h
-                                  ? 'Sinh viên đang trong thời gian 24h khiếu nại. Chỉ có thể kết luận chính thức sau khi hết hạn 24h.'
-                                  : 'Kết luận chính thức (đã hết hạn 24h khiếu nại)'
-                              }
-                              onClick={() => handleOpenEvaluate(item)}
-                              style={{
-                                padding: '6px 10px',
-                                backgroundColor: !isExpired24h ? '#9CA3AF' : '#EA580C',
-                                color: '#FFF',
-                                border: 'none',
-                                borderRadius: '6px',
-                                fontSize: '12px',
-                                fontWeight: 600,
-                                cursor: !isExpired24h ? 'not-allowed' : 'pointer',
-                                whiteSpace: 'nowrap',
-                                opacity: !isExpired24h ? 0.8 : 1,
-                              }}
-                            >
-                              {!isExpired24h ? 'Chờ 24h' : 'Kết luận'}
-                            </button>
-                          );
-                        })()
+                      {item.status === 'Recorded' && !item.finalLevel && (
+                        <button
+                          type="button"
+                          title="Đánh giá và kết luận mức độ vi phạm"
+                          onClick={() => handleOpenEvaluate(item)}
+                          style={{
+                            padding: '6px 10px',
+                            backgroundColor: '#1DA1F2',
+                            color: '#FFF',
+                            border: 'none',
+                            borderRadius: '6px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          Đánh giá
+                        </button>
                       )}
                     </div>
                   </td>
@@ -532,7 +519,7 @@ export const ManagerViolationManagement: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#C2410C', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>
                   {actionType === 'evaluate' ? 'Định mức vi phạm & Ban hành' : 'Chi tiết hồ sơ vi phạm'}
                 </span>
                 <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
@@ -569,12 +556,11 @@ export const ManagerViolationManagement: React.FC = () => {
                 <div style={{ marginTop: 10, padding: '10px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '6px', color: '#991B1B' }}>
                   <div style={{ fontWeight: 700 }}>Sinh viên đang bị ĐÌNH CHỈ (Khóa Đặt & Giữ phòng):</div>
                   <div style={{ fontSize: '12px', marginTop: 2 }}>{selectedViolation.suspensionReason || 'Đình chỉ nội trú do vi phạm quy chế.'}</div>
-                  {!selectedViolation.linkedRequestId ? (
-                    <button
-                      type="button"
-                      disabled={unsuspending}
-                      onClick={() => handleUnsuspendStudentFromViolation(selectedViolation.studentId)}
-                      style={{
+                  <button
+                    type="button"
+                    disabled={unsuspending}
+                    onClick={() => handleUnsuspendStudentFromViolation(selectedViolation.studentId)}
+                    style={{
                         marginTop: 8,
                         padding: '6px 14px',
                         backgroundColor: '#15803D',
@@ -588,11 +574,6 @@ export const ManagerViolationManagement: React.FC = () => {
                     >
                       {unsuspending ? 'Đang mở khóa...' : 'Mở khóa lại trạng thái (Khôi phục quyền ĐẶt & Giữ phòng)'}
                     </button>
-                  ) : (
-                    <div style={{ marginTop: 6, fontSize: '12px', color: '#1D4ED8', fontStyle: 'italic' }}>
-                      ℹ️ Biên bản này đã được sinh viên gửi Đơn khiếu nại. Vui lòng xử lý mở khóa tại phân hệ Quản lý Đơn từ (Requests) theo quy trình.
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -675,7 +656,7 @@ export const ManagerViolationManagement: React.FC = () => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    style={{ padding: '8px 18px', background: '#EA580C', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                    style={{ padding: '8px 18px', background: '#1DA1F2', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
                   >
                     {submitting ? 'Đang lưu...' : 'Xác nhận & Ban hành thông báo'}
                   </button>

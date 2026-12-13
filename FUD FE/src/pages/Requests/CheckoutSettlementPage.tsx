@@ -338,7 +338,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
             ← Quay lại danh sách đơn
           </button>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#EA580C', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#1DA1F2', textTransform: 'uppercase', letterSpacing: 0.5 }}>
               Quyết toán trả phòng KTX (Check-out)
             </div>
             <h1 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, color: '#0F172A' }}>
@@ -485,7 +485,7 @@ export const CheckoutSettlementPage: React.FC<CheckoutSettlementPageProps> = ({
           </div>
 
           {/* Bảng Điện & Bảng Nước (cùng cấu trúc, chỉ hiện Vượt ở dòng Tổng) */}
-          {renderUtilityTable(settlement.electricity, '1. Bảng điện tiêu thụ (kWh)', '#C2410C', '#FFF7ED')}
+          {renderUtilityTable(settlement.electricity, '1. Bảng điện tiêu thụ (kWh)', '#0284C7', '#F0F9FF')}
           {renderUtilityTable(settlement.water, '2. Bảng nước tiêu thụ (m³)', '#1D4ED8', '#EFF6FF')}
 
           {/* Danh sách Hư hỏng & Bồi thường thiết bị */}

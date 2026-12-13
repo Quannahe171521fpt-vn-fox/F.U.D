@@ -67,7 +67,7 @@ export const ManagerBookingManagement: React.FC = () => {
       await bookingApi.processBooking(id, 'Approved');
       setSuccessMsg('Đã phê duyệt đơn đặt phòng thành công!');
       await loadRequests(false);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi phê duyệt đơn đặt phòng');
     } finally {
@@ -96,7 +96,7 @@ export const ManagerBookingManagement: React.FC = () => {
       setSuccessMsg(`Đã từ chối đơn đặt phòng #${rejectModalTarget.id}!`);
       setRejectModalTarget(null);
       await loadRequests(false);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi từ chối đơn đặt phòng');
     } finally {
@@ -243,7 +243,7 @@ export const ManagerBookingManagement: React.FC = () => {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{item.dormName} — {item.blockName}</div>
-                      <div style={{ fontSize: 12, color: '#EA580C', fontWeight: 600 }}>
+                      <div style={{ fontSize: 12, color: '#1DA1F2', fontWeight: 600 }}>
                         Phòng {item.roomNumber} · Giường {item.bedCode}
                       </div>
                     </td>
@@ -269,7 +269,7 @@ export const ManagerBookingManagement: React.FC = () => {
                           : 'Chờ duyệt'}
                       </span>
                       {item.status === 'Pending Payment' && (
-                        <div style={{ fontSize: 11, color: '#D97706', marginTop: 3, maxWidth: 180 }}>
+                        <div style={{ fontSize: 11, color: '#1DA1F2', marginTop: 3, maxWidth: 180 }}>
                           Chưa thanh toán phí phòng — chưa thể duyệt
                         </div>
                       )}

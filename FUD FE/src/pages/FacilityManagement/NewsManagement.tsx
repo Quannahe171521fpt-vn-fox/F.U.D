@@ -184,7 +184,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
       {/* Header */}
       <div className="mgmt-header-row">
         <div>
-          <span className="mgmt-subheading">Hệ thống KTX FUD</span>
+          <span className="mgmt-subheading">Hệ thống KTX UDM</span>
           <h1 className="mgmt-page-title">Quản lý Tin tức</h1>
         </div>
         <button

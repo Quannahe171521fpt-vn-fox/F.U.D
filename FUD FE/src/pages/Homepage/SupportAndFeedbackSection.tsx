@@ -20,7 +20,7 @@ export const SupportAndFeedbackSection: React.FC = () => {
           <ul className="contact-list">
             <li>
               <span className="contact-icon-wrap"><BuildingIcon size={18} /></span>
-              <span><strong>Địa chỉ:</strong> Tầng 1, Dom A, KTX ĐH FPT (Khu CNC Hòa Lạc, Hà Nội)</span>
+              <span><strong>Địa chỉ:</strong> Tầng 1, Dom A, KTX ĐH UDM (Khu CNC Hòa Lạc, Hà Nội)</span>
             </li>
             <li>
               <span className="contact-icon-wrap"><ClockIcon size={18} /></span>
@@ -32,7 +32,7 @@ export const SupportAndFeedbackSection: React.FC = () => {
             </li>
             <li>
               <span className="contact-icon-wrap"><MailIcon size={18} /></span>
-              <span><strong>Email hỗ trợ:</strong> ktx.fpt@fe.edu.vn</span>
+              <span><strong>Email hỗ trợ:</strong> ktx.UDM@fe.edu.vn</span>
             </li>
           </ul>
         </div>

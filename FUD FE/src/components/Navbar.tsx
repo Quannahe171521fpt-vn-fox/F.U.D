@@ -68,7 +68,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onNotificationsChanged={onNotificationsChanged}
                 />
               )}
-              {!isImpersonating && (
+              {isImpersonating ? (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="btn-logout"
+                  style={{ backgroundColor: '#1DA1F2', borderColor: '#1DA1F2', color: '#FFFFFF', fontWeight: 700 }}
+                  title="Thoát chế độ đăng nhập hộ và trở về trang Quản lý"
+                >
+                  Thoát hỗ trợ
+                </button>
+              ) : (
                 <button
                   type="button"
                   onClick={onLogout}
@@ -99,7 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="navbar-container">
       <div className="navbar-inner">
-        {/* Brand Logo - FUD Dormitory with Golden Frog Mascot */}
+        {/* Brand Logo - UDM Dormitory with Golden Frog Mascot */}
         <div className="navbar-left">
           <a
             href="#hero"

@@ -311,7 +311,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       {/* Header */}
       <div className="mgmt-header-row">
         <div>
-          <span className="mgmt-subheading">Hệ thống KTX FUD</span>
+          <span className="mgmt-subheading">Hệ thống KTX UDM</span>
           <h1 className="mgmt-page-title">Quản lý Thiết bị</h1>
         </div>
         <div className="mgmt-header-actions">
@@ -778,11 +778,14 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                 />
               </div>
 
-              {/* Gán vào Phòng */}
+              {/* Gán vào Phòng / Giường */}
               <div className="form-group">
-                <label htmlFor="equip-location-select" className="input-label required-label">
-                  Vị trí phân bổ (Phòng)
-                </label>
+                <div className="label-row">
+                  <label htmlFor="equip-location-select" className="input-label required-label">
+                    Vị trí phân bổ (Phòng / Giường)
+                  </label>
+                  <span className="form-hint-inline">Phòng = dùng chung · Giường = riêng</span>
+                </div>
                 <select
                   id="equip-location-select"
                   className="mgmt-select"

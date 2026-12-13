@@ -7,6 +7,7 @@ import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
+import '../../styles/checkin.css';
 
 const PAGE_SIZE = 10;
 
@@ -152,7 +153,7 @@ export const ViolationListPage: React.FC = () => {
           onClick={() => loadViolations(true)}
           style={{
             padding: '8px 16px',
-            backgroundColor: '#c2410c',
+            backgroundColor: '#1DA1F2',
             color: '#fff',
             border: 'none',
             borderRadius: '6px',
@@ -429,19 +430,19 @@ export const ViolationListPage: React.FC = () => {
         )}
       </div>
 
-      <div className="fud-table-wrapper" style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
+      <div className="checkin-pending-table-wrap">
+        <table className="checkin-pending-table">
           <thead>
             <tr>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Mã biên bản</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Sinh viên</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Phòng</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left' }}>Hành vi vi phạm</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Thời điểm</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Mức độ</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Trạng thái</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Minh chứng</th>
-              <th style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', padding: '10px 10px', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', textAlign: 'left', whiteSpace: 'nowrap' }}>Chi tiết</th>
+              <th>Mã biên bản</th>
+              <th>Sinh viên</th>
+              <th>Phòng</th>
+              <th>Hành vi vi phạm</th>
+              <th>Thời điểm</th>
+              <th>Mức độ</th>
+              <th>Trạng thái</th>
+              <th>Minh chứng</th>
+              <th>Chi tiết</th>
             </tr>
           </thead>
           <tbody>
@@ -460,7 +461,7 @@ export const ViolationListPage: React.FC = () => {
             ) : (
               paginatedViolations.map(v => (
                 <tr key={v.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '10px', fontWeight: 700, color: '#c2410c', whiteSpace: 'nowrap' }}>{v.code}</td>
+                  <td style={{ padding: '10px', fontWeight: 700, color: '#0284C7', whiteSpace: 'nowrap' }}>{v.code}</td>
                   <td style={{ padding: '10px', minWidth: 130 }}>
                     <div style={{ fontWeight: 600 }}>{v.studentName}</div>
                     <div style={{ fontSize: 11, color: '#64748b' }}>{v.studentCode}</div>
@@ -470,7 +471,7 @@ export const ViolationListPage: React.FC = () => {
                     <div style={{ fontWeight: 600 }}>{v.violationTypeName}</div>
                   </td>
                   <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>{formatDate(v.occurrenceTime)}</td>
-                  <td style={{ padding: '10px', whiteSpace: 'nowrap', fontWeight: 600, color: v.finalLevel ? '#b91c1c' : v.initialLevel ? '#c2410c' : '#475569' }}>
+                  <td style={{ padding: '10px', whiteSpace: 'nowrap', fontWeight: 600, color: v.finalLevel ? '#dc2626' : v.initialLevel ? '#1DA1F2' : '#94a3b8' }}>
                     {v.finalLevel || v.initialLevel || '—'}
                   </td>
                   <td style={{ padding: '10px' }}>
@@ -538,7 +539,7 @@ export const ViolationListPage: React.FC = () => {
           <div className="violation-modal-content" onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, borderBottom: '1px solid #e2e8f0', paddingBottom: 12 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#c2410c', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>
                   Hồ sơ biên bản an ninh
                 </span>
                 <h2 id="violation-detail-modal-title" style={{ fontSize: 18, fontWeight: 700, margin: '2px 0 0', color: '#0f172a' }}>

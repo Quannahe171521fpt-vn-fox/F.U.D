@@ -6,7 +6,7 @@ namespace FUD.DTOs.Requests
 {
     public class CreateRequestDto
     {
-        public string RequestType { get; set; } = null!; // BedTransfer, Checkout, Complaint, Others
+        public string RequestType { get; set; } = null!; // BedTransfer, Checkout, Others
         public int? TermId { get; set; }
         public string? Reason { get; set; }
 
@@ -64,9 +64,6 @@ namespace FUD.DTOs.Requests
         public DateTime CreatedTime { get; set; }
         public DateTime? ProcessedTime { get; set; }
         public string? ProcessedByName { get; set; }
-
-        // Thông tin Complaint nếu có
-        public ComplaintDetailDto? Complaint { get; set; }
 
         // Thông tin BedTransfer nếu có
         public BedTransferDetailDto? BedTransfer { get; set; }

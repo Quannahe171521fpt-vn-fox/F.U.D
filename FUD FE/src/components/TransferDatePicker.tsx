@@ -237,7 +237,7 @@ export const TransferDatePicker: React.FC<TransferDatePickerProps> = ({
                     border: 'none',
                     fontSize: 12.5,
                     fontWeight: isSelected ? 700 : 500,
-                    backgroundColor: isSelected ? '#EA580C' : 'transparent',
+                    backgroundColor: isSelected ? '#1DA1F2' : 'transparent',
                     color: isSelected ? '#FFFFFF' : cell.disabled ? '#CBD5E1' : '#0F172A',
                     cursor: cell.disabled ? 'not-allowed' : 'pointer',
                   }}

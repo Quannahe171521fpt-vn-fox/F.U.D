@@ -241,7 +241,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSessionMessage(getExpirationMessage(reason));
       setIsLoading(false);
     };
-    window.addEventListener('fud:session-expired', handleExpired);
+    window.addEventListener('UDM:session-expired', handleExpired);
 
     const unsubscribeCrossTab = subscribeCrossTabAuth((msg) => {
       if (cancelled) return;
@@ -273,7 +273,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       cancelled = true;
-      window.removeEventListener('fud:session-expired', handleExpired);
+      window.removeEventListener('UDM:session-expired', handleExpired);
       unsubscribeCrossTab();
     };
   }, [expireSession]);

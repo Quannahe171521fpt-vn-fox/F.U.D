@@ -113,7 +113,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               marginBottom: '8px',
             }}
           >
-            Nhập Email FPT hoặc Mã sinh viên (MSSV):
+            Nhập Email UDM hoặc Mã sinh viên (MSSV):
           </label>
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <input
@@ -124,7 +124,7 @@ export const ImpersonateStudentPage: React.FC = () => {
                 setQuery(e.target.value);
                 setErrorMsg(null);
               }}
-              placeholder="Ví dụ: SE170001 hoặc sinhvien@fpt.edu.vn"
+              placeholder="Ví dụ: SE170001 hoặc sinhvien@UDM.edu.vn"
               style={{
                 flex: 1,
                 minWidth: '280px',
@@ -135,7 +135,7 @@ export const ImpersonateStudentPage: React.FC = () => {
                 outline: 'none',
                 transition: 'border-color 0.15s',
               }}
-              onFocus={(e) => (e.target.style.borderColor = '#EA580C')}
+              onFocus={(e) => (e.target.style.borderColor = '#1DA1F2')}
               onBlur={(e) => (e.target.style.borderColor = '#CBD5E1')}
             />
             <button
@@ -143,7 +143,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               disabled={isSearching}
               style={{
                 padding: '12px 24px',
-                backgroundColor: '#EA580C',
+                backgroundColor: '#1DA1F2',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '8px',
@@ -227,7 +227,7 @@ export const ImpersonateStudentPage: React.FC = () => {
           <div
             style={{
               padding: '20px 24px',
-              backgroundColor: '#FFF7ED',
+              backgroundColor: '#F0F9FF',
               borderBottom: '1px solid #FED7AA',
               display: 'flex',
               alignItems: 'center',
@@ -242,7 +242,7 @@ export const ImpersonateStudentPage: React.FC = () => {
                   width: '52px',
                   height: '52px',
                   borderRadius: '50%',
-                  backgroundColor: '#EA580C',
+                  backgroundColor: '#1DA1F2',
                   color: '#FFFFFF',
                   display: 'flex',
                   alignItems: 'center',
@@ -264,8 +264,8 @@ export const ImpersonateStudentPage: React.FC = () => {
                       display: 'inline-block',
                       padding: '2px 8px',
                       borderRadius: '4px',
-                      backgroundColor: '#FFEDD5',
-                      color: '#9A3412',
+                      backgroundColor: '#E0F2FE',
+                      color: '#0369A1',
                       fontSize: '12px',
                       fontWeight: 700,
                     }}
@@ -371,7 +371,7 @@ export const ImpersonateStudentPage: React.FC = () => {
                 <strong>{foundStudent.code}</strong>
               </div>
               <div>
-                <span style={{ color: '#64748B', display: 'block', fontSize: '12px' }}>Email FPT:</span>
+                <span style={{ color: '#64748B', display: 'block', fontSize: '12px' }}>Email UDM:</span>
                 <strong>{foundStudent.email}</strong>
               </div>
               <div>
@@ -422,7 +422,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               >
                 <div>
                   <span style={{ color: '#047857', display: 'block', fontSize: '12px' }}>Khu KTX:</span>
-                  <strong style={{ color: '#065F46' }}>{foundStudent.currentResidency.dormName || 'KTX FUD'}</strong>
+                  <strong style={{ color: '#065F46' }}>{foundStudent.currentResidency.dormName || 'KTX UDM'}</strong>
                 </div>
                 <div>
                   <span style={{ color: '#047857', display: 'block', fontSize: '12px' }}>Tòa / Block:</span>

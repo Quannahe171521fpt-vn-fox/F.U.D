@@ -3,15 +3,15 @@
    ======================================================== */
 
 :root {
-  --primary-orange: #d97026;
-  --primary-orange-hover: #c45e17;
-  --primary-orange-light: #fef4ec;
-  --primary-orange-gradient: linear-gradient(135deg, #e26f28 0%, #d15d18 100%);
+  --primary-orange: #1da1f2;
+  --primary-orange-hover: #0c85d0;
+  --primary-orange-light: #e8f5fd;
+  --primary-orange-gradient: linear-gradient(135deg, #1da1f2 0%, #0c85d0 100%);
   --text-main: #1f2937;
   --text-muted: #4b5563;
   --text-light: #6b7280;
   --border-color: #e5e7eb;
-  --bg-page: #fff1f2;
+  --bg-page: #F0F9FF;
   --bg-card: #ffffff;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
@@ -1400,8 +1400,8 @@ button {
   margin-top: 20px;
   padding: 16px 18px;
   border-radius: 10px;
-  background-color: #fff7ed;
-  border: 1px solid #ffedd5;
+  background-color: #F0F9FF;
+  border: 1px solid #E0F2FE;
   display: flex;
   gap: 14px;
   align-items: flex-start;

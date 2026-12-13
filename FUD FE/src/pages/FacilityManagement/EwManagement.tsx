@@ -1076,10 +1076,10 @@ export const EwManagement: React.FC = () => {
             style={{
               padding: '10px 20px',
               border: 'none',
-              borderBottom: activeSection === tab.key ? '2px solid #C2410C' : '2px solid transparent',
+              borderBottom: activeSection === tab.key ? '2px solid #1DA1F2' : '2px solid transparent',
               marginBottom: -2,
               background: 'none',
-              color: activeSection === tab.key ? '#C2410C' : '#475569',
+              color: activeSection === tab.key ? '#1DA1F2' : '#64748b',
               fontWeight: activeSection === tab.key ? 700 : 500,
               fontSize: 14,
               cursor: 'pointer',
@@ -1165,7 +1165,7 @@ export const EwManagement: React.FC = () => {
               <div style={{ minWidth: 230 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
                   <span>Tiến độ ghi chỉ số</span>
-                  <span style={{ color: '#D97026' }}>
+                  <span style={{ color: '#1DA1F2' }}>
                     {blockProgress.completedBlocks}/{blockProgress.totalBlocks} block
                   </span>
                 </div>
@@ -1174,7 +1174,7 @@ export const EwManagement: React.FC = () => {
                     style={{
                       width: `${blockProgress.totalBlocks > 0 ? Math.round((blockProgress.completedBlocks / blockProgress.totalBlocks) * 100) : 0}%`,
                       height: '100%',
-                      background: '#D97026',
+                      background: '#1DA1F2',
                       transition: 'width 0.2s ease',
                     }}
                   />
@@ -1322,9 +1322,9 @@ export const EwManagement: React.FC = () => {
                       flex: 1,
                       padding: '5px 6px',
                       borderRadius: 6,
-                      border: blockFilter === f.id ? '1px solid #D97026' : '1px solid #E2E8F0',
-                      background: blockFilter === f.id ? '#FFF7ED' : '#F8FAFC',
-                      color: blockFilter === f.id ? '#C2410C' : '#475569',
+                      border: blockFilter === f.id ? '1px solid #1DA1F2' : '1px solid #E2E8F0',
+                      background: blockFilter === f.id ? '#F0F9FF' : '#F8FAFC',
+                      color: blockFilter === f.id ? '#0284C7' : '#475569',
                       fontSize: 11,
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -1365,8 +1365,8 @@ export const EwManagement: React.FC = () => {
                           textAlign: 'left',
                           padding: '10px 12px',
                           borderRadius: 8,
-                          border: isSelected ? '2px solid #D97026' : '1px solid #E2E8F0',
-                          background: isSelected ? '#FFF7ED' : '#FFFFFF',
+                          border: isSelected ? '2px solid #1DA1F2' : '1px solid #E2E8F0',
+                          background: isSelected ? '#F0F9FF' : '#FFFFFF',
                           cursor: 'pointer',
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -1465,7 +1465,7 @@ export const EwManagement: React.FC = () => {
                           >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                               <div>
-                                <div style={{ fontWeight: 700, fontSize: 14, color: isElec ? '#C2410C' : '#1D4ED8' }}>
+                                <div style={{ fontWeight: 700, fontSize: 14, color: isElec ? '#0284C7' : '#1D4ED8' }}>
                                   {title} ({slot.roomNumber})
                                 </div>
                                 <div style={{ fontSize: 12, color: '#64748B' }}>
@@ -1596,9 +1596,9 @@ export const EwManagement: React.FC = () => {
                         style={{
                           padding: '9px 18px',
                           borderRadius: 8,
-                          border: '1px solid #D97026',
-                          background: '#FFF7ED',
-                          color: '#C2410C',
+                          border: '1px solid #1DA1F2',
+                          background: '#F0F9FF',
+                          color: '#0284C7',
                           fontWeight: 700,
                           fontSize: 13,
                           cursor: isClosed || savingBlock ? 'not-allowed' : 'pointer',
@@ -1614,7 +1614,7 @@ export const EwManagement: React.FC = () => {
                           padding: '9px 20px',
                           borderRadius: 8,
                           border: 'none',
-                          background: isClosed || savingBlock ? '#64748B' : '#C2410C',
+                          background: isClosed || savingBlock ? '#94A3B8' : '#1DA1F2',
                           color: '#FFFFFF',
                           fontWeight: 700,
                           fontSize: 13,
@@ -1771,7 +1771,7 @@ export const EwManagement: React.FC = () => {
                 padding: '8px 22px',
                 borderRadius: 8,
                 border: 'none',
-                background: '#C2410C',
+                background: '#1DA1F2',
                 color: '#fff',
                 fontWeight: 600,
                 fontSize: 13,
@@ -1889,8 +1889,8 @@ export const EwManagement: React.FC = () => {
                                 gap: 4,
                                 padding: '2px 8px',
                                 borderRadius: 6,
-                                background: '#FFF7ED',
-                                color: '#C2410C',
+                                background: '#F0F9FF',
+                                color: '#0284C7',
                                 border: '1px solid #FED7AA',
                                 fontWeight: 700,
                                 fontSize: '12px',
@@ -1932,7 +1932,7 @@ export const EwManagement: React.FC = () => {
                             textAlign: 'center',
                             fontWeight: 700,
                             fontSize: '13px',
-                            color: isElec ? '#C2410C' : '#1D4ED8',
+                            color: isElec ? '#0284C7' : '#1D4ED8',
                           }}
                         >
                           {row.currentMonthConsumption}
@@ -2012,8 +2012,8 @@ export const EwManagement: React.FC = () => {
             >
               <div style={{ flex: 1 }}>
                 <strong>Quy định định mức miễn phí:</strong> Mỗi phòng/tháng được miễn phí{' '}
-                <span style={{ color: '#C2410C', fontWeight: 700 }}>50 kWh điện</span> và{' '}
-                <span style={{ color: '#1D4ED8', fontWeight: 700 }}>3 m³ nước</span> (tương đương định mức học kỳ 4 tháng: <strong>200 kWh điện</strong> và <strong>12 m³ nước</strong>). Vượt quá hạn mức sẽ được tính phí phát sinh theo giá bậc thang.
+                <span style={{ color: '#1DA1F2', fontWeight: 700 }}>50 kWh điện</span> và{' '}
+                <span style={{ color: '#2563EB', fontWeight: 700 }}>3 m³ nước</span>. Vượt quá hạn mức sẽ được tính phí phát sinh theo giá bậc thang.
               </div>
             </div>
           )}
@@ -2080,8 +2080,7 @@ export const EwManagement: React.FC = () => {
 
               {/* Download template */}
               <button
-                type="button"
-                className="btn-fud-secondary"
+                className="btn-UDM-secondary"
                 onClick={() => ewApi.downloadTemplate(selectedPeriodId ? (selectedPeriodId as number) : undefined)}
                 style={{
                   padding: '8px 18px',
@@ -2137,14 +2136,13 @@ export const EwManagement: React.FC = () => {
                     style={{ flex: 1, fontSize: 13, color: '#374151' }}
                   />
                   {previewLoading && (
-                    <span style={{ fontSize: 13, color: '#D97026', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 13, color: '#1DA1F2', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                       ⏳ Đang phân tích file Excel...
                     </span>
                   )}
                   {preview && (
                     <button
-                      type="button"
-                      className="btn-fud-secondary"
+                      className="btn-UDM-secondary"
                       onClick={handlePreview}
                       disabled={!importFile || !selectedPeriodId || previewLoading}
                       style={{
@@ -2169,7 +2167,7 @@ export const EwManagement: React.FC = () => {
                       padding: '8px 24px',
                       borderRadius: 8,
                       border: 'none',
-                      background: !preview || isClosed ? '#64748B' : '#C2410C',
+                      background: !preview || isClosed ? '#94A3B8' : '#1DA1F2',
                       color: '#fff',
                       fontWeight: 700,
                       fontSize: 13,
@@ -2325,7 +2323,7 @@ export const EwManagement: React.FC = () => {
                                   />
                                 </td>
 
-                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#C2410C' }}>
+                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#1DA1F2' }}>
                                   {row.leftConsumption !== undefined ? row.leftConsumption.toFixed(2) : '—'}
                                 </td>
 
@@ -2354,7 +2352,7 @@ export const EwManagement: React.FC = () => {
                                   />
                                 </td>
 
-                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#C2410C' }}>
+                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#1DA1F2' }}>
                                   {row.rightConsumption !== undefined ? row.rightConsumption.toFixed(2) : '—'}
                                 </td>
 
@@ -2400,7 +2398,7 @@ export const EwManagement: React.FC = () => {
           {/* Workflow Banner */}
           <div
             style={{
-              background: '#FFF7ED',
+              background: '#F0F9FF',
               border: '1px solid #FDBA74',
               borderRadius: 12,
               padding: '14px 18px',
@@ -2412,10 +2410,10 @@ export const EwManagement: React.FC = () => {
             }}
           >
             <div style={{ flex: 1, minWidth: 280 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, color: '#9A3412', marginBottom: 4 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, color: '#0369A1', marginBottom: 4 }}>
                 Quy trình xử lý cảnh báo bất thường (Điện vượt &gt; 1,000 kWh / Nước vượt &gt; 50 m³ sau định mức)
               </div>
-              <div style={{ fontSize: 12.5, color: '#C2410C', lineHeight: 1.55 }}>
+              <div style={{ fontSize: 12.5, color: '#0284C7', lineHeight: 1.55 }}>
                 1. Liên hệ Bảo vệ tòa nhà để kiểm tra phòng (rò rỉ nước / thiết bị cấm như bếp từ).
                 <br />
                 2. Bấm <strong>Xác nhận (Confirm)</strong> nếu sinh viên dùng thật, hoặc <strong>Điều chỉnh (Adjust)</strong> nếu do rò rỉ/nhập sai. Hệ thống sẽ tự động tính phụ trội, tạo hóa đơn và gửi thông báo công nợ ngay khi xử lý xong.
@@ -2432,7 +2430,7 @@ export const EwManagement: React.FC = () => {
                   padding: '8px 14px',
                   borderRadius: 8,
                   border: 'none',
-                  background: '#C2410C',
+                  background: '#1DA1F2',
                   color: '#fff',
                   fontWeight: 700,
                   fontSize: 12.5,
@@ -2811,9 +2809,9 @@ export const EwManagement: React.FC = () => {
                                   style={{
                                     padding: '5px 10px',
                                     borderRadius: 6,
-                                    border: '1px solid #C2410C',
-                                    background: '#FFF7ED',
-                                    color: '#C2410C',
+                                    border: '1px solid #1DA1F2',
+                                    background: '#F0F9FF',
+                                    color: '#0284C7',
                                     fontWeight: 700,
                                     fontSize: 11.5,
                                     cursor: 'pointer',
@@ -2918,9 +2916,9 @@ export const EwManagement: React.FC = () => {
                       flex: 1,
                       padding: '10px 12px',
                       borderRadius: 8,
-                      border: resolveAction === 'Adjust' ? '2px solid #D97026' : '1px solid #CBD5E1',
-                      background: resolveAction === 'Adjust' ? '#FFF7ED' : '#fff',
-                      color: resolveAction === 'Adjust' ? '#C2410C' : '#475569',
+                      border: resolveAction === 'Adjust' ? '2px solid #1DA1F2' : '1px solid #CBD5E1',
+                      background: resolveAction === 'Adjust' ? '#F0F9FF' : '#fff',
+                      color: resolveAction === 'Adjust' ? '#0284C7' : '#475569',
                       fontWeight: 700,
                       fontSize: 13,
                       cursor: 'pointer',
@@ -3010,7 +3008,7 @@ export const EwManagement: React.FC = () => {
                       padding: '8px 18px',
                       borderRadius: 8,
                       border: 'none',
-                      background: resolveAction === 'Confirm' ? '#15803D' : '#C2410C',
+                      background: resolveAction === 'Confirm' ? '#16A34A' : '#1DA1F2',
                       color: '#fff',
                       fontWeight: 700,
                       fontSize: 13,
@@ -3159,7 +3157,7 @@ export const EwManagement: React.FC = () => {
             {/* Modal Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #E2E8F0', paddingBottom: 16, marginBottom: 20 }}>
               <div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#C2410C', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#1DA1F2', textTransform: 'uppercase', letterSpacing: 0.8 }}>
                   HỒ SƠ CHI TIẾT CHỈ SỐ
                 </span>
                 <h2 id="ew-detail-modal-title" style={{ fontSize: 20, fontWeight: 700, color: '#0F172A', margin: '4px 0' }}>
@@ -3201,14 +3199,14 @@ export const EwManagement: React.FC = () => {
                   <div
                     key={`${r.type}-${r.monthYear}-${ri}`}
                     style={{
-                      background: isElec ? '#FFF7ED' : '#EFF6FF',
+                      background: isElec ? '#F0F9FF' : '#EFF6FF',
                       border: `1px solid ${isElec ? '#FED7AA' : '#BFDBFE'}`,
                       borderRadius: 12,
                       padding: 18,
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: isElec ? '#C2410C' : '#1D4ED8' }}>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: isElec ? '#0284C7' : '#1D4ED8' }}>
                         Đồng hồ {r.typeLabel} ({r.monthYear})
                       </span>
                       <span
@@ -3230,7 +3228,7 @@ export const EwManagement: React.FC = () => {
                         <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>
                           Tiêu thụ tháng này
                         </div>
-                        <div style={{ fontSize: 20, fontWeight: 800, color: isElec ? '#C2410C' : '#1D4ED8', marginTop: 4 }}>
+                        <div style={{ fontSize: 20, fontWeight: 800, color: isElec ? '#0284C7' : '#1D4ED8', marginTop: 4 }}>
                           {(r.currentMonthConsumption ?? 0).toFixed(2)}{' '}
                           <span style={{ fontSize: 12, fontWeight: 500, color: '#64748B' }}>{unitStr}</span>
                         </div>
@@ -3364,8 +3362,8 @@ export const EwManagement: React.FC = () => {
                                     borderRadius: 6,
                                     fontSize: 11,
                                     fontWeight: 700,
-                                    background: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#FFF7ED' : '#EFF6FF',
-                                    color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#C2410C' : '#1D4ED8',
+                                    background: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#F0F9FF' : '#EFF6FF',
+                                    color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#0284C7' : '#1D4ED8',
                                     border: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '1px solid #FED7AA' : '1px solid #BFDBFE',
                                   }}
                                 >
@@ -3386,7 +3384,7 @@ export const EwManagement: React.FC = () => {
                                     style={{
                                       width: '100%',
                                       padding: '4px 6px',
-                                      border: '1px solid #C2410C',
+                                      border: '1px solid #1DA1F2',
                                       borderRadius: 4,
                                       textAlign: 'right',
                                       fontSize: 12,
@@ -3406,7 +3404,7 @@ export const EwManagement: React.FC = () => {
                                   padding: '8px 10px',
                                   textAlign: 'right',
                                   fontWeight: 800,
-                                  color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#C2410C' : '#1D4ED8',
+                                  color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#0284C7' : '#1D4ED8',
                                 }}
                               >
                                 {isEditing && !isNaN(parseFloat(editReadingValue))
@@ -3477,7 +3475,7 @@ export const EwManagement: React.FC = () => {
                                         padding: '3px 8px',
                                         borderRadius: 4,
                                         border: 'none',
-                                        background: '#C2410C',
+                                        background: '#1DA1F2',
                                         color: '#fff',
                                         fontWeight: 600,
                                         fontSize: 11,
@@ -3517,8 +3515,8 @@ export const EwManagement: React.FC = () => {
                                       cursor: 'pointer',
                                     }}
                                     onMouseOver={(e) => {
-                                      e.currentTarget.style.borderColor = '#C2410C';
-                                      e.currentTarget.style.color = '#C2410C';
+                                      e.currentTarget.style.borderColor = '#1DA1F2';
+                                      e.currentTarget.style.color = '#1DA1F2';
                                     }}
                                     onMouseOut={(e) => {
                                       e.currentTarget.style.borderColor = '#CBD5E1';
@@ -3542,8 +3540,7 @@ export const EwManagement: React.FC = () => {
             {/* Modal Actions */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
               <button
-                type="button"
-                className="btn-fud-secondary"
+                className="btn-UDM-secondary"
                 onClick={() => setDetailGroup(null)}
                 style={{
                   padding: '8px 24px',

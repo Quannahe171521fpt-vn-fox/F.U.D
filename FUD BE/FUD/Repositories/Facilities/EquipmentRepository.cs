@@ -131,6 +131,7 @@ namespace FUD.Repositories.Facilities
         {
             var rooms = await _context.Rooms
                 .Include(r => r.Block)
+                .Include(r => r.Beds)
                 .OrderBy(r => r.Block.Code)
                 .ThenBy(r => r.RoomNumber)
                 .ToListAsync();
@@ -165,9 +166,28 @@ namespace FUD.Repositories.Facilities
                     BedId = null,
                     Label = roomLabel
                 });
+
+                if (r.Beds != null)
+                {
+                    foreach (var b in r.Beds.OrderBy(b => b.BedCode))
+                    {
+                        var bedLabel = $"Giường {b.BedCode} - {roomLabel}";
+                        list.Add(new LocationOptionDto
+                        {
+                            RoomId = r.Id,
+                            BedId = b.Id,
+                            Label = bedLabel
+                        });
+                    }
+                }
             }
 
             return list;
+        }
+
+        public async Task<bool> BedBelongsToRoomAsync(int bedId, int roomId)
+        {
+            return await _context.Beds.AnyAsync(b => b.Id == bedId && b.RoomId == roomId);
         }
     }
 }

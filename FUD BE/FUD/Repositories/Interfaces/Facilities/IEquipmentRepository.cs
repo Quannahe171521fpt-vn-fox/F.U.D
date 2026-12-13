@@ -19,5 +19,6 @@ namespace FUD.Repositories.Interfaces.Facilities
 
         // Location options
         Task<IEnumerable<LocationOptionDto>> GetLocationsAsync();
+        Task<bool> BedBelongsToRoomAsync(int bedId, int roomId);
     }
 }

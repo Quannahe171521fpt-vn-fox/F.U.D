@@ -9,7 +9,7 @@ export const AboutSection: React.FC = () => {
         <h2 className="section-title">Hệ Thống On Campus Dormitory</h2>
         <p className="section-description">
           Được thành lập với sứ mệnh kiến tạo môi trường sống hiện đại, văn minh và gắn kết
-          cho cộng đồng sinh viên Đại học FPT trong suốt những năm tháng thanh xuân đại học.
+          cho cộng đồng sinh viên Đại học UDM trong suốt những năm tháng thanh xuân đại học.
         </p>
       </div>
 

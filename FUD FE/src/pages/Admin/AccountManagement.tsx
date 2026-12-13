@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import '../../styles/checkin.css';
 import {
   accountApi,
   type AccountItem,
@@ -57,7 +58,7 @@ const labelStyle: React.CSSProperties = {
 
 const primaryBtn: React.CSSProperties = {
   padding: '8px 16px',
-  backgroundColor: '#EA580C',
+  backgroundColor: '#1DA1F2',
   color: '#FFF',
   border: 'none',
   borderRadius: '6px',
@@ -139,7 +140,7 @@ const Modal: React.FC<{ title: string; subtitle: string; onClose: () => void; ma
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#C2410C', textTransform: 'uppercase' }}>{subtitle}</span>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>{subtitle}</span>
           <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>{title}</h3>
         </div>
         <button
@@ -175,9 +176,9 @@ const RolePicker: React.FC<{ value: string[]; onChange: (roles: string[]) => voi
             fontSize: '12px',
             fontWeight: 600,
             cursor: disabled ? 'not-allowed' : 'pointer',
-            border: `1px solid ${checked ? '#EA580C' : '#CBD5E1'}`,
-            backgroundColor: checked ? '#FFF7ED' : '#FFF',
-            color: checked ? '#C2410C' : '#475569',
+            border: `1px solid ${checked ? '#1DA1F2' : '#CBD5E1'}`,
+            backgroundColor: checked ? '#F0F9FF' : '#FFF',
+            color: checked ? '#0284C7' : '#475569',
           }}
         >
           <input
@@ -577,8 +578,8 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
             type="button"
             style={{
               ...secondaryBtn,
-              backgroundColor: '#FFF7ED',
-              color: '#C2410C',
+              backgroundColor: '#F0F9FF',
+              color: '#0284C7',
               border: '1px solid #FDBA74',
               display: 'inline-flex',
               alignItems: 'center',
@@ -664,8 +665,8 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
       </div>
 
       {/* Bảng */}
-      <div className="fud-table-wrapper">
-        <table className="fud-table">
+      <div className="checkin-pending-table-wrap">
+        <table className="checkin-pending-table">
           <colgroup>
             <col style={{ width: '12%' }} />
             <col style={{ width: '20%' }} />
@@ -701,7 +702,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
               accounts.map(acc => (
                 <tr key={acc.id}>
                   <td>
-                    <span className="cell-text-1line" title={acc.username} style={{ fontWeight: 700, color: '#C2410C' }}>
+                    <span className="cell-text-1line" title={acc.username} style={{ fontWeight: 700, color: '#0284C7' }}>
                       {acc.username}
                     </span>
                   </td>
@@ -730,7 +731,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                       <button type="button" style={smallBtn('#F1F5F9', '#334155', '1px solid #CBD5E1')} onClick={() => openDetail(acc)}>
                         Chi tiết
                       </button>
-                      <button type="button" style={smallBtn('#FFF7ED', '#C2410C', '1px solid #FED7AA')} onClick={() => openRoles(acc)}>
+                      <button type="button" style={smallBtn('#F0F9FF', '#0284C7', '1px solid #FED7AA')} onClick={() => openRoles(acc)}>
                         Vai trò
                       </button>
                       {acc.status === 'Suspended' ? (
@@ -1031,10 +1032,10 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
               fontWeight: 700,
             }}
           >
-            <div style={{ color: importStep === 'upload' ? '#EA580C' : '#15803D' }}>
+            <div style={{ color: importStep === 'upload' ? '#1DA1F2' : '#15803D' }}>
               1. Upload file Excel / CSV
             </div>
-            <div style={{ color: importStep === 'preview' ? '#EA580C' : importStep === 'complete' ? '#15803D' : '#94A3B8' }}>
+            <div style={{ color: importStep === 'preview' ? '#1DA1F2' : importStep === 'complete' ? '#15803D' : '#94A3B8' }}>
               2. Xem trước & Kiểm tra lỗi
             </div>
             <div style={{ color: importStep === 'complete' ? '#15803D' : '#94A3B8' }}>
@@ -1052,7 +1053,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  backgroundColor: '#FFF7ED',
+                  backgroundColor: '#F0F9FF',
                   border: '1px solid #FED7AA',
                   borderRadius: 8,
                   padding: '12px 16px',
@@ -1061,13 +1062,13 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                   flexWrap: 'wrap',
                 }}
               >
-                <div style={{ fontSize: 12.5, color: '#9A3412', lineHeight: 1.5 }}>
+                <div style={{ fontSize: 12.5, color: '#0369A1', lineHeight: 1.5 }}>
                   <strong>File mẫu chuẩn (.xlsx):</strong> Gồm các cột{' '}
                   <code>Username, FullName, Email, Role, Gender, Phone, Password</code>.
                 </div>
                 <button
                   type="button"
-                  style={smallBtn('#EA580C', '#FFFFFF')}
+                  style={smallBtn('#1DA1F2', '#FFFFFF')}
                   onClick={() => {
                     accountApi.downloadImportTemplate().catch((err: any) => {
                       setModalError(err.message || 'Không thể tải file mẫu');
@@ -1096,8 +1097,8 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                 }}
                 onClick={() => fileInputRef.current?.click()}
                 style={{
-                  border: `2px dashed ${isDraggingFile ? '#EA580C' : '#CBD5E1'}`,
-                  backgroundColor: isDraggingFile ? '#FFF7ED' : '#F8FAFC',
+                  border: `2px dashed ${isDraggingFile ? '#1DA1F2' : '#CBD5E1'}`,
+                  backgroundColor: isDraggingFile ? '#F0F9FF' : '#F8FAFC',
                   borderRadius: 12,
                   padding: '32px 20px',
                   textAlign: 'center',
@@ -1259,10 +1260,10 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
 
               {/* Bảng xem trước chi tiết từng dòng */}
               <div
-                className="fud-table-wrapper"
+                className="UDM-table-wrapper"
                 style={{ maxHeight: '340px', overflowY: 'auto', marginBottom: 14, border: '1px solid #E2E8F0', borderRadius: 8 }}
               >
-                <table className="fud-table" style={{ fontSize: 12.5 }}>
+                <table className="UDM-table" style={{ fontSize: 12.5 }}>
                   <thead>
                     <tr>
                       <th style={{ width: '55px' }}>Dòng</th>
@@ -1283,7 +1284,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                         }}
                       >
                         <td style={{ fontWeight: 700, color: '#475569' }}>#{row.rowNumber}</td>
-                        <td style={{ fontWeight: 700, color: '#C2410C' }}>{row.username || '—'}</td>
+                        <td style={{ fontWeight: 700, color: '#0284C7' }}>{row.username || '—'}</td>
                         <td>{row.fullName || '—'}</td>
                         <td>{row.email || '—'}</td>
                         <td>{ROLE_LABELS[row.role] || row.role || '—'}</td>
@@ -1449,7 +1450,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                 <div style={{ marginBottom: 18 }}>
                   <button
                     type="button"
-                    style={smallBtn('#FFF7ED', '#C2410C', '1px solid #FDBA74')}
+                    style={smallBtn('#F0F9FF', '#0284C7', '1px solid #FDBA74')}
                     onClick={handleDownloadErrorCsv}
                   >
                     ⬇ Tải xuống danh sách các dòng bị lỗi (.csv)

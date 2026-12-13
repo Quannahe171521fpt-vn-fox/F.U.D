@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { requestApi, violationApi, type GuardLookupDto, type RequestItemDto } from '../../services/api';
+import { requestApi, type GuardLookupDto, type RequestItemDto } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
@@ -7,8 +7,8 @@ import { CheckoutSettlementPage } from './CheckoutSettlementPage';
 import { BedTransferSettlementPage } from './BedTransferSettlementPage';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
-import { toSafeHref } from '../../utils/urlUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import '../../styles/checkin.css';
 import {
   type DBRequestType,
   type DBRequestStatus,
@@ -45,7 +45,6 @@ export const ManagerRequestManagement: React.FC = () => {
   const [assignedGuardId, setAssignedGuardId] = useState<string>('');
   const [transferDateInput, setTransferDateInput] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
-  const [unsuspending, setUnsuspending] = useState(false);
   const [showCheckoutRejectBox, setShowCheckoutRejectBox] = useState(false);
 
   // Điều hướng Full-page Màn tạo thanh toán Check-out (?checkoutSettlement={id}) & Chuyển giường (?bedTransferSettlement={id})
@@ -172,8 +171,7 @@ export const ManagerRequestManagement: React.FC = () => {
           : ''
     );
 
-    // Tìm mức độ nhẹ hơn mức ban đầu nếu là complaint
-    const initial = req.complaint?.initialLevel;
+    const initial = '' as string;
     const allLevels = ['Nhắc nhở', 'Khiển trách', 'Cảnh cáo', 'Đình chỉ nội trú'];
     const initialIndex = initial ? allLevels.findIndex(l => l.toLowerCase() === initial.toLowerCase() || initial.toLowerCase().includes(l.toLowerCase())) : -1;
     const lighterLevels = initialIndex > 0 ? allLevels.slice(0, initialIndex) : allLevels.filter(l => !initial || !l.toLowerCase().includes(initial.toLowerCase()));
@@ -205,22 +203,7 @@ export const ManagerRequestManagement: React.FC = () => {
     setSelectedRequest(null);
   };
 
-  const handleUnsuspendStudentFromRequest = async (studentId: number) => {
-    if (!window.confirm('Bạn có chắc chắn muốn mở khóa quyền đăng ký book phòng và giữ phòng cho sinh viên này không?')) return;
-    setUnsuspending(true);
-    try {
-      await violationApi.unsuspendStudent(studentId, `Mở khóa qua đơn yêu cầu ${selectedRequest?.requestCode}`);
-      setSuccessMsg('Đã mở khóa quyền book phòng và giữ phòng cho sinh viên thành công!');
-      await loadRequests(false);
-      if (selectedRequest) {
-        setSelectedRequest(prev => prev ? { ...prev, studentAccountStatus: 'Active', suspensionReason: undefined } : null);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Lỗi khi mở khóa tài khoản');
-    } finally {
-      setUnsuspending(false);
-    }
-  };
+  // handleUnsuspendStudentFromRequest removed (no complaint requests)
 
   const handleRejectCheckoutDirect = async () => {
     if (!selectedRequest) return;
@@ -286,7 +269,7 @@ export const ManagerRequestManagement: React.FC = () => {
       setSuccessMsg(`Đã cập nhật trạng thái đơn ${selectedRequest.requestCode} thành "${REQUEST_STATUS_LABELS[decision as DBRequestStatus] || decision}" thành công.`);
       handleCloseModal();
       await loadRequests();
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi cập nhật trạng thái đơn');
     } finally {
@@ -526,7 +509,7 @@ export const ManagerRequestManagement: React.FC = () => {
             onClick={() => loadRequests(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#EA580C',
+              backgroundColor: '#1DA1F2',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -541,8 +524,8 @@ export const ManagerRequestManagement: React.FC = () => {
       </div>
 
       {/* Bảng danh sách đơn yêu cầu: Không trượt ngang, không co bảng */}
-      <div className="fud-table-wrapper">
-        <table className="fud-table">
+      <div className="checkin-pending-table-wrap">
+        <table className="checkin-pending-table">
           <colgroup>
             <col style={{ width: '9%' }} />
             <col style={{ width: '14%' }} />
@@ -583,14 +566,14 @@ export const ManagerRequestManagement: React.FC = () => {
                   <tr key={item.id}>
                     {/* Mã đơn (1 dòng, hover xem full) */}
                     <td>
-                      <span className="cell-text-1line" title={item.requestCode} style={{ fontWeight: 700, color: '#C2410C' }}>
+                      <span title={item.requestCode} style={{ fontWeight: 700, color: '#0284C7' }}>
                         {item.requestCode}
                       </span>
                     </td>
 
                     {/* Sinh viên (1 dòng, hover xem full) kèm cảnh báo nếu đang bị đình chỉ */}
                     <td>
-                      <div className="cell-text-1line" title={`${item.studentName} (${item.studentCode})`}>
+                      <div title={`${item.studentName} (${item.studentCode})`}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontWeight: 600 }}>{item.studentName}</span>
                           {(item.studentAccountStatus === 'Suspended' || item.suspensionReason) && (
@@ -617,28 +600,22 @@ export const ManagerRequestManagement: React.FC = () => {
 
                     {/* Phòng (1 dòng, hover xem full) */}
                     <td>
-                      <span className="cell-text-1line" title={item.roomInfo}>
+                      <span title={item.roomInfo}>
                         {item.roomInfo}
                       </span>
                     </td>
 
                     {/* Loại đơn (1 dòng, hover xem full) */}
                     <td>
-                      <span className="cell-text-1line" title={REQUEST_TYPE_LABELS[item.requestType as DBRequestType] || item.requestType} style={{ fontWeight: 600, color: '#0F172A' }}>
+                      <span title={REQUEST_TYPE_LABELS[item.requestType as DBRequestType] || item.requestType} style={{ fontWeight: 600, color: '#0F172A' }}>
                         {REQUEST_TYPE_LABELS[item.requestType as DBRequestType] || item.requestType}
                       </span>
                     </td>
 
                     {/* Nội dung / Căn cứ (rút gọn 1-2 dòng kèm dấu ..., hover xem full) */}
                     <td>
-                      <div className="cell-text-1line" title={item.reason || 'Không có mô tả'}>
-                        {item.complaint?.violationCode ? (
-                          <span style={{ fontWeight: 600, color: '#EA580C' }}>
-                            [{item.complaint.violationCode}] {item.reason || ''}
-                          </span>
-                        ) : (
-                          <span>{item.reason || '—'}</span>
-                        )}
+                      <div title={item.reason || 'Không có mô tả'}>
+                        <span>{item.reason || '—'}</span>
                       </div>
                     </td>
 
@@ -688,7 +665,7 @@ export const ManagerRequestManagement: React.FC = () => {
                               backgroundColor: isStep2Ready
                                 ? '#047857'
                                 : isPrimary
-                                  ? '#EA580C'
+                                  ? '#1DA1F2'
                                   : isWaitingGuard
                                     ? '#EFF6FF'
                                     : '#F1F5F9',
@@ -765,7 +742,7 @@ export const ManagerRequestManagement: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#C2410C', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>
                   Thẩm định & Phê duyệt đơn
                 </span>
                 <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
@@ -791,74 +768,9 @@ export const ManagerRequestManagement: React.FC = () => {
                 <div><strong>Người xử lý:</strong> {selectedRequest.processedByName}</div>
               )}
               {/* Chỉ hiển thị nút mở khóa nếu sinh viên bị đình chỉ VÀ lý do đình chỉ liên quan đến biên bản trong đơn này */}
-              {selectedRequest.studentAccountStatus === 'Suspended' &&
-                selectedRequest.complaint?.violationCode &&
-                selectedRequest.suspensionReason?.includes(selectedRequest.complaint.violationCode) && (
-                  <div style={{ marginTop: 8, padding: '8px 12px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '6px', color: '#991B1B' }}>
-                    <div style={{ fontWeight: 700 }}>Tài khoản sinh viên đang bị ĐÌNH CHỈ (Khóa Đặt & Giữ phòng và một vài chức năng liên quan đến KTX):</div>
-                    <div style={{ fontSize: '12px', marginTop: 2 }}>{selectedRequest.suspensionReason || 'Đình chỉ nội trú do vi phạm quy chế.'}</div>
-                    <button
-                      type="button"
-                      disabled={unsuspending}
-                      onClick={() => handleUnsuspendStudentFromRequest(selectedRequest.studentId)}
-                      style={{
-                        marginTop: 6,
-                        padding: '5px 12px',
-                        backgroundColor: '#15803D',
-                        color: '#FFF',
-                        border: 'none',
-                        borderRadius: '5px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {unsuspending ? 'Đang mở khóa...' : 'Mở khóa lại quyền Đặt & Giữ phòng cho sinh viên'}
-                    </button>
-                  </div>
-                )}
             </div>
 
             {/* Nếu là khiếu nại vi phạm kỷ luật */}
-            {selectedRequest.complaint?.violationCode && (
-              <div style={{ backgroundColor: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', marginBottom: 16, fontSize: '13px', lineHeight: 1.6 }}>
-                <div style={{ fontWeight: 700, color: '#C2410C', marginBottom: 4 }}>
-                  Chi tiết biên bản bị khiếu nại: {selectedRequest.complaint.violationCode}
-                </div>
-                <div><strong>Lỗi vi phạm:</strong> {selectedRequest.complaint.violationTypeName}</div>
-                {selectedRequest.complaint.finalLevel && (
-                  <div style={{ marginTop: 4 }}>
-                    <strong>Mức độ sau khi xử lý (Chính thức):</strong>{' '}
-                    <span style={{ color: selectedRequest.status === 'Approved' ? '#047857' : '#DC2626', fontWeight: 700, padding: '2px 8px', backgroundColor: selectedRequest.status === 'Approved' ? '#D1FAE5' : '#FEE2E2', borderRadius: '4px' }}>
-                      {selectedRequest.complaint.finalLevel}
-                    </span>
-                  </div>
-                )}
-                {selectedRequest.complaint.evidences.length > 0 && (
-                  <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: 4 }}>Minh chứng sinh viên đính kèm:</div>
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      {selectedRequest.complaint.evidences.map((url, idx) => {
-                        const safeUrl = toSafeHref(url);
-                        if (!safeUrl) return null;
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setMeterLightbox({ url: safeUrl, title: 'Minh chứng sinh viên đính kèm' })}
-                            style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
-                            title="Bấm để phóng to ảnh"
-                          >
-                            <img src={safeUrl} alt="complaint-evidence" style={{ width: '60px', height: '60px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #CBD5E1' }} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
             {/* Nếu là đơn chuyển giường (tóm tắt gọn như đơn trả phòng; chi tiết đầy đủ mở ở trang quyết toán riêng) */}
             {selectedRequest.bedTransfer && (() => {
               const bt = selectedRequest.bedTransfer;
@@ -917,8 +829,8 @@ export const ManagerRequestManagement: React.FC = () => {
               const isApprovedWaitOrStep2 = selectedRequest.status === 'Approved';
               return (
                 <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ backgroundColor: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 13, lineHeight: 1.6 }}>
-                    <div style={{ fontWeight: 700, color: '#9A3412', marginBottom: 4 }}>
+                  <div style={{ backgroundColor: '#F0F9FF', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 13, lineHeight: 1.6 }}>
+                    <div style={{ fontWeight: 700, color: '#0369A1', marginBottom: 4 }}>
                       Thông tin Trả phòng KTX
                     </div>
                     <div>
@@ -1399,32 +1311,13 @@ export const ManagerRequestManagement: React.FC = () => {
                         </span>
                       </div>
 
-                      {selectedRequest.complaint?.finalLevel && (
-                        <div style={{ fontSize: '13px', marginBottom: 6, color: '#0F172A' }}>
-                          <strong>Mức độ kỷ luật áp dụng chính thức:</strong>{' '}
-                          <span style={{ fontWeight: 700, color: selectedRequest.status === 'Approved' ? '#047857' : '#DC2626' }}>
-                            {selectedRequest.complaint.finalLevel}
-                          </span>
-                          {selectedRequest.complaint.initialLevel && selectedRequest.status === 'Approved' && (
-                            <span style={{ fontSize: '12px', color: '#64748B', marginLeft: 6 }}>
-                              (Đã giảm nhẹ từ mức ban đầu: <s>{selectedRequest.complaint.initialLevel}</s>)
-                            </span>
-                          )}
-                          {selectedRequest.complaint.initialLevel && selectedRequest.status === 'Rejected' && (
-                            <span style={{ fontSize: '12px', color: '#64748B', marginLeft: 6 }}>
-                              (Giữ nguyên mức độ kỷ luật ban đầu)
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {(selectedRequest.rejectReason || selectedRequest.complaint?.resolutionNote) && (
+                      {selectedRequest.rejectReason && (
                         <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px dashed ${isSuccessState ? '#A7F3D0' : '#FECACA'}` }}>
                           <strong style={{ fontSize: '12px', color: isSuccessState ? '#065F46' : '#991B1B' }}>
                             Ghi chú / Phản hồi của Ban Quản lý:
                           </strong>
                           <div style={{ fontSize: '13px', color: isSuccessState ? '#064E3B' : '#7F1D1D', marginTop: 4, whiteSpace: 'pre-line' }}>
-                            {selectedRequest.rejectReason || selectedRequest.complaint?.resolutionNote}
+                            {selectedRequest.rejectReason}
                           </div>
                         </div>
                       )}
@@ -1479,7 +1372,7 @@ export const ManagerRequestManagement: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCloseModal}
-                    style={{ padding: '8px 16px', background: '#EA580C', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                    style={{ padding: '8px 16px', background: '#1DA1F2', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
                   >
                     Đóng
                   </button>
