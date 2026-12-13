@@ -72,7 +72,7 @@ export const Pagination: React.FC<PaginationProps> = ({
               borderRadius: '6px',
               border: '1px solid #CBD5E1',
               backgroundColor: safePage <= 1 ? '#F8FAFC' : '#FFFFFF',
-              color: safePage <= 1 ? '#94A3B8' : '#334155',
+              color: safePage <= 1 ? '#64748B' : '#334155',
               cursor: safePage <= 1 ? 'not-allowed' : 'pointer',
               fontSize: '12px',
               fontWeight: 500,
@@ -84,7 +84,7 @@ export const Pagination: React.FC<PaginationProps> = ({
 
           {pages.map((p, idx) =>
             p === '...' ? (
-              <span key={`dots-${idx}`} style={{ padding: '0 6px', color: '#94A3B8' }}>
+              <span key={`dots-${idx}`} style={{ padding: '0 6px', color: '#475569' }}>
                 …
               </span>
             ) : (
@@ -92,14 +92,15 @@ export const Pagination: React.FC<PaginationProps> = ({
                 key={`page-${p}`}
                 type="button"
                 onClick={() => onPageChange(p as number)}
+                aria-current={p === safePage ? 'page' : undefined}
                 style={{
                   minWidth: '32px',
                   height: '30px',
                   padding: '0 6px',
                   borderRadius: '6px',
                   border: '1px solid',
-                  borderColor: p === safePage ? '#EA580C' : '#CBD5E1',
-                  backgroundColor: p === safePage ? '#EA580C' : '#FFFFFF',
+                  borderColor: p === safePage ? '#C2410C' : '#CBD5E1',
+                  backgroundColor: p === safePage ? '#C2410C' : '#FFFFFF',
                   color: p === safePage ? '#FFFFFF' : '#334155',
                   cursor: 'pointer',
                   fontSize: '12px',
@@ -121,7 +122,7 @@ export const Pagination: React.FC<PaginationProps> = ({
               borderRadius: '6px',
               border: '1px solid #CBD5E1',
               backgroundColor: safePage >= totalPages ? '#F8FAFC' : '#FFFFFF',
-              color: safePage >= totalPages ? '#94A3B8' : '#334155',
+              color: safePage >= totalPages ? '#64748B' : '#334155',
               cursor: safePage >= totalPages ? 'not-allowed' : 'pointer',
               fontSize: '12px',
               fontWeight: 500,
@@ -139,6 +140,7 @@ export const Pagination: React.FC<PaginationProps> = ({
             type="number"
             min={1}
             max={totalPages}
+            aria-label="Số trang muốn chuyển đến"
             value={jumpPageInput}
             onChange={(e) => setJumpPageInput(e.target.value)}
             placeholder={`${safePage}/${totalPages}`}
@@ -150,7 +152,6 @@ export const Pagination: React.FC<PaginationProps> = ({
               border: '1px solid #CBD5E1',
               fontSize: '12px',
               textAlign: 'center',
-              outline: 'none',
               backgroundColor: '#FFFFFF',
               color: '#1E293B'
             }}
@@ -161,8 +162,8 @@ export const Pagination: React.FC<PaginationProps> = ({
               height: '30px',
               padding: '0 10px',
               borderRadius: '6px',
-              border: '1px solid #EA580C',
-              backgroundColor: '#EA580C',
+              border: '1px solid #C2410C',
+              backgroundColor: '#C2410C',
               color: '#FFFFFF',
               fontSize: '12px',
               fontWeight: 600,

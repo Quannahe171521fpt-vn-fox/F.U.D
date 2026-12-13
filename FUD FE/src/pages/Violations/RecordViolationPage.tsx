@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   violationApi,
   facilityCommonApi,
@@ -51,6 +51,19 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [fieldErrors, setFieldErrors] = useState<{ students?: string; description?: string; files?: string }>({});
   const [successMsg, setSuccessMsg] = useState<string>('');
+  const [confirmCancel, setConfirmCancel] = useState<boolean>(false);
+  const studentErrorRef = useRef<HTMLDivElement | null>(null);
+  const filePreviewsRef = useRef<{ file: File; url: string }[]>([]);
+
+  useEffect(() => {
+    filePreviewsRef.current = filePreviews;
+  }, [filePreviews]);
+
+  useEffect(() => {
+    return () => {
+      filePreviewsRef.current.forEach(item => URL.revokeObjectURL(item.url));
+    };
+  }, []);
 
   // 1. Initial Load: Blocks & Violation Types
   useEffect(() => {
@@ -141,9 +154,13 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
   }, [selectedRoomId]);
 
   const toggleStudent = (id: number) => {
-    setSelectedStudentIds(prev =>
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    );
+    setSelectedStudentIds(prev => {
+      const next = prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id];
+      if (next.length > 0) {
+        setFieldErrors(errs => (errs.students ? { ...errs, students: undefined } : errs));
+      }
+      return next;
+    });
   };
 
   const removeSelectedStudent = (id: number) => {
@@ -180,8 +197,26 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
 
   const removeFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index));
-    setFilePreviews(prev => prev.filter((_, i) => i !== index));
+    setFilePreviews(prev => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.url);
+      return prev.filter((_, i) => i !== index);
+    });
   };
+
+  const resetFormFields = () => {
+    filePreviewsRef.current.forEach(item => URL.revokeObjectURL(item.url));
+    setSelectedStudentIds([]);
+    setSearchMssv('');
+    setDescription('');
+    setFiles([]);
+    setFilePreviews([]);
+    setFieldErrors({});
+    setErrorMsg('');
+    setConfirmCancel(false);
+  };
+
+  const isDirty = selectedStudentIds.length > 0 || description.trim().length > 0 || files.length > 0;
 
   // Submit Violation Recording (UC22: Bỏ kiểm tra trùng lặp)
   const executeSubmit = async () => {
@@ -204,6 +239,11 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
 
     if (nextErrors.students || nextErrors.description || nextErrors.files) {
       setFieldErrors(nextErrors);
+      if (nextErrors.students) {
+        requestAnimationFrame(() => {
+          studentErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      }
       return;
     }
 
@@ -231,13 +271,12 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
         `Ghi nhận vi phạm thành công cho ${selectedStudentIds.length} sinh viên! Ảnh đã được tải lên.`
       );
 
+      filePreviewsRef.current.forEach(item => URL.revokeObjectURL(item.url));
       setDescription('');
       setFiles([]);
       setFilePreviews([]);
-
-      if (onSuccessNavigate) {
-        setTimeout(onSuccessNavigate, 1500);
-      }
+      setSelectedStudentIds([]);
+      setConfirmCancel(false);
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi ghi nhận vi phạm');
     } finally {
@@ -258,8 +297,52 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
         </p>
       </div>
 
-      {errorMsg && <div className="violation-alert violation-alert-error">{errorMsg}</div>}
-      {successMsg && <div className="violation-alert violation-alert-success">{successMsg}</div>}
+      {errorMsg && <div role="alert" className="violation-alert violation-alert-error">{errorMsg}</div>}
+      {successMsg && (
+        <div
+          role="status"
+          className="violation-alert violation-alert-success"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}
+        >
+          <span>{successMsg}</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {onSuccessNavigate && (
+              <button
+                type="button"
+                onClick={onSuccessNavigate}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 6,
+                  border: '1px solid #047857',
+                  backgroundColor: '#047857',
+                  color: '#FFFFFF',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Xem danh sách hồ sơ
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSuccessMsg('')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                border: '1px solid #A7F3D0',
+                backgroundColor: '#FFFFFF',
+                color: '#065F46',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Đóng thông báo
+            </button>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={e => { e.preventDefault(); executeSubmit(); }}>
         {/* CARD 1: Phòng và sinh viên liên quan */}
@@ -267,16 +350,16 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
           <div className="violation-card-title">Phòng và sinh viên liên quan</div>
           <div className="violation-grid-2">
             <div className="violation-form-group">
-              {(blocks.length > 0 && blocks[0].dormName) ? (
-                <div style={{ marginBottom: 6, fontSize: 13, color: '#000000ff', fontWeight: 600 }}>
-                  KTX: {blocks[0].dormName}
-                </div>
-              ) : currentUser?.dormName ? (
-                <div style={{ marginBottom: 6, fontSize: 13, color: '#000000ff', fontWeight: 600 }}>
-                  KTX: {currentUser.dormName}
-                </div>
-              ) : null}
+              <label htmlFor="violation-block-select" className="violation-label">
+                Block <span className="required">*</span>
+                {(blocks.length > 0 && blocks[0].dormName) || currentUser?.dormName ? (
+                  <span style={{ fontWeight: 500, color: '#475569', marginLeft: 6 }}>
+                    (KTX: {blocks[0]?.dormName || currentUser?.dormName})
+                  </span>
+                ) : null}
+              </label>
               <select
+                id="violation-block-select"
                 className="violation-select"
                 value={selectedBlockId}
                 onChange={e => setSelectedBlockId(e.target.value)}
@@ -290,10 +373,11 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
             </div>
 
             <div className="violation-form-group">
-              <label className="violation-label">
+              <label htmlFor="violation-room-select" className="violation-label">
                 Phòng <span className="required">*</span>
               </label>
               <select
+                id="violation-room-select"
                 className="violation-select"
                 value={selectedRoomId}
                 onChange={e => setSelectedRoomId(e.target.value)}
@@ -310,8 +394,9 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
           {/* Tìm theo MSSV / Tên */}
           <div className="violation-search-row">
             <div className="violation-form-group" style={{ flex: 1 }}>
-              <label className="violation-label">Tìm theo MSSV hoặc họ tên</label>
+              <label htmlFor="violation-student-search" className="violation-label">Tìm theo MSSV hoặc họ tên</label>
               <input
+                id="violation-student-search"
                 type="text"
                 className="violation-input"
                 placeholder="VD: SE180003 hoặc Lê Quang Huy"
@@ -361,8 +446,8 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
                   : roomStudents;
                 return displayed.length === 0 ? (
                   <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', color: '#64748b' }}>
-                      Không tìm thấy sinh viên khớp — nhấn "Tìm sinh viên" để tìm ngoài phòng
+                    <td colSpan={4} style={{ textAlign: 'center', color: '#475569' }}>
+                      Không tìm thấy sinh viên khớp với từ khóa trong phòng này.
                     </td>
                   </tr>
                 ) : displayed.map(student => (
@@ -370,6 +455,7 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
                     <td>
                       <input
                         type="checkbox"
+                        aria-label={`Chọn sinh viên ${student.fullName} (${student.studentCode})`}
                         checked={selectedStudentIds.includes(student.studentId)}
                         onChange={() => toggleStudent(student.studentId)}
                       />
@@ -382,6 +468,16 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
               })()}
             </tbody>
           </table>
+
+          {fieldErrors.students && (
+            <div
+              ref={studentErrorRef}
+              role="alert"
+              style={{ color: '#DC2626', fontSize: '12px', marginTop: 8, fontWeight: 500 }}
+            >
+              {fieldErrors.students}
+            </div>
+          )}
 
           {/* Tags of Selected Students */}
           {selectedStudentsList.length > 0 && (
@@ -416,10 +512,11 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
 
           <div className="violation-grid-2">
             <div className="violation-form-group">
-              <label className="violation-label">
+              <label htmlFor="violation-type-select" className="violation-label">
                 Loại vi phạm <span className="required">*</span>
               </label>
               <select
+                id="violation-type-select"
                 className="violation-select"
                 value={selectedTypeId}
                 onChange={e => setSelectedTypeId(e.target.value)}
@@ -433,10 +530,11 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
             </div>
 
             <div className="violation-form-group">
-              <label className="violation-label">
+              <label htmlFor="violation-occurrence-time" className="violation-label">
                 Thời điểm vi phạm <span className="required">*</span>
               </label>
               <input
+                id="violation-occurrence-time"
                 type="datetime-local"
                 className="violation-input"
                 value={occurrenceTime}
@@ -446,10 +544,11 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
           </div>
 
           <div className="violation-form-group" style={{ marginBottom: 20 }}>
-            <label className="violation-label">
+            <label htmlFor="violation-description" className="violation-label">
               Mô tả <span className="required">*</span>
             </label>
             <textarea
+              id="violation-description"
               className="violation-textarea"
               rows={3}
               placeholder="Nói chuyện lớn tiếng tại phòng A-102 sau giờ yên tĩnh."
@@ -460,7 +559,7 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
               }}
             />
             {fieldErrors.description && (
-              <div style={{ color: '#DC2626', fontSize: '12px', marginTop: 6, fontWeight: 500 }}>
+              <div role="alert" style={{ color: '#DC2626', fontSize: '12px', marginTop: 6, fontWeight: 500 }}>
                 {fieldErrors.description}
               </div>
             )}
@@ -489,7 +588,7 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
               </label>
 
               {fieldErrors.files && (
-                <div style={{ color: '#DC2626', fontSize: '12px', marginTop: 8, fontWeight: 500 }}>
+                <div role="alert" style={{ color: '#DC2626', fontSize: '12px', marginTop: 8, fontWeight: 500 }}>
                   {fieldErrors.files}
                 </div>
               )}
@@ -498,18 +597,23 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
                 <div className="violation-file-preview-list">
                   {filePreviews.map((item, idx) => (
                     <div key={idx} className="violation-preview-item">
-                      <img
-                        src={item.url}
-                        alt={`Minh chứng ${idx + 1}`}
+                      <button
+                        type="button"
                         onClick={() => setPreviewImageUrl(item.url)}
-                        style={{ cursor: 'pointer' }}
+                        aria-label={`Phóng to ảnh minh chứng ${idx + 1}: ${item.file.name}`}
+                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'inline-flex' }}
                         title="Bấm để phóng to ảnh"
-                      />
+                      >
+                        <img
+                          src={item.url}
+                          alt={`Minh chứng ${idx + 1}`}
+                        />
+                      </button>
                       <div className="violation-preview-info">
                         <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {item.file.name}
                         </div>
-                        <div style={{ color: '#059669', fontSize: 11 }}>
+                        <div style={{ color: '#047857', fontSize: 11 }}>
                           {(item.file.size / (1024 * 1024)).toFixed(1)} MB · Hợp lệ
                         </div>
                       </div>
@@ -517,6 +621,7 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
                         type="button"
                         className="violation-preview-delete"
                         onClick={() => removeFile(idx)}
+                        aria-label={`Xóa ảnh minh chứng ${idx + 1}`}
                         title="Xóa ảnh"
                       >
                         ✕
@@ -534,17 +639,72 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
           Dấu * là bắt buộc. Hủy sẽ không lưu. Ghi nhận được gửi cho Quản lý và Sinh viên.
         </div>
 
+        {confirmCancel && (
+          <div
+            role="alert"
+            style={{
+              backgroundColor: '#FFFBEB',
+              border: '1px solid #FCD34D',
+              color: '#92400E',
+              padding: '10px 14px',
+              borderRadius: 8,
+              marginBottom: 14,
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>Bạn có dữ liệu vi phạm chưa lưu. Xác nhận xóa toàn bộ thông tin đã nhập?</span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setConfirmCancel(false)}
+                style={{ padding: '5px 12px', fontSize: 12 }}
+              >
+                Tiếp tục sửa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetFormFields();
+                  setSuccessMsg('');
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 6,
+                  border: 'none',
+                  backgroundColor: '#B91C1C',
+                  color: '#FFFFFF',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Xác nhận hủy
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="violation-footer-actions">
           <button
             type="button"
             className="btn-cancel"
             onClick={() => {
-              if (onBack) onBack();
-              else {
-                setDescription('');
-                setFiles([]);
-                setFilePreviews([]);
+              if (onBack) {
+                onBack();
+                return;
               }
+              if (isDirty && !confirmCancel) {
+                setConfirmCancel(true);
+                return;
+              }
+              resetFormFields();
+              setSuccessMsg('');
             }}
           >
             Hủy

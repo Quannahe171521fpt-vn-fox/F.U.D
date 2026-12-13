@@ -20,12 +20,14 @@ export const VIOLATION_STATUS_VI: Record<string, string> = {
 export const ViolationListPage: React.FC = () => {
   const [violations, setViolations] = useState<ViolationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [filterCode, setFilterCode] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterLevel, setFilterLevel] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [selectedViolation, setSelectedViolation] = useState<ViolationItem | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -33,12 +35,17 @@ export const ViolationListPage: React.FC = () => {
   const loadViolations = async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) {
       setLoading(true);
+      setErrorMsg('');
     }
     try {
       const data = await violationApi.getViolations();
       setViolations(data);
+      setErrorMsg('');
     } catch (err) {
       console.error('Không thể tải danh sách vi phạm:', err);
+      if (showLoadingIndicator) {
+        setErrorMsg(err instanceof Error ? err.message : 'Không thể tải danh sách hồ sơ vi phạm từ máy chủ.');
+      }
     } finally {
       if (showLoadingIndicator) {
         setLoading(false);
@@ -49,6 +56,17 @@ export const ViolationListPage: React.FC = () => {
   useEffect(() => {
     loadViolations(true);
   }, []);
+
+  useEffect(() => {
+    if (!selectedViolation) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedViolation(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedViolation]);
 
   useRealtimeRefresh(['Violation', 'Request'], () => loadViolations(false), {
     fallbackPollingMs: 30000,
@@ -130,10 +148,11 @@ export const ViolationListPage: React.FC = () => {
           </p>
         </div>
         <button
+          type="button"
           onClick={() => loadViolations(true)}
           style={{
             padding: '8px 16px',
-            backgroundColor: '#ea580c',
+            backgroundColor: '#c2410c',
             color: '#fff',
             border: 'none',
             borderRadius: '6px',
@@ -146,161 +165,139 @@ export const ViolationListPage: React.FC = () => {
         </button>
       </div>
 
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            backgroundColor: '#FEF2F2',
+            border: '1px solid #FECACA',
+            color: '#991B1B',
+            padding: '10px 14px',
+            borderRadius: 8,
+            marginBottom: 16,
+            fontSize: 13,
+          }}
+        >
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void loadViolations(true)}
+            style={{
+              padding: '5px 12px',
+              borderRadius: 6,
+              border: '1px solid #F87171',
+              backgroundColor: '#FFFFFF',
+              color: '#991B1B',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {/* Advance Search & Sort */}
       <div
         style={{
-          display: 'flex',
-          gap: '12px',
-          alignItems: 'center',
           backgroundColor: '#FFFFFF',
           padding: '16px 20px',
           borderRadius: '12px',
           border: '1px solid #E2E8F0',
           marginBottom: 16,
-          flexWrap: 'wrap',
         }}
       >
-        <div style={{ flex: '1 1 240px', minWidth: '220px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-            Tìm kiếm đa nhiệm (có dấu & không dấu)
-          </label>
-          <input
-            type="text"
-            placeholder="Mã biên bản, MSSV, tên, phòng, loại vi phạm..."
-            value={filterCode}
-            onChange={e => {
-              setFilterCode(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              fontSize: 13,
-            }}
-          />
-        </div>
+        <div
+          style={{
+            display: 'flex',
+            gap: '12px',
+            alignItems: 'flex-end',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ flex: '1 1 240px', minWidth: '200px' }}>
+            <label htmlFor="vlist-search" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+              Tìm kiếm đa nhiệm (có dấu &amp; không dấu)
+            </label>
+            <input
+              id="vlist-search"
+              type="text"
+              placeholder="Mã biên bản, MSSV, tên, phòng, loại vi phạm..."
+              value={filterCode}
+              onChange={e => {
+                setFilterCode(e.target.value);
+                setCurrentPage(1);
+              }}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+                fontSize: 13,
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
 
-        <div style={{ minWidth: '150px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-            Trạng thái biên bản
-          </label>
-          <select
-            value={filterStatus}
-            onChange={e => {
-              setFilterStatus(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              fontSize: 13,
-              backgroundColor: '#FFF',
-            }}
-          >
-            <option value="">Tất cả trạng thái</option>
-            {Object.keys(VIOLATION_STATUS_VI).map(st => (
-              <option key={st} value={st}>{VIOLATION_STATUS_VI[st]}</option>
-            ))}
-          </select>
-        </div>
+          <div style={{ minWidth: '160px' }}>
+            <label htmlFor="vlist-status" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+              Trạng thái biên bản
+            </label>
+            <select
+              id="vlist-status"
+              value={filterStatus}
+              onChange={e => {
+                setFilterStatus(e.target.value);
+                setCurrentPage(1);
+              }}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+                fontSize: 13,
+                backgroundColor: '#FFF',
+              }}
+            >
+              <option value="">Tất cả trạng thái</option>
+              {Object.keys(VIOLATION_STATUS_VI).map(st => (
+                <option key={st} value={st}>{VIOLATION_STATUS_VI[st]}</option>
+              ))}
+            </select>
+          </div>
 
-        <div style={{ minWidth: '150px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-            Mức độ xử lý
-          </label>
-          <select
-            value={filterLevel}
-            onChange={e => {
-              setFilterLevel(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              fontSize: 13,
-              backgroundColor: '#FFF',
-            }}
-          >
-            <option value="">Tất cả mức độ</option>
-            <option value="Nhắc nhở">Nhắc nhở</option>
-            <option value="Khiển trách">Khiển trách</option>
-            <option value="Cảnh cáo">Cảnh cáo</option>
-            <option value="Đình chỉ">Đình chỉ nội trú</option>
-          </select>
-        </div>
+          {(() => {
+            const advancedCount =
+              (filterLevel ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (sortOrder !== 'desc' ? 1 : 0);
+            return (
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters(prev => !prev)}
+                aria-expanded={showAdvancedFilters}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 6,
+                  border: advancedCount > 0 ? '1px solid #C2410C' : '1px solid #cbd5e1',
+                  backgroundColor: advancedCount > 0 ? '#FFF7ED' : '#F8FAFC',
+                  color: advancedCount > 0 ? '#9A3412' : '#334155',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {showAdvancedFilters ? 'Thu gọn lọc' : 'Bộ lọc nâng cao'}
+                {advancedCount > 0 ? ` (${advancedCount})` : ''}
+              </button>
+            );
+          })()}
 
-        <div style={{ minWidth: '130px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-            Từ ngày
-          </label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={e => {
-              setDateFrom(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              fontSize: 12,
-            }}
-          />
-        </div>
-
-        <div style={{ minWidth: '130px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-            Đến ngày
-          </label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={e => {
-              setDateTo(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              fontSize: 12,
-            }}
-          />
-        </div>
-
-        <div style={{ minWidth: '150px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-            Sắp xếp thời gian
-          </label>
-          <select
-            value={sortOrder}
-            onChange={e => setSortOrder(e.target.value as 'desc' | 'asc')}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              fontSize: 13,
-              backgroundColor: '#FFF',
-              fontWeight: 600,
-            }}
-          >
-            <option value="desc">Mới nhất trước ↓</option>
-            <option value="asc">Cũ nhất trước ↑</option>
-          </select>
-        </div>
-
-        {(filterCode || filterStatus || filterLevel || dateFrom || dateTo || sortOrder !== 'desc') && (
-          <div style={{ alignSelf: 'flex-end' }}>
+          {(filterCode || filterStatus || filterLevel || dateFrom || dateTo || sortOrder !== 'desc') && (
             <button
               type="button"
               onClick={resetFilters}
@@ -308,15 +305,126 @@ export const ViolationListPage: React.FC = () => {
                 padding: '8px 14px',
                 borderRadius: 6,
                 border: '1px solid #cbd5e1',
-                backgroundColor: '#F8FAFC',
-                color: '#64748B',
-                fontSize: 12,
+                backgroundColor: '#FFFFFF',
+                color: '#334155',
+                fontSize: 12.5,
                 cursor: 'pointer',
                 fontWeight: 600,
               }}
             >
               Đặt lại lọc
             </button>
+          )}
+        </div>
+
+        {showAdvancedFilters && (
+          <div
+            style={{
+              display: 'flex',
+              gap: '12px',
+              alignItems: 'flex-end',
+              flexWrap: 'wrap',
+              marginTop: 12,
+              paddingTop: 12,
+              borderTop: '1px solid #F1F5F9',
+            }}
+          >
+            <div style={{ minWidth: '150px', flex: '1 1 150px' }}>
+              <label htmlFor="vlist-level" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                Mức độ xử lý
+              </label>
+              <select
+                id="vlist-level"
+                value={filterLevel}
+                onChange={e => {
+                  setFilterLevel(e.target.value);
+                  setCurrentPage(1);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 13,
+                  backgroundColor: '#FFF',
+                }}
+              >
+                <option value="">Tất cả mức độ</option>
+                <option value="Nhắc nhở">Nhắc nhở</option>
+                <option value="Khiển trách">Khiển trách</option>
+                <option value="Cảnh cáo">Cảnh cáo</option>
+                <option value="Đình chỉ">Đình chỉ nội trú</option>
+              </select>
+            </div>
+
+            <div style={{ minWidth: '140px', flex: '1 1 140px' }}>
+              <label htmlFor="vlist-date-from" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                Từ ngày
+              </label>
+              <input
+                id="vlist-date-from"
+                type="date"
+                value={dateFrom}
+                onChange={e => {
+                  setDateFrom(e.target.value);
+                  setCurrentPage(1);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '7px 10px',
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 12.5,
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div style={{ minWidth: '140px', flex: '1 1 140px' }}>
+              <label htmlFor="vlist-date-to" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                Đến ngày
+              </label>
+              <input
+                id="vlist-date-to"
+                type="date"
+                value={dateTo}
+                onChange={e => {
+                  setDateTo(e.target.value);
+                  setCurrentPage(1);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '7px 10px',
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 12.5,
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div style={{ minWidth: '160px', flex: '1 1 160px' }}>
+              <label htmlFor="vlist-sort" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                Sắp xếp thời gian
+              </label>
+              <select
+                id="vlist-sort"
+                value={sortOrder}
+                onChange={e => setSortOrder(e.target.value as 'desc' | 'asc')}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 13,
+                  backgroundColor: '#FFF',
+                  fontWeight: 600,
+                }}
+              >
+                <option value="desc">Mới nhất trước ↓</option>
+                <option value="asc">Cũ nhất trước ↑</option>
+              </select>
+            </div>
           </div>
         )}
       </div>
@@ -346,7 +454,7 @@ export const ViolationListPage: React.FC = () => {
             ) : paginatedViolations.length === 0 ? (
               <tr>
                 <td colSpan={9} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
-                  Không tìm thấy hồ sơ vi phạm nào
+                  {errorMsg ? 'Không tải được dữ liệu hồ sơ vi phạm.' : 'Không tìm thấy hồ sơ vi phạm nào'}
                 </td>
               </tr>
             ) : (
@@ -362,7 +470,7 @@ export const ViolationListPage: React.FC = () => {
                     <div style={{ fontWeight: 600 }}>{v.violationTypeName}</div>
                   </td>
                   <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>{formatDate(v.occurrenceTime)}</td>
-                  <td style={{ padding: '10px', whiteSpace: 'nowrap', fontWeight: 600, color: v.finalLevel ? '#dc2626' : v.initialLevel ? '#ea580c' : '#94a3b8' }}>
+                  <td style={{ padding: '10px', whiteSpace: 'nowrap', fontWeight: 600, color: v.finalLevel ? '#b91c1c' : v.initialLevel ? '#c2410c' : '#475569' }}>
                     {v.finalLevel || v.initialLevel || '—'}
                   </td>
                   <td style={{ padding: '10px' }}>
@@ -385,15 +493,16 @@ export const ViolationListPage: React.FC = () => {
                               key={e.id || idx}
                               type="button"
                               onClick={() => setPreviewImageUrl(safeUrl)}
+                              aria-label={`Xem ảnh minh chứng ${idx + 1} của ${v.studentName}`}
                               style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
                               title="Bấm để phóng to ảnh"
                             >
-                              <img src={safeUrl} alt="MC" style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4, border: '1px solid #cbd5e1' }} />
+                              <img src={safeUrl} alt={`Minh chứng ${idx + 1}`} style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4, border: '1px solid #cbd5e1' }} />
                             </button>
                           );
                         })}
                       </div>
-                    ) : <span style={{ color: '#94a3b8', fontSize: 11 }}>—</span>}
+                    ) : <span style={{ color: '#475569', fontSize: 11 }}>—</span>}
                   </td>
                   <td style={{ padding: '10px' }}>
                     <button type="button" onClick={() => setSelectedViolation(v)}
@@ -419,21 +528,28 @@ export const ViolationListPage: React.FC = () => {
 
       {/* Bảng Pop-up chi tiết Violation */}
       {selectedViolation && (
-        <div className="violation-modal-overlay" onClick={() => setSelectedViolation(null)}>
+        <div
+          className="violation-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="violation-detail-modal-title"
+          onClick={() => setSelectedViolation(null)}
+        >
           <div className="violation-modal-content" onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, borderBottom: '1px solid #e2e8f0', paddingBottom: 12 }}>
               <div>
                 <span style={{ fontSize: '11px', fontWeight: 700, color: '#c2410c', textTransform: 'uppercase' }}>
                   Hồ sơ biên bản an ninh
                 </span>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: '2px 0 0', color: '#0f172a' }}>
+                <h2 id="violation-detail-modal-title" style={{ fontSize: 18, fontWeight: 700, margin: '2px 0 0', color: '#0f172a' }}>
                   Biên bản {selectedViolation.code}
-                </h3>
+                </h2>
               </div>
               <button
                 type="button"
+                aria-label="Đóng chi tiết biên bản"
                 onClick={() => setSelectedViolation(null)}
-                style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#475569', padding: '4px 8px' }}
               >
                 ✕
               </button>

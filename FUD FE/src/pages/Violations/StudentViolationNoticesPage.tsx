@@ -5,6 +5,8 @@ import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import { useAuth } from '../../contexts/AuthContext';
+import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
 
 const PAGE_SIZE = 10;
@@ -18,11 +20,17 @@ export const VIOLATION_STATUS_VI: Record<string, string> = {
 
 interface StudentViolationNoticesPageProps {
   onGoToAppeal?: (violation: ViolationItem) => void;
+  unreadCount?: number;
+  onMarkViewed?: () => void;
 }
 
 export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPageProps> = ({
   onGoToAppeal,
+  unreadCount = 0,
+  onMarkViewed,
 }) => {
+  const { currentUser, impersonation } = useAuth();
+  const isSuspended = (impersonation?.student || currentUser)?.accountStatus === 'Suspended';
   const [notices, setNotices] = useState<ViolationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -67,6 +75,7 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
 
   const handleOpenNotice = (notice: ViolationItem) => {
     setSelectedNotice(notice);
+    onMarkViewed?.();
   };
 
   // Kiểm tra thời hạn 24h
@@ -112,7 +121,9 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
     return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
   });
 
-  const paginatedNotices = filteredNotices.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(filteredNotices.length / PAGE_SIZE));
+  const validCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedNotices = filteredNotices.slice((validCurrentPage - 1) * PAGE_SIZE, validCurrentPage * PAGE_SIZE);
 
   return (
     <div style={{ padding: '24px 32px' }}>
@@ -120,7 +131,7 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
           Thông báo vi phạm của bạn
         </h1>
-        <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
+        <p style={{ color: '#475569', fontSize: '13px', margin: 0 }}>
           Theo dõi các biên bản vi phạm đã được Ban Quản lý xử lý, thông báo và quyền gửi đơn khiếu nại (Request)
         </p>
       </div>
@@ -154,20 +165,40 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
             <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#1E293B' }}>
               Danh sách biên bản thông báo ({filteredNotices.length})
             </h2>
-            <button
-              type="button"
-              onClick={() => loadNotices(true)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#EA580C',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Tải lại
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              {unreadCount > 0 && onMarkViewed && (
+                <button
+                  type="button"
+                  onClick={onMarkViewed}
+                  style={{
+                    background: '#FFF7ED',
+                    border: '1px solid #FDBA74',
+                    borderRadius: '6px',
+                    padding: '4px 10px',
+                    color: '#C2410C',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Đánh dấu đã xem ({unreadCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => loadNotices(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#C2410C',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Tải lại
+              </button>
+            </div>
           </div>
 
           {/* Advance Search Bar */}
@@ -325,7 +356,15 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
                       return (
                         <tr
                           key={n.id}
+                          tabIndex={0}
+                          aria-selected={isSelected}
                           onClick={() => handleOpenNotice(n)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleOpenNotice(n);
+                            }
+                          }}
                           style={{
                             cursor: 'pointer',
                             backgroundColor: isSelected ? '#FFF7ED' : 'transparent',
@@ -386,8 +425,8 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
 
               {/* Phân trang danh sách thông báo */}
               <Pagination
-                currentPage={currentPage}
-                totalItems={notices.length}
+                currentPage={validCurrentPage}
+                totalItems={filteredNotices.length}
                 pageSize={PAGE_SIZE}
                 onPageChange={page => setCurrentPage(page)}
                 itemName="thông báo"
@@ -476,30 +515,38 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
               </div>
             )}
 
-            {/* Quyền khiếu nại qua trang Tạo đơn (chỉ hiển thị khi còn hạn 24h và chưa có đơn khiếu nại liên kết) */}
+            {/* Quyền khiếu nại qua trang Tạo đơn (chỉ hiển thị khi không bị đình chỉ, còn hạn 24h và chưa có đơn khiếu nại liên kết) */}
             {selectedNotice.status === 'Recorded' && !selectedNotice.linkedRequestId && !isExpired(selectedNotice.requestDeadline) && (
-              <div style={{ textAlign: 'center', padding: '16px', backgroundColor: '#FFF7ED', borderRadius: '8px', border: '1px solid #FFEDD5' }}>
-                <p style={{ fontSize: '13px', color: '#9A3412', margin: '0 0 10px', lineHeight: 1.5 }}>
-                  Nếu bạn nhận thấy nội dung biên bản vi phạm này chưa chính xác, bạn có quyền gửi khiếu nại trong vòng 24h qua trang <strong>Tạo đơn yêu cầu</strong> (Mục: Khiếu nại vi phạm).
-                </p>
-                {onGoToAppeal && (
-                  <button
-                    type="button"
-                    onClick={() => onGoToAppeal(selectedNotice)}
-                    style={{
-                      padding: '9px 18px',
-                      backgroundColor: '#EA580C',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      borderRadius: '6px',
-                      fontWeight: 600,
-                      fontSize: '13px',
-                      cursor: 'pointer',
-                      boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                    }}
-                  >
-                    Tới trang Tạo đơn / Khiếu nại →
-                  </button>
+              <div style={{ textAlign: 'center', padding: '16px', backgroundColor: isSuspended ? '#FEF2F2' : '#FFF7ED', borderRadius: '8px', border: `1px solid ${isSuspended ? '#FECACA' : '#FFEDD5'}` }}>
+                {isSuspended ? (
+                  <p style={{ fontSize: '13px', color: '#991B1B', margin: 0, lineHeight: 1.5 }}>
+                    Tài khoản đang trong diện đình chỉ nội trú nên chức năng gửi khiếu nại trực tuyến tạm khóa. Vui lòng liên hệ trực tiếp Ban Quản lý KTX để được hỗ trợ.
+                  </p>
+                ) : (
+                  <>
+                    <p style={{ fontSize: '13px', color: '#9A3412', margin: '0 0 10px', lineHeight: 1.5 }}>
+                      Nếu bạn nhận thấy nội dung biên bản vi phạm này chưa chính xác, bạn có quyền gửi khiếu nại trong vòng 24h qua trang <strong>Tạo đơn yêu cầu</strong> (Mục: Khiếu nại vi phạm).
+                    </p>
+                    {onGoToAppeal && (
+                      <button
+                        type="button"
+                        onClick={() => onGoToAppeal(selectedNotice)}
+                        style={{
+                          padding: '9px 18px',
+                          backgroundColor: '#C2410C',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          borderRadius: '6px',
+                          fontWeight: 600,
+                          fontSize: '13px',
+                          cursor: 'pointer',
+                          boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                        }}
+                      >
+                        Tới trang Tạo đơn / Khiếu nại →
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -507,48 +554,11 @@ export const StudentViolationNoticesPage: React.FC<StudentViolationNoticesPagePr
         )}
       </div>
 
-      {previewImageUrl && (
-        <div
-          onClick={() => setPreviewImageUrl(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.8)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1100,
-            padding: 20,
-          }}
-        >
-          <div onClick={e => e.stopPropagation()} style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
-            <button
-              type="button"
-              onClick={() => setPreviewImageUrl(null)}
-              style={{
-                position: 'absolute',
-                top: -12,
-                right: -12,
-                width: 32,
-                height: 32,
-                borderRadius: '50%',
-                border: 'none',
-                backgroundColor: '#FFFFFF',
-                color: '#0F172A',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              ✕
-            </button>
-            <img
-              src={previewImageUrl}
-              alt="Xem ảnh minh chứng"
-              style={{ maxWidth: '90vw', maxHeight: '85vh', borderRadius: '8px', objectFit: 'contain', display: 'block' }}
-            />
-          </div>
-        </div>
-      )}
+      <ImageLightboxModal
+        imageUrl={previewImageUrl}
+        title="Ảnh minh chứng vi phạm"
+        onClose={() => setPreviewImageUrl(null)}
+      />
     </div>
   );
 };

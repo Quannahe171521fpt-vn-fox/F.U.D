@@ -13,15 +13,13 @@
   /* Portal shells */
   .manager-dashboard-layout,
   .manager-shell,
-  .student-portal-shell,
-  .guard-portal-shell {
+  .student-portal-shell {
     flex-direction: column !important;
   }
 
   /* Sidebar full-width on mobile */
   .manager-sidebar,
-  .student-sidebar,
-  .guard-sidebar {
+  .student-sidebar {
     width: 100% !important;
     min-width: 0 !important;
     height: auto !important;
@@ -33,8 +31,7 @@
   /* Main content: remove horizontal padding, allow full width */
   .manager-main-content,
   .manager-content,
-  .student-main-content,
-  .guard-main-content {
+  .student-main-content {
     padding: 14px 10px !important;
     max-width: 100% !important;
   }
@@ -51,9 +48,8 @@
   }
 
   /* Named table wrappers */
-  .violation-table-responsive,
+  .checkin-pending-table-wrap,
   .request-table-responsive,
-  .checkin-table-responsive,
   .booking-table-responsive,
   .payment-table-responsive {
     overflow-x: auto;
@@ -160,21 +156,17 @@
   }
 }
 
-/* ---- Checkin pages ---- */
+/* ---- Checkin & transfer filter bars ---- */
 @media (max-width: 768px) {
-  .checkin-search-row {
-    flex-direction: column !important;
-    gap: 8px !important;
+  .checkin-filter-row {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
   }
 
-  .checkin-search-row input,
-  .checkin-search-row button {
+  .checkin-filter-row input,
+  .checkin-filter-row select,
+  .checkin-filter-row button {
     width: 100% !important;
-  }
-
-  .checkin-result-card {
-    flex-direction: column !important;
-    align-items: flex-start !important;
   }
 }
 
@@ -257,9 +249,10 @@
   }
 
   .pagination-wrapper button {
-    padding: 4px 8px !important;
-    font-size: 12px !important;
-    min-width: 32px !important;
+    padding: 6px 10px !important;
+    font-size: 13px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
   }
 }
 

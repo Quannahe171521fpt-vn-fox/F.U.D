@@ -21,7 +21,7 @@
 }
 
 .booking-subtitle {
-  color: #64748B;
+  color: #475569;
   font-size: 14px;
   margin: 0;
 }
@@ -68,7 +68,7 @@
 
 .booking-status-badge.pending {
   background: #FEF3C7;
-  color: #D97706;
+  color: #92400E;
 }
 
 .booking-status-badge.approved {
@@ -78,7 +78,7 @@
 
 .booking-status-badge.rejected {
   background: #FEE2E2;
-  color: #DC2626;
+  color: #B91C1C;
 }
 
 /* Wizard Grid */
@@ -136,7 +136,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #EA580C;
+  background: #C2410C;
   color: #FFFFFF;
   font-weight: 700;
   font-size: 13px;
@@ -276,7 +276,7 @@
 
 .booking-pill-sub {
   font-size: 11px;
-  color: #64748B;
+  color: #475569;
 }
 
 /* Beds Selection Grid */
@@ -294,6 +294,8 @@
   background: #FFFFFF;
   cursor: pointer;
   text-align: center;
+  font: inherit;
+  width: 100%;
   transition: all 0.2s ease;
 }
 
@@ -322,7 +324,7 @@
 
 .bed-pos {
   font-size: 11px;
-  color: #64748B;
+  color: #475569;
   margin-top: 2px;
 }
 
@@ -381,7 +383,7 @@
 .btn-booking-submit {
   width: 100%;
   padding: 14px 20px;
-  background: #EA580C;
+  background: #C2410C;
   color: #FFFFFF;
   border: none;
   border-radius: 10px;
@@ -396,8 +398,8 @@
 }
 
 .btn-booking-submit:hover:not(:disabled) {
-  background: #C2410C;
-  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);
+  background: #9A3412;
+  box-shadow: 0 4px 12px rgba(194, 65, 12, 0.35);
 }
 
 .btn-booking-submit:disabled {
@@ -421,7 +423,7 @@
   justify-content: space-between;
   font-size: 13px;
   margin-bottom: 10px;
-  color: #64748B;
+  color: #475569;
 }
 
 .summary-row strong {

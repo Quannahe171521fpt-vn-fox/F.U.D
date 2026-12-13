@@ -227,6 +227,9 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
     webcamOpen && typeof document !== 'undefined'
       ? createPortal(
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="meter-webcam-modal-title"
             onClick={closeWebcam}
             style={{
               position: 'fixed',
@@ -261,7 +264,7 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>
+                  <div id="meter-webcam-modal-title" style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>
                     Chụp ảnh công tơ {meterLabel} {label ? `— ${label}` : ''}
                   </div>
                   <div style={{ fontSize: 12, color: '#64748B' }}>
@@ -270,6 +273,7 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
                 </div>
                 <button
                   type="button"
+                  aria-label="Đóng camera"
                   onClick={closeWebcam}
                   style={{
                     width: 30,
@@ -433,6 +437,7 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
           type="button"
           className="no-print"
           disabled={disabled || scanning}
+          aria-label={`Chụp ảnh công tơ ${meterLabel} bằng AI`}
           title={
             errorMsg
               ? `Lỗi: ${errorMsg}`
@@ -449,23 +454,23 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
             }
           }}
           style={{
-            width: 22,
-            height: 22,
+            width: 34,
+            height: 34,
             padding: 0,
-            borderRadius: 4,
+            borderRadius: 6,
             border: errorMsg ? '1px solid #EF4444' : '1px solid #CBD5E1',
             background: scanning ? '#FEF3C7' : scanResult?.readingValue !== undefined ? '#ECFDF5' : '#F8FAFC',
-            color: errorMsg ? '#DC2626' : scanResult?.readingValue !== undefined ? '#059669' : '#D97026',
+            color: errorMsg ? '#DC2626' : scanResult?.readingValue !== undefined ? '#047857' : '#C2410C',
             cursor: disabled || scanning ? 'not-allowed' : 'pointer',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 700,
             flexShrink: 0,
           }}
         >
-          {scanning ? '…' : <CameraIcon size={12} />}
+          {scanning ? '…' : <CameraIcon size={15} />}
         </button>
         {webcamModal}
       </span>
@@ -490,63 +495,49 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
         style={{ display: 'none' }}
       />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <button
           type="button"
           disabled={disabled || scanning}
-          onClick={() => mobileCameraInputRef.current?.click()}
+          onClick={() => {
+            if (supportsWebcam) {
+              setWebcamError(null);
+              setWebcamOpen(true);
+            } else {
+              mobileCameraInputRef.current?.click();
+            }
+          }}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            padding: '6px 11px',
+            minHeight: 36,
+            padding: '7px 12px',
             borderRadius: 7,
             border: 'none',
-            background: disabled || scanning ? '#94A3B8' : '#D97026',
+            background: disabled || scanning ? '#64748B' : '#C2410C',
             color: '#FFFFFF',
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: 600,
             cursor: disabled || scanning ? 'not-allowed' : 'pointer',
           }}
         >
-          <CameraIcon size={13} />
+          <CameraIcon size={14} />
           {scanning ? 'Đang ghi nhận chỉ số...' : displayImageUrl ? 'Chụp lại' : 'Chụp ảnh'}
         </button>
-
-        {supportsWebcam && (
-          <button
-            type="button"
-            disabled={disabled || scanning}
-            onClick={() => {
-              setWebcamError(null);
-              setWebcamOpen(true);
-            }}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 7,
-              border: '1px solid #CBD5E1',
-              background: '#FFFFFF',
-              color: '#334155',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: disabled || scanning ? 'not-allowed' : 'pointer',
-            }}
-          >
-            Mở Camera
-          </button>
-        )}
 
         <button
           type="button"
           disabled={disabled || scanning}
           onClick={() => filePickerInputRef.current?.click()}
           style={{
-            padding: '6px 10px',
+            minHeight: 36,
+            padding: '7px 12px',
             borderRadius: 7,
             border: '1px solid #CBD5E1',
             background: '#F8FAFC',
             color: '#334155',
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: 600,
             cursor: disabled || scanning ? 'not-allowed' : 'pointer',
           }}

@@ -52,13 +52,19 @@ button {
 }
 
 /* ========================================================
-   1. NAVBAR
+   1. NAVBAR & STICKY APP CHROME
    ======================================================== */
+.app-sticky-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  width: 100%;
+}
+
 .navbar-container {
   background-color: #ffffff;
   border-bottom: 1px solid var(--border-color);
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 100;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
