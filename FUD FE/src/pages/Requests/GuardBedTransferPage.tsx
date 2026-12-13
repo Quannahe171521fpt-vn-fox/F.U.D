@@ -383,7 +383,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       setSelectedTask(null);
       setModalError('');
       await loadTasks();
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: unknown) {
       setModalError(err instanceof Error ? err.message : 'Lỗi khi gửi biên bản kiểm tra.');
     } finally {
@@ -670,8 +670,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                             borderRadius: 999,
                             fontSize: 11,
                             fontWeight: 700,
-                            background: t.taskType === 'Checkout' ? '#FFF7ED' : '#EFF6FF',
-                            color: t.taskType === 'Checkout' ? '#C2410C' : '#1D4ED8',
+                            background: t.taskType === 'Checkout' ? '#F0F9FF' : '#EFF6FF',
+                            color: t.taskType === 'Checkout' ? '#0284C7' : '#1D4ED8',
                             border: `1px solid ${t.taskType === 'Checkout' ? '#FDBA74' : '#BFDBFE'}`,
                           }}
                         >
@@ -698,7 +698,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                       </td>
                       <td>
                         {t.taskType === 'Checkout' ? (
-                          <div style={{ fontSize: 12, color: '#C2410C', fontWeight: 700 }}>
+                          <div style={{ fontSize: 12, color: '#0284C7', fontWeight: 700 }}>
                             Rời KTX (Trả giường Free)
                           </div>
                         ) : (
@@ -1144,13 +1144,13 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                       )}
                     </div>
                     {selectedTask.isExpiredStayCheckout ? (
-                      <div style={{ fontSize: 12.5, color: '#9A3412', background: '#FFF7ED', border: '1px solid #FDBA74', borderRadius: 6, padding: '8px 10px' }}>
+                      <div style={{ fontSize: 12.5, color: '#0369A1', background: '#F0F9FF', border: '1px solid #FDBA74', borderRadius: 6, padding: '8px 10px' }}>
                         <strong>Đơn Checkout do hết hạn lưu trú (Ban Quản lý khởi tạo):</strong> Bảo vệ không cần tích xác nhận sinh viên có mặt / dọn đồ để chốt sổ và gửi biên bản.
                       </div>
                     ) : (
                       <>
                         {selectedTask.taskType === 'Checkout' && (
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#9A3412', cursor: 'pointer' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#0369A1', cursor: 'pointer' }}>
                             <input
                               type="checkbox"
                               checked={belongingsCleared}

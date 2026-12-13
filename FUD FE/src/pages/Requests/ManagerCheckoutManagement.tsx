@@ -177,7 +177,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
       );
       setSelectedResidencyIds([]);
       await loadData(false);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi tạo đơn Checkout hàng loạt.');
     } finally {
@@ -197,7 +197,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
           setSuccessMsg(msg);
           setSettlementRequestId(null);
           void loadData(false);
-          window.dispatchEvent(new Event('fud:badges-updated'));
+          window.dispatchEvent(new Event('UDM:badges-updated'));
         }}
       />
     );
@@ -265,7 +265,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
               borderRadius: 8,
               border: 'none',
               backgroundColor:
-                submitting || unhandledInFilter.length === 0 ? '#CBD5E1' : '#EA580C',
+                submitting || unhandledInFilter.length === 0 ? '#CBD5E1' : '#1DA1F2',
               color: '#FFFFFF',
               fontSize: 13,
               fontWeight: 700,
@@ -322,7 +322,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
           style={{
             backgroundColor: '#FFFFFF',
             borderRadius: 12,
-            border: filterState === 'ALL' ? '2px solid #EA580C' : '1px solid #E2E8F0',
+            border: filterState === 'ALL' ? '2px solid #1DA1F2' : '1px solid #E2E8F0',
             padding: '14px 18px',
             cursor: 'pointer',
           }}
@@ -504,8 +504,8 @@ export const ManagerCheckoutManagement: React.FC = () => {
       </div>
 
       {/* Bảng danh sách */}
-      <div className="fud-table-wrapper" style={{ marginBottom: 20 }}>
-        <table className="fud-table">
+      <div className="UDM-table-wrapper" style={{ marginBottom: 20 }}>
+        <table className="UDM-table">
           <thead>
             <tr>
               <th style={{ width: 44, textAlign: 'center' }}>
@@ -554,7 +554,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
                   <tr
                     key={item.residencyId}
                     style={{
-                      backgroundColor: isChecked ? '#FFF7ED' : undefined,
+                      backgroundColor: isChecked ? '#F0F9FF' : undefined,
                     }}
                   >
                     <td style={{ textAlign: 'center' }}>
@@ -586,7 +586,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
                       <div style={{ fontWeight: 600, color: '#0F172A' }}>
                         {item.dormName} — {item.blockName}
                       </div>
-                      <div style={{ fontSize: 12, color: '#EA580C', fontWeight: 700 }}>
+                      <div style={{ fontSize: 12, color: '#1DA1F2', fontWeight: 700 }}>
                         Phòng {item.roomNumber} · Giường {item.bedCode}
                       </div>
                     </td>
@@ -677,7 +677,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
                             padding: '6px 12px',
                             borderRadius: 6,
                             border: 'none',
-                            backgroundColor: '#EA580C',
+                            backgroundColor: '#1DA1F2',
                             color: '#FFFFFF',
                             fontSize: 12,
                             fontWeight: 700,

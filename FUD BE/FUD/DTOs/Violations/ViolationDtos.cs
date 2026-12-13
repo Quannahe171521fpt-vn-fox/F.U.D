@@ -59,10 +59,9 @@ namespace FUD.DTOs.Violations
         public List<ViolationEvidenceDto> Evidences { get; set; } = new List<ViolationEvidenceDto>();
         public int PriorViolationsCount { get; set; }
 
-        // Trạng thái tài khoản & liên kết đơn khiếu nại (Request Complaint)
+        // Trạng thái tài khoản sinh viên
         public string? StudentAccountStatus { get; set; }
         public string? SuspensionReason { get; set; }
-        public int? LinkedRequestId { get; set; }
     }
 
     public class EvaluateViolationRequestDto

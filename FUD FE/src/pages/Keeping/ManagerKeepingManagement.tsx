@@ -68,7 +68,7 @@ export const ManagerKeepingManagement: React.FC = () => {
       await keepingManagerApi.approve(item.requestId);
       setSuccessMsg(`Đã phê duyệt yêu cầu giữ phòng #${item.requestId} thành công!`);
       await loadRequests(false);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi phê duyệt yêu cầu giữ phòng');
     } finally {
@@ -97,7 +97,7 @@ export const ManagerKeepingManagement: React.FC = () => {
       setSuccessMsg(`Đã từ chối yêu cầu giữ phòng #${rejectModalTarget.requestId}!`);
       setRejectModalTarget(null);
       await loadRequests(false);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi từ chối yêu cầu giữ phòng');
     } finally {
@@ -173,8 +173,8 @@ export const ManagerKeepingManagement: React.FC = () => {
       </div>
 
       {/* Bảng danh sách */}
-      <div className="fud-table-wrapper" style={{ marginBottom: 20 }}>
-        <table className="fud-table">
+      <div className="UDM-table-wrapper" style={{ marginBottom: 20 }}>
+        <table className="UDM-table">
           <thead>
             <tr>
               <th>Mã yêu cầu</th>
@@ -217,7 +217,7 @@ export const ManagerKeepingManagement: React.FC = () => {
                   </td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{item.dormName} — {item.blockName}</div>
-                    <div style={{ fontSize: 12, color: '#EA580C', fontWeight: 600 }}>
+                    <div style={{ fontSize: 12, color: '#1DA1F2', fontWeight: 600 }}>
                       Phòng {item.roomNumber} · Giường {item.bedCode}
                     </div>
                   </td>
@@ -228,7 +228,7 @@ export const ManagerKeepingManagement: React.FC = () => {
                   <td>
                     {item.invoiceNumber ? (
                       <>
-                        <div style={{ fontWeight: 700, color: '#C2410C' }}>{item.invoiceNumber}</div>
+                        <div style={{ fontWeight: 700, color: '#0284C7' }}>{item.invoiceNumber}</div>
                         <span
                           style={{
                             display: 'inline-block',

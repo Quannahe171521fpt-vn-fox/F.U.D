@@ -2,70 +2,55 @@ import React from 'react';
 
 export const Logo: React.FC<{ className?: string }> = ({ className = 'h-10' }) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }} className={className}>
-    {/* Biểu tượng Ếch Vàng KTX FUD với đôi mắt to tròn, rõ nét */}
+    {/* Biểu tượng Đầu Dê KTX UDM */}
     <svg width="44" height="44" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="frogGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#F59E0B" />
-          <stop offset="100%" stopColor="#D97706" />
+        <linearGradient id="goatBlueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#1DA1F2" />
         </linearGradient>
-        <linearGradient id="frogBellyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#FFFBEB" />
-          <stop offset="100%" stopColor="#FDE68A" />
+        <linearGradient id="goatHornGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#0284C7" />
+          <stop offset="100%" stopColor="#0369A1" />
         </linearGradient>
       </defs>
 
-      {/* Thân & đầu chính hình ếch vàng */}
-      <ellipse cx="50" cy="62" rx="36" ry="28" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="2" />
+      {/* Sừng dê cong hai bên */}
+      <path d="M 35 28 C 24 12, 10 14, 14 28 C 16 34, 24 32, 30 34 Z" fill="url(#goatHornGrad)" stroke="#075985" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M 65 28 C 76 12, 90 14, 86 28 C 84 34, 76 32, 70 34 Z" fill="url(#goatHornGrad)" stroke="#075985" strokeWidth="2" strokeLinejoin="round" />
 
-      {/* Bụng ếch vàng kem sáng */}
-      <ellipse cx="50" cy="68" rx="22" ry="17" fill="url(#frogBellyGrad)" />
+      {/* Tai dê */}
+      <ellipse cx="22" cy="44" rx="11" ry="5.5" transform="rotate(-18 22 44)" fill="url(#goatBlueGrad)" stroke="#0284C7" strokeWidth="2" />
+      <ellipse cx="78" cy="44" rx="11" ry="5.5" transform="rotate(18 78 44)" fill="url(#goatBlueGrad)" stroke="#0284C7" strokeWidth="2" />
 
-      {/* Chân sau trái & phải */}
-      <ellipse cx="18" cy="74" rx="11" ry="8" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="1.5" />
-      <ellipse cx="82" cy="74" rx="11" ry="8" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="1.5" />
+      {/* Đầu dê chính */}
+      <path d="M 30 34 C 30 24, 70 24, 70 34 L 74 52 C 75 64, 64 78, 50 82 C 36 78, 25 64, 26 52 Z" fill="url(#goatBlueGrad)" stroke="#0284C7" strokeWidth="2.5" strokeLinejoin="round" />
 
-      {/* Hai ụ mắt lồi đặc trưng của ếch */}
-      <circle cx="31" cy="36" r="17" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="2.5" />
-      <circle cx="69" cy="36" r="17" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="2.5" />
+      {/* Mảng sáng giữa mặt */}
+      <path d="M 41 42 L 59 42 L 56 72 C 53 76, 47 76, 44 72 Z" fill="#E0F2FE" opacity="0.9" />
 
-      {/* Lòng trắng mắt to tròn, nổi bật */}
-      <circle cx="31" cy="36" r="12" fill="#FFFFFF" stroke="#334155" strokeWidth="1.5" />
-      <circle cx="69" cy="36" r="12" fill="#FFFFFF" stroke="#334155" strokeWidth="1.5" />
+      {/* Mắt trái & phải */}
+      <circle cx="38" cy="47" r="6" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
+      <circle cx="62" cy="47" r="6" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
+      <circle cx="39" cy="47" r="3.2" fill="#0F172A" />
+      <circle cx="61" cy="47" r="3.2" fill="#0F172A" />
+      <circle cx="38" cy="45.8" r="1.2" fill="#FFFFFF" />
+      <circle cx="60" cy="45.8" r="1.2" fill="#FFFFFF" />
 
-      {/* Con ngươi đen to rõ */}
-      <circle cx="33" cy="36" r="6.5" fill="#0F172A" />
-      <circle cx="71" cy="36" r="6.5" fill="#0F172A" />
+      {/* Mũi & miệng */}
+      <path d="M 44 63 Q 50 67 56 63" stroke="#0369A1" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+      <circle cx="46" cy="59" r="1.6" fill="#0369A1" />
+      <circle cx="54" cy="59" r="1.6" fill="#0369A1" />
 
-      {/* Ánh sáng trắng long lanh trong mắt */}
-      <circle cx="31" cy="33.5" r="2.8" fill="#FFFFFF" />
-      <circle cx="69" cy="33.5" r="2.8" fill="#FFFFFF" />
-      <circle cx="35" cy="38" r="1.2" fill="#FFFFFF" />
-      <circle cx="73" cy="38" r="1.2" fill="#FFFFFF" />
-
-      {/* Mũ cử nhân trên đầu ếch */}
-      <polygon points="50,11 68,17 50,23 32,17" fill="#1E293B" />
-      <polygon points="42,20 58,20 56,24 44,24" fill="#0F172A" />
-      <line x1="64" y1="18" x2="68" y2="28" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="68" cy="29" r="2" fill="#DC2626" />
-
-      {/* Hai má hồng cam nhẹ */}
-      <ellipse cx="24" cy="60" rx="5" ry="3" fill="#FB7185" opacity="0.7" />
-      <ellipse cx="76" cy="60" rx="5" ry="3" fill="#FB7185" opacity="0.7" />
-
-      {/* Nụ cười vui tươi */}
-      <path d="M 37 57 Q 50 67 63 57" stroke="#92400E" strokeWidth="2.8" strokeLinecap="round" fill="none" />
-
-      {/* Hai bàn chân trước */}
-      <circle cx="41" cy="88" r="5" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="1.5" />
-      <circle cx="59" cy="88" r="5" fill="url(#frogGoldGrad)" stroke="#B45309" strokeWidth="1.5" />
+      {/* Chòm râu dê */}
+      <path d="M 43 79 L 50 92 L 57 79 Z" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2" strokeLinejoin="round" />
     </svg>
     <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
-      <span style={{ fontSize: '20px', fontWeight: 800, color: '#D97706', letterSpacing: '0.8px', fontFamily: 'system-ui, sans-serif' }}>
-        FUD
+      <span style={{ fontSize: '20px', fontWeight: 800, color: '#1DA1F2', letterSpacing: '0.8px', fontFamily: 'system-ui, sans-serif' }}>
+        UDM
       </span>
       <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569', fontFamily: 'system-ui, sans-serif' }}>
-        Ký túc xá FPT
+        Ký túc xá
       </span>
     </div>
   </div>

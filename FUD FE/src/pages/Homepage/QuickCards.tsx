@@ -9,7 +9,7 @@ export const QuickCards: React.FC<QuickCardsProps> = ({ onSelectAction }) => {
   const cards = [
     {
       id: 'dorm-info',
-      title: 'Thông tin KTX Đại học FPT',
+      title: 'Thông tin KTX Đại học UDM',
       actionText: 'Thông tin',
       targetId: 'dorm-info',
     },

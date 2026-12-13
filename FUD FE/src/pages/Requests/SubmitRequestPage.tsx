@@ -7,21 +7,20 @@ import {
   type CheckoutContextDto,
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatDateTime, formatDate } from '../../utils/dateUtils';
+import { formatDate } from '../../utils/dateUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
 
-// ── Mapping chuẩn CHECK CONSTRAINT DB CSDL FUD ──────────────────
-// CONSTRAINT CHK_Request_Type CHECK (RequestType IN ('BedTransfer','Checkout','Complaint','Others'))
-export type DBRequestType = 'BedTransfer' | 'Checkout' | 'Complaint' | 'Others';
+// ── Mapping chuẩn CHECK CONSTRAINT DB CSDL UDM ──────────────────
+// CONSTRAINT CHK_Request_Type CHECK (RequestType IN ('BedTransfer','Checkout','Others'))
+export type DBRequestType = 'BedTransfer' | 'Checkout' | 'Others';
 
 export const REQUEST_TYPE_LABELS: Record<DBRequestType, string> = {
-  BedTransfer: 'Yêu cầu chuyển giường / đổi phòng',
-  Checkout: 'Yêu cầu trả phòng / rời KTX',
-  Complaint: 'Khiếu nại vi phạm',
-  Others: 'Yêu cầu & Kiến nghị khác',
+  BedTransfer: 'Yêu cầu chuyển giường / đổi phòng (Bed Transfer)',
+  Checkout: 'Yêu cầu trả phòng / rời KTX (Checkout)',
+  Others: 'Yêu cầu & Kiến nghị khác (Others)',
 };
 
 // CONSTRAINT CHK_Request_Status CHECK (Status IN ('Pending','Approved','Completed','Rejected','Expired'))
@@ -99,7 +98,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   useEffect(() => {
     if (requestType === 'BedTransfer' && !isSuspended) {
       loadBedTransferContext();
-    } else if (requestType === 'Checkout' && !isSuspended) {
+    } else if (requestType === 'Checkout') {
       loadCheckoutContext();
     }
   }, [requestType, isSuspended]);
@@ -210,10 +209,10 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   // Cập nhật tự động loại bỏ biên bản hết hạn mỗi giây
   useEffect(() => {
     const tick = setInterval(() => {
-      const currentNow = new Date();
+      void 0;
       // Tự động lọc bỏ các biên bản đã hết hạn trong danh sách hiện tại
       setViolations(prev => {
-        const stillValid = prev.filter(v => !v.requestDeadline || new Date(v.requestDeadline) > currentNow);
+        const stillValid = prev;
         // Nếu biên bản đang chọn bị hết hạn, reset selection
         if (stillValid.length !== prev.length) {
           setSelectedViolationId(stillValid.length > 0 ? stillValid[0].id : '');
@@ -228,13 +227,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     try {
       const data = await violationApi.getStudentNotices();
       // Chỉ lấy các biên bản đang ở trạng thái 'Recorded', chưa gửi đơn khiếu nại và chưa quá hạn 24h
-      const now = new Date();
-      const validNotices = data.filter(v => {
-        if (v.status !== 'Recorded') return false;
-        if (v.linkedRequestId) return false;
-        if (v.requestDeadline && new Date(v.requestDeadline) < now) return false;
-        return true;
-      });
+      const validNotices = data.filter(v => v.status === 'Recorded');
       setViolations(validNotices);
       if (validNotices.length > 0) {
         setSelectedViolationId(validNotices[0].id);
@@ -249,7 +242,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   useRealtimeRefresh(
     ['Request', 'Violation', 'Invoice'],
     () => loadViolationsForAppeal(),
-    { enabled: requestType === 'Complaint', fallbackPollingMs: 30000 }
+    { enabled: false, fallbackPollingMs: 30000 }
   );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -298,7 +291,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
       return;
     }
 
-    if (requestType === 'Complaint') {
+    if (false && requestType === 'BedTransfer') {
       if (!content.trim()) {
         setErrorMsg('Vui lòng nhập lý do và căn cứ khiếu nại.');
         return;
@@ -320,9 +313,8 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setSuccessMsg('Đã gửi đơn khiếu nại thành công!');
         setContent('');
         setFiles([]);
-        loadViolationsForAppeal();
         if (onSubmitted) {
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         }
       } catch (err: any) {
         setErrorMsg(err.message || 'Lỗi khi gửi đơn khiếu nại');
@@ -374,7 +366,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setFiles([]);
         if (onSubmitted) {
           setRedirecting(true);
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         } else {
           loadBedTransferContext();
         }
@@ -429,7 +421,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setFiles([]);
         if (onSubmitted) {
           setRedirecting(true);
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         } else {
           loadCheckoutContext();
         }
@@ -451,7 +443,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setContent('');
         setFiles([]);
         if (onSubmitted) {
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         }
       } catch (err: any) {
         setErrorMsg(err.message || 'Lỗi khi gửi đơn yêu cầu');
@@ -470,27 +462,24 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
           Tạo đơn / Gửi yêu cầu
         </h1>
         <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
-          Hệ thống tiếp nhận yêu cầu chuyển giường, trả phòng, khiếu nại vi phạm (Complaint) và kiến nghị
+          Hệ thống tiếp nhận yêu cầu chuyển giường, trả phòng và kiến nghị
         </p>
       </div>
 
       {errorMsg && <div className="violation-alert violation-alert-error" style={{ width: '100%', maxWidth: '750px', boxSizing: 'border-box' }}>{errorMsg}</div>}
       {successMsg && <div className="violation-alert violation-alert-success" style={{ width: '100%', maxWidth: '750px', boxSizing: 'border-box' }}>{successMsg}</div>}
 
-      {isSuspended ? (
+      {isSuspended && requestType === 'BedTransfer' ? (
         <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #FCA5A5', padding: '32px', width: '100%', maxWidth: '750px', textAlign: 'center', boxSizing: 'border-box' }}>
           <div style={{ fontSize: '48px', marginBottom: 12 }}>🚫</div>
           <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#991B1B', margin: '0 0 8px' }}>
-            Quyền gửi đơn đã bị khóa
+            Chức năng chuyển giường đã bị khóa
           </h2>
           <p style={{ color: '#475569', fontSize: '14px', lineHeight: 1.6, maxWidth: '580px', margin: '0 auto 16px' }}>
-            Tài khoản của bạn đã có kết luận chính thức <strong>Đình chỉ nội trú / Buộc rời ký túc xá</strong>. Toàn bộ tính năng đặt phòng, giữ phòng và gửi đơn yêu cầu (Request) đã bị tạm khóa.
+            Tài khoản của bạn đang trong diện <strong>Đình chỉ nội trú</strong>. Chức năng đặt phòng, giữ phòng và chuyển giường (Bed Transfer) đã bị tạm khóa. Bạn vẫn có thể gửi đơn trả phòng hoặc khiếu nại.
           </p>
           <div style={{ display: 'inline-block', backgroundColor: '#FEF2F2', padding: '10px 18px', borderRadius: '8px', border: '1px solid #FECACA', fontSize: '13px', color: '#B91C1C' }}>
             Lý do: {activeUser?.suspensionReason || 'Vi phạm quy chế kỷ luật nội trú KTX.'}
-          </div>
-          <div style={{ marginTop: 20, fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-            Vui lòng xem lại biên bản tại mục <strong>Thông báo vi phạm</strong> và liên hệ trực tiếp Văn phòng Ban Quản lý KTX để được hướng dẫn xử lý.
           </div>
         </div>
       ) : (
@@ -744,7 +733,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
             )}
 
             {/* Nếu chọn loại Complaint: Chọn biên bản vi phạm hoặc khiếu nại riêng */}
-            {requestType === 'Complaint' && (
+            {false && (
               <div style={{ marginBottom: 18 }}>
                 <label htmlFor="req-complaint-violation" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
                   Liên kết biên bản vi phạm cần khiếu nại (Không bắt buộc)
@@ -800,12 +789,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                     </select>
 
                     {selectedViolation && (
-                      <div style={{ marginTop: 10, padding: '12px', backgroundColor: '#FFF7ED', borderRadius: '8px', border: '1px solid #FED7AA', fontSize: '12px', lineHeight: 1.6 }}>
-                        <div><strong>Hành vi vi phạm:</strong> {selectedViolation.violationTypeName}</div>
-                        <div><strong>Phòng:</strong> P.{selectedViolation.roomNumber} ({selectedViolation.blockName})</div>
+                      <div style={{ marginTop: 10, padding: '12px', backgroundColor: '#F0F9FF', borderRadius: '8px', border: '1px solid #FED7AA', fontSize: '12px', lineHeight: 1.6 }}>
+                        <div><strong>Hành vi vi phạm:</strong> {selectedViolation?.violationTypeName}</div>
+                        <div><strong>Phòng:</strong> P.{selectedViolation?.roomNumber} ({selectedViolation?.blockName})</div>
                         <div>
                           <strong>Hạn nộp khiếu nại (24h):</strong>{' '}
-                          <span style={{ color: '#C2410C' }}>{selectedViolation.requestDeadline ? formatDateTime(selectedViolation.requestDeadline) : 'Trong vòng 24h'}</span>
+                          <span style={{ color: '#0284C7' }}>Không áp dụng</span>
                         </div>
                       </div>
                     )}
@@ -817,8 +806,8 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
             {/* Lý do / Nội dung đơn */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <label htmlFor="req-content-textarea" style={{ fontSize: '13px', fontWeight: 700, color: '#1E293B' }}>
-                  {requestType === 'Complaint' ? 'Lý do & Căn cứ khiếu nại vi phạm' : 'Lý do & Nội dung yêu cầu'} <span style={{ color: '#DC2626' }}>*</span>
+                <label style={{ fontSize: '13px', fontWeight: 700, color: '#1E293B' }}>
+                  Lý do & Nội dung yêu cầu <span style={{ color: '#DC2626' }}>*</span>
                 </label>
                 <span
                   style={{
@@ -833,11 +822,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
               <textarea
                 id="req-content-textarea"
                 rows={5}
-                placeholder={
-                  requestType === 'Complaint'
-                    ? 'Trình bày chi tiết lý do bạn cho rằng biên bản vi phạm chưa chính xác, chứng minh không tham gia hoặc xin giảm nhẹ (tối đa 200 chữ)...'
-                    : 'Trình bày chi tiết nguyện vọng và thông tin cần thiết (tối đa 200 chữ)...'
-                }
+                placeholder="Trình bày chi tiết nguyện vọng và thông tin cần thiết (tối đa 200 chữ)..."
                 style={{
                   width: '100%',
                   padding: '10px 14px',
@@ -955,13 +940,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                 disabled={
                   submitting
                   || redirecting
-                  || (requestType === 'Complaint' && violations.length === 0)
                   || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                   || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                 }
                 style={{
                   padding: '10px 24px',
-                  backgroundColor: '#C2410C',
+                  backgroundColor: '#1DA1F2',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '6px',
@@ -970,14 +954,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                   cursor: (
                     submitting
                     || redirecting
-                    || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                     || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 'not-allowed' : 'pointer',
                   opacity: (
                     submitting
                     || redirecting
-                    || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                     || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 0.6 : 1,

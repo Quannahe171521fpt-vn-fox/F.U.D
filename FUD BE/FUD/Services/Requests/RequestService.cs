@@ -207,18 +207,9 @@ namespace FUD.Services.Requests
                 return await CreateCheckoutInternalAsync(studentId, studentUser, dto);
             }
 
-            if (dto.RequestType == "Complaint" && dto.TargetViolationId.HasValue)
+            if (string.Equals(dto.RequestType, "Complaint", StringComparison.OrdinalIgnoreCase))
             {
-                var targetViolation = await _violationRepo.GetViolationByIdAsync(dto.TargetViolationId.Value);
-                if (targetViolation == null)
-                {
-                    throw new ArgumentException("Biên bản vi phạm không tồn tại.");
-                }
-
-                if (targetViolation.StudentId != studentId)
-                {
-                    throw new UnauthorizedAccessException("Bạn chỉ được khiếu nại biên bản vi phạm của chính mình.");
-                }
+                throw new ArgumentException("Chức năng khiếu nại đã ngừng hỗ trợ.");
             }
 
             int termId = dto.TermId ?? 0;
@@ -242,33 +233,6 @@ namespace FUD.Services.Requests
 
             await _requestRepo.CreateRequestAsync(request);
 
-            if (dto.RequestType == "Complaint")
-            {
-                var complaint = new ComplaintRequest
-                {
-                    RequestId = request.Id,
-                    TargetType = dto.TargetType ?? "Violation",
-                    ViolationId = dto.TargetViolationId,
-                    Content = dto.Content ?? dto.Reason ?? string.Empty
-                };
-
-                var evidences = new List<ComplaintEvidence>();
-                if (dto.Evidences != null && dto.Evidences.Any())
-                {
-                    var uploadedUrls = await _fileStorage.UploadImagesAsync(dto.Evidences, "complaint-evidences");
-                    foreach (var url in uploadedUrls)
-                    {
-                        evidences.Add(new ComplaintEvidence
-                        {
-                            ComplaintRequestId = request.Id,
-                            FileUrl = url
-                        });
-                    }
-                }
-
-                await _requestRepo.AddComplaintRequestAsync(complaint, evidences);
-            }
-
             var reloaded = await _requestRepo.GetRequestByIdAsync(request.Id);
 
             if (_inAppNotificationService != null)
@@ -281,15 +245,12 @@ namespace FUD.Services.Requests
                 var reqCode = $"REQ-{request.Id:D6}";
                 var title = dto.RequestType switch
                 {
-                    "Complaint" => $"Đơn khiếu nại mới ({reqCode})",
                     "Checkout" => $"Yêu cầu trả phòng mới ({reqCode})",
                     _ => $"Đơn yêu cầu mới ({reqCode})"
                 };
-                var kindLabel = dto.RequestType == "Complaint"
-                    ? "khiếu nại"
-                    : dto.RequestType == "Checkout"
-                        ? "trả phòng"
-                        : "yêu cầu";
+                var kindLabel = dto.RequestType == "Checkout"
+                    ? "trả phòng"
+                    : "yêu cầu";
                 var content = $"Sinh viên {studentLabel} vừa gửi đơn {kindLabel}. Lý do: {request.Reason ?? "Không có"}.";
 
                 await _inAppNotificationService.NotifyRolesAsync(
@@ -703,103 +664,6 @@ namespace FUD.Services.Requests
                 req.RejectReason = dto.Note;
             }
 
-            if (req.ComplaintRequest != null)
-            {
-                req.ComplaintRequest.ResolutionNote = dto.Note;
-            }
-
-            if (req.RequestType == "Complaint" && req.ComplaintRequest?.ViolationId != null)
-            {
-                var violation = await _violationRepo.GetViolationByIdAsync(req.ComplaintRequest.ViolationId.Value);
-                if (violation != null)
-                {
-                    if (dto.Decision == "Approved")
-                    {
-                        if (!string.IsNullOrWhiteSpace(dto.AdjustedLevel))
-                        {
-                            violation.FinalLevel = dto.AdjustedLevel;
-                            violation.Status = "Finalized";
-                        }
-                        else
-                        {
-                            violation.Status = "Dismissed";
-                        }
-                    }
-                    else
-                    {
-                        violation.FinalLevel = violation.InitialLevel;
-                        violation.Status = "Finalized";
-                    }
-
-                    violation.ManagerNote = dto.Note;
-                    violation.FinalizedTime = DateTime.UtcNow;
-                    violation.EvaluatedById = managerId;
-                    await _violationRepo.UpdateViolationAsync(violation);
-
-                    // Xử lý khóa / mở đình chỉ dựa trên kết quả giải quyết khiếu nại của Quản lý
-                    var studentUser = await _requestRepo.GetUserByIdAsync(req.StudentId);
-                    if (studentUser != null)
-                    {
-                        if (violation.Status == "Finalized" && !string.IsNullOrEmpty(violation.FinalLevel) &&
-                            (violation.FinalLevel.Contains("Đình chỉ") || violation.FinalLevel.Contains("Buộc rời")))
-                        {
-                            studentUser.AccountStatus = "Suspended";
-                            studentUser.SuspendedAt = DateTime.UtcNow;
-                            studentUser.SuspendedById = managerId;
-                            studentUser.SuspensionReason = $"Bị đình chỉ nội trú theo quyết định kỷ luật biên bản {violation.Code} ({violation.FinalLevel})";
-                            await _requestRepo.UpdateUserAsync(studentUser);
-                            _cache?.Remove($"user_status_{studentUser.Id}");
-                        }
-                        else if (violation.Status == "Dismissed" || (violation.Status == "Finalized" && !string.IsNullOrEmpty(violation.FinalLevel) && !violation.FinalLevel.Contains("Đình chỉ")))
-                        {
-                            if (studentUser.AccountStatus == "Suspended")
-                            {
-                                studentUser.AccountStatus = "Active";
-                                studentUser.SuspendedAt = null;
-                                studentUser.SuspendedById = null;
-                                studentUser.SuspensionReason = null;
-                                await _requestRepo.UpdateUserAsync(studentUser);
-                                _cache?.Remove($"user_status_{studentUser.Id}");
-                            }
-                        }
-                    }
-
-                    if (req.Student?.User != null && !string.IsNullOrWhiteSpace(req.Student.User.Email))
-                    {
-                        var studentEmail = req.Student.User.Email;
-                        var studentName = req.Student.User.FullName;
-                        var statusVi = violation.Status == "Dismissed" ? "Đã bác bỏ biên bản (khiếu nại được duyệt)" :
-                                       violation.Status == "Finalized" ? $"Đã có kết luận ({violation.FinalLevel})" : violation.Status;
-
-                        var subject = $"[KTX FUD] Thông báo kết quả xử lý đơn khiếu nại: {violation.Code}";
-                        var body = $@"
-<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
-    <h2 style='color: #ea580c;'>Kết quả xử lý Đơn khiếu nại</h2>
-    <p>Xin chào <strong>{Enc(studentName)}</strong>,</p>
-    <p>Ban Quản lý Ký túc xá đã hoàn tất xem xét và phản hồi đơn khiếu nại của bạn đối với biên bản vi phạm <strong>{Enc(violation.Code)}</strong>.</p>
-    <div style='background: #f8fafc; border-left: 4px solid #ea580c; padding: 12px; margin: 16px 0;'>
-        <p><strong>Biên bản:</strong> {Enc(violation.Code)}</p>
-        <p><strong>Lỗi vi phạm:</strong> {Enc(violation.ViolationType?.Name)}</p>
-        <p><strong>Trạng thái kết luận:</strong> {Enc(statusVi)}</p>
-        <p><strong>Mức độ chính thức:</strong> {Enc(violation.FinalLevel ?? "Đã hủy bỏ")}</p>
-        <p><strong>Phản hồi từ Ban Quản lý:</strong> {Enc(dto.Note ?? "Không có")}</p>
-    </div>
-    <p>Vui lòng đăng nhập hệ thống F.U.D để xem chi tiết đầy đủ hồ sơ của bạn.</p>
-    <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;'/>
-    <p style='font-size: 12px; color: #64748b;'>Ban Quản lý Ký túc xá Đại học FPT</p>
-</div>";
-                        try
-                        {
-                            await _emailSender.SendEmailAsync(studentEmail, subject, body);
-                        }
-                        catch
-                        {
-                            // Ignore email sending error
-                        }
-                    }
-                }
-            }
-
             await _requestRepo.UpdateRequestAsync(req);
 
             if (_inAppNotificationService != null)
@@ -844,23 +708,6 @@ namespace FUD.Services.Requests
                 StudentAccountStatus = req.Student?.User?.AccountStatus ?? "Active",
                 SuspensionReason = req.Student?.User?.SuspensionReason,
             };
-
-            if (req.ComplaintRequest != null)
-            {
-                dto.Complaint = new ComplaintDetailDto
-                {
-                    TargetType = req.ComplaintRequest.TargetType,
-                    ViolationId = req.ComplaintRequest.ViolationId,
-                    ViolationCode = req.ComplaintRequest.Violation?.Code,
-                    ViolationTypeName = req.ComplaintRequest.Violation?.ViolationType?.Name,
-                    InitialLevel = req.ComplaintRequest.Violation?.InitialLevel,
-                    FinalLevel = req.ComplaintRequest.Violation?.FinalLevel,
-                    ViolationStatus = req.ComplaintRequest.Violation?.Status,
-                    Content = req.ComplaintRequest.Content,
-                    ResolutionNote = req.ComplaintRequest.ResolutionNote,
-                    Evidences = req.ComplaintRequest.ComplaintEvidences.Select(e => e.FileUrl).ToList()
-                };
-            }
 
             if (req.BedTransferRequest != null)
             {

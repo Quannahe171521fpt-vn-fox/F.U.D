@@ -58,9 +58,9 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
     <div className="announcements-page-wrapper">
       <div className="announcements-hero-header">
         <div className="announcements-inner-header">
-          <h1 className="announcements-main-title">Thông báo & Tin tức Ký túc xá FUD</h1>
+          <h1 className="announcements-main-title">Thông báo & Tin tức Ký túc xá UDM</h1>
           <p className="announcements-desc">
-            Cổng thông báo chính thức của Ban Quản lý KTX Đại học FPT về lịch đăng ký phòng,
+            Cổng thông báo chính thức của Ban Quản lý KTX Đại học UDM về lịch đăng ký phòng,
             bảo trì cơ sở vật chất, thủ tục tạm trú và các hoạt động đời sống sinh viên.
           </p>
 
@@ -96,11 +96,11 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
                 type="button"
                 onClick={onMarkViewed}
                 style={{
-                  background: '#FFF7ED',
-                  border: '1px solid #FDBA74',
+                  background: '#F0F9FF',
+                  border: '1px solid #BAE6FD',
                   borderRadius: '6px',
                   padding: '5px 10px',
-                  color: '#C2410C',
+                  color: '#0284C7',
                   fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',

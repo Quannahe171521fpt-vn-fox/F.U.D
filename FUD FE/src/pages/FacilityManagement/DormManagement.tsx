@@ -187,11 +187,11 @@ export const DormManagement: React.FC = () => {
       {/* Header */}
       <div className="facilities-header">
         <div className="facilities-title-group">
-          <span className="facilities-sub">Hệ thống KTX FUD</span>
+          <span className="facilities-sub">Hệ thống KTX UDM</span>
           <h1 className="facilities-title">Quản lý Ký túc xá (Dorm)</h1>
         </div>
         <div>
-          <button type="button" className="btn-fud-primary" onClick={openCreate}>
+          <button type="button" className="btn-UDM-primary" onClick={openCreate}>
             + Thêm KTX mới
           </button>
         </div>
@@ -241,7 +241,7 @@ export const DormManagement: React.FC = () => {
             <option value="Inactive">Ngừng hoạt động</option>
           </select>
 
-          <button type="button" className="btn-fud-secondary" onClick={() => loadDorms()}>
+          <button type="button" className="btn-UDM-secondary" onClick={() => loadDorms()}>
             Làm mới
           </button>
         </div>
@@ -441,7 +441,7 @@ export const DormManagement: React.FC = () => {
             <div className="facilities-modal-footer">
               <button
                 type="button"
-                className="btn-fud-secondary"
+                className="btn-UDM-secondary"
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
               >
@@ -449,7 +449,7 @@ export const DormManagement: React.FC = () => {
               </button>
               <button
                 type="button"
-                className="btn-fud-primary"
+                className="btn-UDM-primary"
                 onClick={handleSave}
                 disabled={isSaving}
               >
@@ -510,7 +510,7 @@ export const DormManagement: React.FC = () => {
             <div className="facilities-modal-footer">
               <button
                 type="button"
-                className="btn-fud-secondary"
+                className="btn-UDM-secondary"
                 onClick={() => setStatusModalTarget(null)}
                 disabled={isChangingStatus}
               >
@@ -518,7 +518,7 @@ export const DormManagement: React.FC = () => {
               </button>
               <button
                 type="button"
-                className={statusModalTarget.status === 'Active' ? 'btn-fud-danger' : 'btn-fud-primary'}
+                className={statusModalTarget.status === 'Active' ? 'btn-UDM-danger' : 'btn-UDM-primary'}
                 onClick={handleToggleStatus}
                 disabled={isChangingStatus}
               >
@@ -593,7 +593,7 @@ export const DormManagement: React.FC = () => {
               {deleteError ? (
                 <button
                   type="button"
-                  className="btn-fud-primary"
+                  className="btn-UDM-primary"
                   onClick={() => setDeleteTarget(null)}
                 >
                   Đã hiểu
@@ -602,7 +602,7 @@ export const DormManagement: React.FC = () => {
                 <>
                   <button
                     type="button"
-                    className="btn-fud-secondary"
+                    className="btn-UDM-secondary"
                     onClick={() => setDeleteTarget(null)}
                     disabled={isDeleting}
                   >
@@ -610,7 +610,7 @@ export const DormManagement: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="btn-fud-danger"
+                    className="btn-UDM-danger"
                     onClick={handleDelete}
                     disabled={isDeleting}
                   >

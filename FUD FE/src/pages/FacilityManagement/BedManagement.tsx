@@ -286,11 +286,11 @@ export const BedManagement: React.FC = () => {
       {/* Header */}
       <div className="facilities-header">
         <div className="facilities-title-group">
-          <span className="facilities-sub">Hệ thống KTX FUD</span>
+          <span className="facilities-sub">Hệ thống KTX UDM</span>
           <h1 className="facilities-title">Quản lý Giường (Bed)</h1>
         </div>
         <div>
-          <button type="button" className="btn-fud-primary" onClick={openCreate}>
+          <button type="button" className="btn-UDM-primary" onClick={openCreate}>
             + Thêm giường mới
           </button>
         </div>
@@ -360,7 +360,7 @@ export const BedManagement: React.FC = () => {
             <option value="Maintenance">Bảo trì (Maintenance)</option>
           </select>
 
-          <button type="button" className="btn-fud-secondary" onClick={() => loadBeds()}>
+          <button type="button" className="btn-UDM-secondary" onClick={() => loadBeds()}>
             Làm mới
           </button>
         </div>
@@ -592,7 +592,7 @@ export const BedManagement: React.FC = () => {
             <div className="facilities-modal-footer">
               <button
                 type="button"
-                className="btn-fud-secondary"
+                className="btn-UDM-secondary"
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
               >
@@ -600,7 +600,7 @@ export const BedManagement: React.FC = () => {
               </button>
               <button
                 type="button"
-                className="btn-fud-primary"
+                className="btn-UDM-primary"
                 onClick={handleSave}
                 disabled={isSaving || (!editingBed && isSelectedRoomFull)}
                 title={!editingBed && isSelectedRoomFull ? roomFullMessage || undefined : undefined}
@@ -676,7 +676,7 @@ export const BedManagement: React.FC = () => {
             <div className="facilities-modal-footer">
               <button
                 type="button"
-                className="btn-fud-secondary"
+                className="btn-UDM-secondary"
                 onClick={() => setStatusModalTarget(null)}
                 disabled={isChangingStatus}
               >
@@ -684,7 +684,7 @@ export const BedManagement: React.FC = () => {
               </button>
               <button
                 type="button"
-                className={statusModalTarget.status === 'Free' ? 'btn-fud-danger' : 'btn-fud-primary'}
+                className={statusModalTarget.status === 'Free' ? 'btn-UDM-danger' : 'btn-UDM-primary'}
                 onClick={handleToggleStatus}
                 disabled={isChangingStatus}
               >

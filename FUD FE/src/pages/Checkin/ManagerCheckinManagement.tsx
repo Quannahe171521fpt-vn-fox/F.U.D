@@ -108,7 +108,7 @@ export const ManagerCheckinManagement: React.FC = () => {
       setSuccessMsg(
         `Đã hoàn tất Troubleshooting cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName}). Biên bản đã chuyển cho Bảo vệ xác nhận hoàn tất Check-in!`
       );
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi xử lý sự cố thiết bị (Troubleshooting).');
     } finally {
@@ -132,7 +132,7 @@ export const ManagerCheckinManagement: React.FC = () => {
       setSuccessMsg(
         `Đã hoàn tất kiểm tra hồ sơ (Check record -> End) cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName})!`
       );
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi kiểm tra chốt hồ sơ biên bản (Check record).');
     } finally {
@@ -330,7 +330,7 @@ export const ManagerCheckinManagement: React.FC = () => {
                           <button
                             type="button"
                             className="btn-submit"
-                            style={{ padding: '5px 12px', fontSize: 12, backgroundColor: '#D97706' }}
+                            style={{ padding: '5px 12px', fontSize: 12, backgroundColor: '#1DA1F2' }}
                             disabled={processingId === h.id}
                             onClick={e => {
                               e.stopPropagation();
@@ -412,7 +412,7 @@ export const ManagerCheckinManagement: React.FC = () => {
                 <div style={{ fontWeight: 700, marginBottom: 8, color: '#0F172A' }}>
                   Danh sách thiết bị ghi nhận trong biên bản:
                 </div>
-                <table className="fpt-equip-table">
+                <table className="UDM-equip-table">
                   <thead>
                     <tr>
                       <th style={{ width: 45 }}>TT</th>
@@ -474,7 +474,7 @@ export const ManagerCheckinManagement: React.FC = () => {
                 <button
                   type="button"
                   className="btn-submit"
-                  style={{ backgroundColor: '#D97706' }}
+                  style={{ backgroundColor: '#1DA1F2' }}
                   disabled={processingId === viewingHandover.id}
                   onClick={() => handleTroubleshoot(viewingHandover)}
                 >

@@ -82,7 +82,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
       ]);
 
       const unhandledViols = Array.isArray(viols)
-        ? viols.filter((v) => v.status === 'Recorded' && !v.finalLevel && !v.linkedRequestId)
+        ? viols.filter((v) => v.status === 'Recorded' && !v.finalLevel)
         : [];
       setPendingViolationsCount(unhandledViols.length);
 
@@ -138,8 +138,6 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
 
   useEffect(() => {
     const onBadgesUpdated = () => { void checkPendingManagement(); };
-    window.addEventListener('fud:badges-updated', onBadgesUpdated);
-    return () => window.removeEventListener('fud:badges-updated', onBadgesUpdated);
   }, [checkPendingManagement]);
 
   const handleSelectTab = (id: string) => {
@@ -457,8 +455,8 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
       {/* Sidebar dùng chung chuẩn theo từng Role */}
       <SharedSidebar
         roleBadge="BAN QUẢN LÝ"
-        roleBadgeColor={{ bg: '#FFF7ED', text: '#EA580C' }}
-        title="Hệ thống KTX FUD"
+        roleBadgeColor={{ bg: '#F0F9FF', text: '#1DA1F2' }}
+        title="Hệ thống KTX UDM"
         subText={currentUser?.fullName ? `${currentUser.fullName} (${currentUser.code})` : 'Cổng Ban Quản lý'}
         sections={managerSections}
         activeId={activeTab}

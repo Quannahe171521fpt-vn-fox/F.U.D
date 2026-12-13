@@ -27,7 +27,7 @@ export const StudentNewsSection: React.FC<StudentNewsSectionProps> = ({ newsList
       <div className="section-inner">
         <div className="section-title-wrap text-center">
           <span className="section-tag">TIN TỨC & THÔNG BÁO</span>
-          <h2 className="section-heading">Bản tin Ký túc xá FUD mới nhất</h2>
+          <h2 className="section-heading">Bản tin Ký túc xá UDM mới nhất</h2>
           <p className="section-subheading">
             Cập nhật các thông báo quan trọng, lịch đăng ký phòng và sự kiện dành cho sinh viên nội trú
           </p>

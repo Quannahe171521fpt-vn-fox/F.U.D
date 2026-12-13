@@ -31,8 +31,11 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
       role="status"
       aria-live="polite"
       style={{
-        backgroundColor: '#C2410C',
-        backgroundImage: 'linear-gradient(90deg, #9A3412 0%, #EA580C 50%, #C2410C 100%)',
+        position: 'sticky',
+        top: 0,
+        zIndex: 9999,
+        backgroundColor: '#0284C7',
+        backgroundImage: 'linear-gradient(90deg, #0369A1 0%, #1DA1F2 50%, #0284C7 100%)',
         color: '#FFFFFF',
         padding: '10px 24px',
         display: 'flex',
@@ -65,7 +68,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
                 padding: '2px 8px',
                 borderRadius: '4px',
                 fontWeight: 700,
-                color: '#FFF7ED',
+                color: '#F0F9FF',
               }}
             >
               {student.code}
@@ -99,7 +102,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
         style={{
           padding: '8px 18px',
           backgroundColor: '#FFFFFF',
-          color: '#9A3412',
+          color: '#0369A1',
           border: 'none',
           borderRadius: '8px',
           fontWeight: 700,
@@ -113,7 +116,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
           transition: 'all 0.15s ease-in-out',
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = '#FFF7ED';
+          e.currentTarget.style.backgroundColor = '#F0F9FF';
           e.currentTarget.style.transform = 'translateY(-1px)';
         }}
         onMouseLeave={(e) => {

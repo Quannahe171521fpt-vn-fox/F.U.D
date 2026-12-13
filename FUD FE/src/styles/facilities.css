@@ -47,7 +47,7 @@
 
 /* ── Buttons ── */
 .btn-fud-primary {
-  background-color: #c2410c;
+  background-color: #1DA1F2;
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -63,7 +63,7 @@
 }
 
 .btn-fud-primary:hover {
-  background-color: #9a3412;
+  background-color: #0C85D0;
 }
 
 .btn-fud-primary:disabled {
@@ -201,7 +201,7 @@
 }
 
 .facilities-search-input:focus {
-  border-color: #d97026;
+  border-color: #1DA1F2;
   box-shadow: 0 0 0 2px rgba(217, 112, 38, 0.15);
 }
 
@@ -223,7 +223,7 @@
 }
 
 .facilities-select:focus {
-  border-color: #d97026;
+  border-color: #1DA1F2;
 }
 
 /* ── Table ── */
@@ -383,7 +383,7 @@
 .badge-bed-holding {
   display: inline-block;
   background-color: #fffbeb;
-  color: #92400e;
+  color: #1DA1F2;
   border: 1px solid #fde68a;
   padding: 4px 10px;
   border-radius: 6px;
@@ -522,9 +522,9 @@
 }
 
 .facilities-page-btn.active {
-  background-color: #c2410c;
+  background-color: #1DA1F2;
   color: #ffffff;
-  border-color: #c2410c;
+  border-color: #1DA1F2;
   font-weight: 600;
 }
 
@@ -639,8 +639,8 @@
 }
 
 .facilities-form-input:focus {
-  border-color: #c2410c;
-  box-shadow: 0 0 0 2px rgba(194, 65, 12, 0.18);
+  border-color: #1DA1F2;
+  box-shadow: 0 0 0 2px rgba(217, 112, 38, 0.15);
 }
 
 .facilities-form-input:disabled {

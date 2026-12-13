@@ -9,7 +9,7 @@ interface Slide {
 
 const SLIDES: Slide[] = [
   {
-    badgeTitle: 'HỆ THỐNG QUẢN LÝ KTX FUD',
+    badgeTitle: 'HỆ THỐNG QUẢN LÝ KTX UDM',
     subtitle: 'Quản lý nội trú thông minh – Minh bạch & Tiện lợi',
     themeGradient: 'linear-gradient(180deg, rgba(20, 48, 35, 0.65) 0%, rgba(13, 31, 45, 0.75) 100%)',
   },

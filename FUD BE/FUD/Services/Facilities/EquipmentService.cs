@@ -44,6 +44,11 @@ namespace FUD.Services.Facilities
                 throw new InvalidOperationException($"Mã thiết bị '{dto.AssetCode}' đã tồn tại trong hệ thống (Duplicate Asset Code)");
             }
 
+            if (dto.BedId.HasValue && !await _repo.BedBelongsToRoomAsync(dto.BedId.Value, dto.RoomId))
+            {
+                throw new InvalidOperationException("Giường được chọn không thuộc phòng này.");
+            }
+
             var equip = new Equipment
             {
                 AssetCode = dto.AssetCode,
@@ -75,6 +80,11 @@ namespace FUD.Services.Facilities
             if (equip == null) throw new KeyNotFoundException($"Thiết bị id {id} không tồn tại");
             if (IsEquipmentHidden(equip))
                 throw new InvalidOperationException("Thiết bị đang bị ẩn, không thể chỉnh sửa.");
+
+            if (dto.BedId.HasValue && !await _repo.BedBelongsToRoomAsync(dto.BedId.Value, dto.RoomId))
+            {
+                throw new InvalidOperationException("Giường được chọn không thuộc phòng này.");
+            }
 
             var oldVal = $"Catalog: {equip.CatalogId}, Room: {equip.RoomId}, Bed: {equip.BedId}, Condition: {equip.Condition}";
 
@@ -239,6 +249,11 @@ namespace FUD.Services.Facilities
                 else
                 {
                     loc = $"Phòng {blockCode} - {roomNum}";
+                }
+
+                if (e.Bed != null && !string.IsNullOrWhiteSpace(e.Bed.BedCode))
+                {
+                    loc = $"Giường {e.Bed.BedCode} - {loc}";
                 }
             }
 

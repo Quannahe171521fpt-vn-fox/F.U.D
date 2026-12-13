@@ -43,8 +43,9 @@
 
 .checkin-pending-table-wrap {
   margin-top: 16px;
+  background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -85,6 +86,7 @@
 
 .checkin-pending-table td {
   padding: 10px 14px;
+  background-color: #ffffff;
   border-bottom: 1px solid #f1f5f9;
   color: #1e293b;
 }
@@ -145,14 +147,14 @@
   font-weight: 800;
   font-size: 16px;
   letter-spacing: 0.5px;
-  color: #ea580c;
+  color: #1DA1F2;
   margin-bottom: 2px;
 }
 
 .fpt-org-title {
   font-weight: 700;
   font-size: 13px;
-  color: #ea580c;
+  color: #1DA1F2;
   text-transform: uppercase;
 }
 

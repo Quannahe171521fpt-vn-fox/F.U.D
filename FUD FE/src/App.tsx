@@ -241,8 +241,8 @@ export function App() {
       setPreviousView(null);
       resetPortalTabs();
     };
-    window.addEventListener('fud:session-expired', onSessionExpired);
-    return () => window.removeEventListener('fud:session-expired', onSessionExpired);
+    window.addEventListener('UDM:session-expired', onSessionExpired);
+    return () => window.removeEventListener('UDM:session-expired', onSessionExpired);
   }, []);
 
   const scrollToSection = (sectionId: string) => {
@@ -422,9 +422,9 @@ export function App() {
         <div
           role="alert"
           style={{
-            background: '#FFF7ED',
+            background: '#F0F9FF',
             borderBottom: '1px solid #FDBA74',
-            color: '#9A3412',
+            color: '#0369A1',
             padding: '12px 24px',
             display: 'flex',
             alignItems: 'center',
@@ -440,7 +440,7 @@ export function App() {
               type="button"
               onClick={() => setIsLoginOpen(true)}
               style={{
-                background: '#EA580C',
+                background: '#1DA1F2',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '6px',
@@ -456,7 +456,7 @@ export function App() {
               onClick={clearSessionMessage}
               style={{
                 background: 'transparent',
-                color: '#9A3412',
+                color: '#0369A1',
                 border: '1px solid #FDBA74',
                 borderRadius: '6px',
                 padding: '6px 12px',
