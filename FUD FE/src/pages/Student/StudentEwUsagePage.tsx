@@ -89,7 +89,7 @@ export const StudentEwUsagePage: React.FC = () => {
         <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span></span> Theo Dõi Điện – Nước & Định Mức
         </h1>
-        <p style={{ margin: '6px 0 0', color: '#64748B', fontSize: '14px' }}>
+        <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '14px' }}>
           Tra cứu chỉ số tiêu thụ, đối chiếu định mức cá nhân và phí phụ trội được chia đều cho các thành viên đã nhận phòng.
         </p>
       </div>
@@ -140,10 +140,19 @@ export const StudentEwUsagePage: React.FC = () => {
         </div>
 
         <button
+          type="button"
           onClick={() => {
             if (selectedTermId) {
               setLoading(true);
-              ewApi.getMyUsage(selectedTermId).then(setReport).finally(() => setLoading(false));
+              setError(null);
+              ewApi
+                .getMyUsage(selectedTermId)
+                .then(setReport)
+                .catch((err: unknown) => {
+                  console.error('Lỗi khi làm mới dữ liệu điện nước:', err);
+                  setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu điện nước của học kỳ');
+                })
+                .finally(() => setLoading(false));
             }
           }}
           disabled={loading}
@@ -184,11 +193,58 @@ export const StudentEwUsagePage: React.FC = () => {
             marginBottom: '24px',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
             gap: '12px',
+            flexWrap: 'wrap',
           }}
         >
-          <span style={{ fontSize: '20px' }}>⚠️</span>
           <div style={{ fontSize: '14px' }}>{error}</div>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              if (selectedTermId) {
+                ewApi
+                  .getMyUsage(selectedTermId)
+                  .then(setReport)
+                  .catch((err: unknown) => {
+                    console.error('Lỗi khi tải lại dữ liệu điện nước:', err);
+                    setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu điện nước của học kỳ');
+                  })
+                  .finally(() => setLoading(false));
+              } else {
+                ewApi
+                  .getMyTerms()
+                  .then((data) => {
+                    setTerms(data);
+                    if (data.length > 0) {
+                      const current = data.find((t) => t.isCurrent) || data[0];
+                      setSelectedTermId(current.termId);
+                    } else {
+                      setLoading(false);
+                    }
+                  })
+                  .catch((err: unknown) => {
+                    console.error('Lỗi khi tải lại danh sách học kỳ:', err);
+                    setError(err instanceof Error ? err.message : 'Không thể tải danh sách học kỳ lưu trú');
+                    setLoading(false);
+                  });
+              }
+            }}
+            style={{
+              padding: '6px 12px',
+              backgroundColor: '#FFFFFF',
+              color: '#991B1B',
+              border: '1px solid #FCA5A5',
+              borderRadius: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
@@ -334,7 +390,7 @@ export const StudentEwUsagePage: React.FC = () => {
                 {report.roommates && report.roommates.length > 0 ? (
                   <span>Danh sách: {report.roommates.join(', ')}</span>
                 ) : (
-                  <span>Tiêu thụ từng chặng được chia theo số ngày ở thực tế (person-days) của các thành viên trong phòng.</span>
+                  <span>Tiêu thụ từng chặng được chia theo tổng số ngày ở thực tế của các thành viên trong phòng.</span>
                 )}
               </div>
             </div>

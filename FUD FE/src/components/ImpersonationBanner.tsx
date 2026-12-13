@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 
-export const ImpersonationBanner: React.FC = () => {
+interface ImpersonationBannerProps {
+  onExit?: () => void;
+}
+
+export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit }) => {
   const { impersonation, stopImpersonation } = useAuth();
   const [minutesLeft, setMinutesLeft] = useState<number>(0);
 
@@ -27,9 +31,6 @@ export const ImpersonationBanner: React.FC = () => {
       role="status"
       aria-live="polite"
       style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 9999,
         backgroundColor: '#C2410C',
         backgroundImage: 'linear-gradient(90deg, #9A3412 0%, #EA580C 50%, #C2410C 100%)',
         color: '#FFFFFF',
@@ -38,7 +39,8 @@ export const ImpersonationBanner: React.FC = () => {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '16px',
-        boxShadow: '0 4px 14px rgba(194, 65, 12, 0.45)',
+        flexWrap: 'wrap',
+        boxShadow: '0 4px 14px rgba(194, 65, 12, 0.35)',
         borderBottom: '2px solid #FDBA74',
       }}
     >
@@ -93,7 +95,7 @@ export const ImpersonationBanner: React.FC = () => {
 
       <button
         type="button"
-        onClick={stopImpersonation}
+        onClick={() => (onExit ? onExit() : stopImpersonation())}
         style={{
           padding: '8px 18px',
           backgroundColor: '#FFFFFF',

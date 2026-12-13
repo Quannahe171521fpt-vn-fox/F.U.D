@@ -90,6 +90,17 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
   const [detailError, setDetailError] = useState<string>('');
   const [selectedDetail, setSelectedDetail] = useState<ResidencyHistoryDetail | null>(null);
 
+  useEffect(() => {
+    if (!selectedDetail) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedDetail(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedDetail]);
+
   const loadHistory = useCallback(async (showSpinner = true) => {
     if (showSpinner) {
       setLoading(true);
@@ -201,7 +212,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 cursor: 'pointer',
               }}
             >
-              📋 Biên bản nhận phòng
+              📋 Biên bản bàn giao
             </button>
           )}
           {onBackToProfile && (
@@ -354,10 +365,11 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
         }}
       >
         <div style={{ minWidth: '190px', flex: '1 1 180px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-status" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Trạng thái lưu trú
           </label>
           <select
+            id="residency-filter-status"
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
             style={{
@@ -370,18 +382,19 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             }}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="Active">Đang lưu trú (Active)</option>
-            <option value="Reserved">Đã giữ chỗ / Chờ nhận phòng (Reserved)</option>
-            <option value="Ended">Đã kết thúc (Ended)</option>
-            <option value="Cancelled">Đã hủy (Cancelled)</option>
+            <option value="Active">Đang lưu trú</option>
+            <option value="Reserved">Đã giữ chỗ / Chờ nhận phòng</option>
+            <option value="Ended">Đã kết thúc</option>
+            <option value="Cancelled">Đã hủy</option>
           </select>
         </div>
 
         <div style={{ minWidth: '190px', flex: '1 1 180px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-regtype" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Hình thức đăng ký
           </label>
           <select
+            id="residency-filter-regtype"
             value={filterRegType}
             onChange={e => setFilterRegType(e.target.value)}
             style={{
@@ -401,10 +414,11 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
         </div>
 
         <div style={{ minWidth: '180px', flex: '1 1 160px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-term" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Lọc theo Học kỳ
           </label>
           <input
+            id="residency-filter-term"
             type="text"
             placeholder="VD: Fall, Spring, Summer..."
             value={filterTerm}
@@ -420,10 +434,11 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
         </div>
 
         <div style={{ minWidth: '210px', flex: '1.2 1 200px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-search" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Tìm theo Phòng / Block / Giường
           </label>
           <input
+            id="residency-filter-search"
             type="text"
             placeholder="Nhập số phòng, mã giường, Block..."
             value={searchKeyword}
@@ -659,6 +674,9 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
       {/* Modal Chi tiết đợt lưu trú */}
       {selectedDetail && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="residency-detail-modal-title"
           style={{
             position: 'fixed',
             inset: 0,
@@ -721,13 +739,14 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                     {RESIDENCY_STATUS_LABELS[selectedDetail.status] || selectedDetail.status}
                   </span>
                 </div>
-                <h3 style={{ fontSize: '20px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
+                <h3 id="residency-detail-modal-title" style={{ fontSize: '20px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
                   Phòng {selectedDetail.roomNumber} — Giường {selectedDetail.bedCode} ({selectedDetail.blockName || `Block ${selectedDetail.blockCode}`})
                 </h3>
               </div>
 
               <button
                 type="button"
+                aria-label="Đóng chi tiết lưu trú"
                 onClick={() => setSelectedDetail(null)}
                 style={{
                   background: '#F1F5F9',

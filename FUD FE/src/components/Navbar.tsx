@@ -68,17 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onNotificationsChanged={onNotificationsChanged}
                 />
               )}
-              {isImpersonating ? (
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="btn-logout"
-                  style={{ backgroundColor: '#EA580C', borderColor: '#EA580C', color: '#FFFFFF', fontWeight: 700 }}
-                  title="Thoát chế độ đăng nhập hộ và trở về trang Quản lý"
-                >
-                  Thoát hỗ trợ
-                </button>
-              ) : (
+              {!isImpersonating && (
                 <button
                   type="button"
                   onClick={onLogout}

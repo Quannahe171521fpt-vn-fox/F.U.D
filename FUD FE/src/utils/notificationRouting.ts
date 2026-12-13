@@ -136,7 +136,7 @@ export function resolveNotificationTarget(
       case 'Violation':
         return { role, tabId: 'notices', actionLabel: 'Xem Thông báo vi phạm' };
       case 'Checkin':
-        return { role, tabId: 'checkin-records', actionLabel: 'Xem Biên bản nhận phòng' };
+        return { role, tabId: 'checkin-records', actionLabel: 'Xem Biên bản' };
       case 'Utility':
         return { role, tabId: 'student-ew', actionLabel: 'Xem Điện nước & Định mức' };
       case 'Invoice':
@@ -169,7 +169,7 @@ export function resolveNotificationTarget(
 
   switch (referenceType) {
     case 'Request':
-      return { role: 'Guard', tabId: 'bed-transfer', actionLabel: 'Mở Kiểm tra chuyển giường' };
+      return { role: 'Guard', tabId: 'bed-transfer', actionLabel: 'Mở Kiểm tra trả / chuyển giường' };
     case 'Checkin':
       return { role: 'Guard', tabId: 'checkin', actionLabel: 'Mở Check-in nhận phòng' };
     case 'Violation':

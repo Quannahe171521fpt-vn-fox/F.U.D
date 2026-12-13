@@ -9,6 +9,7 @@ import {
 } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
+import { DormRulesAndHelpModal } from '../../components/DormRulesAndHelpModal';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
@@ -55,6 +56,7 @@ export const StudentKeepingPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<KeepingRequestResult | null>(null);
 
@@ -296,7 +298,25 @@ export const StudentKeepingPage: React.FC = () => {
               <div style={cardTitle}>Xác nhận giữ phòng</div>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '13px', cursor: 'pointer', marginBottom: 14 }}>
                 <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
-                Tôi đã đọc và đồng ý tuân thủ nội quy ký túc xá trong học kỳ kế tiếp.
+                <span>
+                  Tôi đã đọc và đồng ý tuân thủ nội quy ký túc xá trong học kỳ kế tiếp.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setShowRulesModal(true)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#C2410C',
+                      fontWeight: 700,
+                      fontSize: 'inherit',
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Xem nội quy &amp; quy trình giữ phòng
+                  </button>
+                </span>
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
@@ -305,7 +325,7 @@ export const StudentKeepingPage: React.FC = () => {
                   disabled={submitting || !agreed}
                   style={{
                     padding: '10px 20px',
-                    backgroundColor: '#EA580C',
+                    backgroundColor: '#C2410C',
                     color: '#FFF',
                     border: 'none',
                     borderRadius: '6px',
@@ -339,6 +359,11 @@ export const StudentKeepingPage: React.FC = () => {
           )}
         </>
       ) : null}
+      <DormRulesAndHelpModal
+        isOpen={showRulesModal}
+        initialTab="rules"
+        onClose={() => setShowRulesModal(false)}
+      />
     </div>
   );
 };

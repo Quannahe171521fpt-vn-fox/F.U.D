@@ -131,8 +131,8 @@
 
 .violation-table input[type="checkbox"] {
   cursor: pointer;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .violation-selected-summary {
@@ -211,17 +211,18 @@
 }
 
 .violation-preview-delete {
-  background: #ef4444;
+  background: #b91c1c;
   color: white;
   border: none;
   border-radius: 50%;
-  width: 20px;
-  height: 20px;
-  font-size: 11px;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .violation-footer-actions {

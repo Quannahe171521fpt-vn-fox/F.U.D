@@ -47,7 +47,7 @@
 
 /* ── Buttons ── */
 .btn-fud-primary {
-  background-color: #d97026;
+  background-color: #c2410c;
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -63,7 +63,7 @@
 }
 
 .btn-fud-primary:hover {
-  background-color: #c45e17;
+  background-color: #9a3412;
 }
 
 .btn-fud-primary:disabled {
@@ -96,7 +96,7 @@
 }
 
 .btn-fud-danger {
-  background-color: #ef4444;
+  background-color: #b91c1c;
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -108,7 +108,7 @@
 }
 
 .btn-fud-danger:hover {
-  background-color: #dc2626;
+  background-color: #991b1b;
 }
 
 .btn-fud-danger:disabled {
@@ -283,7 +283,7 @@
 .badge-active {
   display: inline-block;
   background-color: #ecfdf5;
-  color: #059669;
+  color: #047857;
   border: 1px solid #a7f3d0;
   padding: 4px 10px;
   border-radius: 6px;
@@ -330,7 +330,7 @@
 .badge-gender-female {
   display: inline-block;
   background-color: #fdf2f8;
-  color: #db2777;
+  color: #be185d;
   border: 1px solid #fbcfe8;
   padding: 3px 8px;
   border-radius: 6px;
@@ -351,7 +351,7 @@
 
 .badge-capacity.has-free {
   background-color: #ecfdf5;
-  color: #059669;
+  color: #047857;
   border-color: #a7f3d0;
 }
 
@@ -359,7 +359,7 @@
 .badge-bed-free {
   display: inline-block;
   background-color: #ecfdf5;
-  color: #059669;
+  color: #047857;
   border: 1px solid #a7f3d0;
   padding: 4px 10px;
   border-radius: 6px;
@@ -383,7 +383,7 @@
 .badge-bed-holding {
   display: inline-block;
   background-color: #fffbeb;
-  color: #d97706;
+  color: #92400e;
   border: 1px solid #fde68a;
   padding: 4px 10px;
   border-radius: 6px;
@@ -522,9 +522,9 @@
 }
 
 .facilities-page-btn.active {
-  background-color: #d97026;
+  background-color: #c2410c;
   color: #ffffff;
-  border-color: #d97026;
+  border-color: #c2410c;
   font-weight: 600;
 }
 
@@ -544,7 +544,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 1050;
   padding: 16px;
   backdrop-filter: blur(2px);
 }
@@ -586,9 +586,9 @@
   background: none;
   border: none;
   font-size: 18px;
-  color: #94a3b8;
+  color: #475569;
   cursor: pointer;
-  padding: 4px;
+  padding: 6px;
   line-height: 1;
 }
 
@@ -635,13 +635,12 @@
   font-size: 14px;
   color: #0f172a;
   background: #ffffff;
-  outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .facilities-form-input:focus {
-  border-color: #d97026;
-  box-shadow: 0 0 0 2px rgba(217, 112, 38, 0.15);
+  border-color: #c2410c;
+  box-shadow: 0 0 0 2px rgba(194, 65, 12, 0.18);
 }
 
 .facilities-form-input:disabled {

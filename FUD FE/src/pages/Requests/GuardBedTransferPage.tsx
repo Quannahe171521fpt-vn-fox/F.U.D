@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   checkinApi,
   facilityCommonApi,
@@ -111,6 +111,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
   const [errorMsg, setErrorMsg] = useState('');
   const [modalError, setModalError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [confirmCloseModal, setConfirmCloseModal] = useState(false);
+  const modalErrorRef = useRef<HTMLDivElement | null>(null);
 
   const loadTasks = async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) {
@@ -118,15 +120,33 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       setErrorMsg('');
     }
     try {
-      const [transferList, checkoutList] = await Promise.all([
-        requestApi.getGuardTransferTasks().catch(() => [] as TransferInspectionTaskDto[]),
-        requestApi.getGuardCheckoutTasks().catch(() => [] as CheckoutInspectionTaskDto[]),
+      const [transferRes, checkoutRes] = await Promise.allSettled([
+        requestApi.getGuardTransferTasks(),
+        requestApi.getGuardCheckoutTasks(),
       ]);
-      const unified: UnifiedInspectionTask[] = [
-        ...checkoutList.map(mapCheckoutToUnifiedTask),
-        ...transferList.map((t) => ({ ...t, taskType: 'BedTransfer' as const })),
-      ];
-      setTasks(unified);
+
+      const transferList = transferRes.status === 'fulfilled' ? transferRes.value : [];
+      const checkoutList = checkoutRes.status === 'fulfilled' ? checkoutRes.value : [];
+
+      if (transferRes.status === 'fulfilled' || checkoutRes.status === 'fulfilled') {
+        const unified: UnifiedInspectionTask[] = [
+          ...checkoutList.map(mapCheckoutToUnifiedTask),
+          ...transferList.map((t) => ({ ...t, taskType: 'BedTransfer' as const })),
+        ];
+        setTasks(unified);
+      }
+
+      if (transferRes.status === 'rejected' || checkoutRes.status === 'rejected') {
+        if (showLoadingIndicator) {
+          const failedReason =
+            (transferRes.status === 'rejected' && transferRes.reason instanceof Error && transferRes.reason.message) ||
+            (checkoutRes.status === 'rejected' && checkoutRes.reason instanceof Error && checkoutRes.reason.message) ||
+            'Không thể tải đầy đủ danh sách nhiệm vụ kiểm tra trả phòng / chuyển giường.';
+          setErrorMsg(failedReason);
+        }
+      } else {
+        setErrorMsg('');
+      }
     } catch (err: unknown) {
       if (showLoadingIndicator) {
         setErrorMsg(err instanceof Error ? err.message : 'Không thể tải danh sách nhiệm vụ kiểm tra trả phòng.');
@@ -183,23 +203,60 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
     setModalError('');
     setElecEvidenceUrl('');
     setWaterEvidenceUrl('');
+    setConfirmCloseModal(false);
+  };
+
+  const isInspectionDirty =
+    Boolean(selectedTask && !selectedTask.handoverCompleted) &&
+    (note.trim() !== '' ||
+      belongingsCleared ||
+      witnessConfirmed ||
+      Boolean(elecEvidenceUrl) ||
+      Boolean(waterEvidenceUrl) ||
+      currElectricity !== String(selectedTask?.previousElectricityReading ?? 0) ||
+      currWater !== String(selectedTask?.previousWaterReading ?? 0) ||
+      equipments.some((e) => e.itemCondition !== 'Good' || e.description.trim() !== ''));
+
+  const requestCloseModal = () => {
+    if (submitting) return;
+    if (isInspectionDirty && !confirmCloseModal) {
+      setConfirmCloseModal(true);
+      return;
+    }
+    closeModal();
   };
 
   useEffect(() => {
     if (!selectedTask) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) {
-        setSelectedTask(null);
-        setModalError('');
+        if (isInspectionDirty && !confirmCloseModal) {
+          setConfirmCloseModal(true);
+        } else {
+          setSelectedTask(null);
+          setModalError('');
+          setElecEvidenceUrl('');
+          setWaterEvidenceUrl('');
+          setConfirmCloseModal(false);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedTask, submitting]);
+  }, [selectedTask, submitting, isInspectionDirty, confirmCloseModal]);
+
+  useEffect(() => {
+    if (modalError) {
+      requestAnimationFrame(() => {
+        modalErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  }, [modalError]);
 
   const handleSelectTask = async (task: UnifiedInspectionTask) => {
     setSelectedTask(task);
     setModalError('');
+    setConfirmCloseModal(false);
     setSuccessMsg('');
     setNote('');
     setBelongingsCleared(false);
@@ -380,10 +437,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
   const estWaterShare = selectedTask
     ? Math.round((waterDelta * (selectedTask.waterUnitPrice || 0)) / residentDivisor)
     : 0;
-  const estCompensation = equipments.reduce(
-    (sum, item) => sum + (item.itemCondition === 'Good' ? 0 : Math.max(0, Number(item.compensationAmount) || 0)),
-    0
-  );
+  const damagedOrMissingCount = equipments.filter((item) => item.itemCondition !== 'Good').length;
 
   return (
     <div className="checkin-page-wrapper">
@@ -391,13 +445,13 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
         <div>
           <h1>
             {mode === 'pending'
-              ? 'Trả phòng'
-              : 'Biên bản Trả phòng'}
+              ? 'Trả phòng & Chuyển giường'
+              : 'Biên bản Trả phòng & Chuyển giường'}
           </h1>
           <p>
             {mode === 'pending'
               ? 'Kiểm tra thiết bị phòng/giường cũ, chốt chỉ số điện nước cuối với sự chứng kiến 3 bên (Sinh viên, Bảo vệ, Bạn cùng phòng) trước khi Quản lý xuất hóa đơn.'
-              : 'Tra cứu các biên bản kiểm tra thiết bị và chốt chỉ số điện nước chuyển giường giữa kỳ đã lập.'}
+              : 'Tra cứu các biên bản kiểm tra thiết bị và chốt chỉ số điện nước trả phòng / chuyển giường đã lập.'}
           </p>
         </div>
         <button
@@ -413,6 +467,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
 
       {errorMsg && (
         <div
+          role="alert"
           style={{
             background: '#FEF2F2',
             border: '1px solid #FECACA',
@@ -421,14 +476,36 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
             borderRadius: 8,
             marginBottom: 14,
             fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
           }}
         >
-          {errorMsg}
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void loadTasks(true)}
+            style={{
+              padding: '5px 12px',
+              borderRadius: 6,
+              border: '1px solid #F87171',
+              background: '#FFFFFF',
+              color: '#991B1B',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
       {successMsg && (
         <div
+          role="status"
           style={{
             background: '#ECFDF5',
             border: '1px solid #A7F3D0',
@@ -446,8 +523,9 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       <div className="checkin-filter-card">
         <div className="checkin-filter-row">
           <div>
-            <label className="violation-label">Block</label>
+            <label htmlFor="transfer-filter-block" className="violation-label">Block</label>
             <select
+              id="transfer-filter-block"
               className="violation-select"
               value={selectedBlockId}
               onChange={(e) => {
@@ -465,8 +543,9 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
           </div>
 
           <div>
-            <label className="violation-label">Phòng</label>
+            <label htmlFor="transfer-filter-room" className="violation-label">Phòng</label>
             <select
+              id="transfer-filter-room"
               className="violation-select"
               value={selectedRoomId}
               onChange={(e) => {
@@ -485,8 +564,9 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
           </div>
 
           <div>
-            <label className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
+            <label htmlFor="transfer-filter-keyword" className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
             <input
+              id="transfer-filter-keyword"
               type="text"
               className="violation-input"
               placeholder="VD: SE170002, Hoàng Nữ Sinh, 202..."
@@ -505,16 +585,32 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
             />
           </div>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => {
-              setCurrentPage(1);
-              void loadTasks(true);
-            }}
-          >
-            {loading ? 'Đang tải...' : 'Tìm kiếm'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setCurrentPage(1);
+                void loadTasks(true);
+              }}
+            >
+              {loading ? 'Đang tải...' : 'Tìm kiếm'}
+            </button>
+            {(selectedBlockId || selectedRoomId || searchKeyword.trim()) && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setSelectedBlockId('');
+                  setSelectedRoomId('');
+                  setSearchKeyword('');
+                  setCurrentPage(1);
+                }}
+              >
+                Đặt lại lọc
+              </button>
+            )}
+          </div>
         </div>
 
         <div style={{ marginTop: 16 }}>
@@ -548,12 +644,20 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
               </thead>
               <tbody>
                 {pagedTasks.map((t) => {
-                  const isSelected = selectedTask?.requestId === t.requestId;
+                  const isSelected =
+                    selectedTask?.requestId === t.requestId && selectedTask?.taskType === t.taskType;
                   return (
                     <tr
                       key={`${t.taskType}-${t.requestId}`}
                       className={isSelected ? 'selected-row' : undefined}
+                      tabIndex={0}
                       onClick={() => handleSelectTask(t)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectTask(t);
+                        }
+                      }}
                       style={{ cursor: 'pointer' }}
                     >
                       <td>
@@ -630,7 +734,11 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                             cursor: 'pointer',
                           }}
                         >
-                          {t.handoverCompleted ? 'Xem biên bản' : 'Kiểm tra phòng cũ'}
+                          {t.handoverCompleted
+                            ? 'Xem biên bản'
+                            : t.taskType === 'Checkout'
+                              ? 'Kiểm tra trả phòng'
+                              : 'Kiểm tra phòng cũ'}
                         </button>
                       </td>
                     </tr>
@@ -652,11 +760,17 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       </div>
 
       {selectedTask && (
-        <div className="checkin-modal-overlay" onClick={closeModal}>
+        <div
+          className="checkin-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="transfer-modal-title"
+          onClick={requestCloseModal}
+        >
           <div className="checkin-modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="checkin-modal-header">
               <div>
-                <h2 className="checkin-modal-title">
+                <h2 id="transfer-modal-title" className="checkin-modal-title">
                   {selectedTask.handoverCompleted
                     ? selectedTask.taskType === 'Checkout'
                       ? 'Chi tiết Biên bản Kiểm tra Trả phòng'
@@ -676,7 +790,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
               <button
                 type="button"
                 className="checkin-modal-close"
-                onClick={closeModal}
+                onClick={requestCloseModal}
                 disabled={submitting}
                 aria-label="Đóng"
               >
@@ -688,7 +802,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
               <>
                 <div className="checkin-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                   {modalError && <div className="violation-alert violation-alert-error">{modalError}</div>}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12, background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
+                  <div className="guard-summary-grid" style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
                     <div>
                       <div style={{ color: '#64748B' }}>Mã biên bản</div>
                       <div style={{ fontWeight: 700 }}>{selectedTask.handover.handoverCode}</div>
@@ -762,7 +876,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                                     Xem ảnh
                                   </button>
                                 ) : (
-                                  <span style={{ color: '#94A3B8' }}>—</span>
+                                  <span style={{ color: '#475569' }}>—</span>
                                 )}
                               </td>
                             </tr>
@@ -824,6 +938,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                 <div className="checkin-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                   {modalError && (
                     <div
+                      ref={modalErrorRef}
+                      role="alert"
                       style={{
                         background: '#FEF2F2',
                         border: '1px solid #FECACA',
@@ -837,7 +953,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                     </div>
                   )}
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
+                  <div className="guard-meter-grid">
                     <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: 14 }}>
                       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10, color: '#0F172A' }}>
                         Chốt chỉ số Điện (P.{selectedTask.fromRoomNumber})
@@ -954,6 +1070,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                                 <td>{eq.bedCode ? `Giường ${eq.bedCode}` : 'Chung phòng'}</td>
                                 <td>
                                   <select
+                                    aria-label={`Tình trạng ${eq.catalogName} (${eq.assetCode})`}
                                     value={eq.itemCondition}
                                     onChange={(e) =>
                                       updateEquipField(eq.equipmentId, {
@@ -970,6 +1087,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                                 <td>
                                   <input
                                     type="text"
+                                    aria-label={`Ghi chú ${eq.catalogName} (${eq.assetCode})`}
                                     placeholder="Mô tả tình trạng nếu có..."
                                     value={eq.description}
                                     onChange={(e) =>
@@ -987,10 +1105,11 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                    <label htmlFor="transfer-handover-note" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
                       Ghi chú biên bản bàn giao
                     </label>
                     <textarea
+                      id="transfer-handover-note"
                       rows={2}
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
@@ -1013,11 +1132,16 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                     <div style={{ fontSize: 13, color: '#065F46' }}>
                       <strong>
                         {selectedTask.taskType === 'Checkout'
-                          ? 'Tạm tính công nợ phát sinh khi trả phòng:'
-                          : 'Tạm tính công nợ phát sinh tại phòng cũ:'}
+                          ? 'Tạm tính tiền điện/nước phát sinh khi trả phòng:'
+                          : 'Tạm tính tiền điện/nước phát sinh tại phòng cũ:'}
                       </strong>{' '}
-                      Điện ({formatVnd(estElecShare)}) + Nước ({formatVnd(estWaterShare)}) + Bồi thường ({formatVnd(estCompensation)}) ={' '}
-                      <strong>{formatVnd(estElecShare + estWaterShare + estCompensation)}</strong>
+                      Điện ({formatVnd(estElecShare)}) + Nước ({formatVnd(estWaterShare)}) ={' '}
+                      <strong>{formatVnd(estElecShare + estWaterShare)}</strong>
+                      {damagedOrMissingCount > 0 && (
+                        <div style={{ marginTop: 4, fontSize: 12.5, color: '#9A3412' }}>
+                          Ghi nhận {damagedOrMissingCount} thiết bị hư hỏng/thiếu — mức bồi thường sẽ do Ban Quản lý áp dụng theo bảng quy ước thiệt hại.
+                        </div>
+                      )}
                     </div>
                     {selectedTask.isExpiredStayCheckout ? (
                       <div style={{ fontSize: 12.5, color: '#9A3412', background: '#FFF7ED', border: '1px solid #FDBA74', borderRadius: 6, padding: '8px 10px' }}>
@@ -1050,10 +1174,66 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                   </div>
                 </div>
 
+                {modalError && (
+                  <div
+                    role="alert"
+                    style={{
+                      margin: '0 24px 10px',
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      color: '#991B1B',
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {modalError}
+                  </div>
+                )}
+
+                {confirmCloseModal && (
+                  <div
+                    role="alert"
+                    style={{
+                      margin: '0 24px 10px',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      backgroundColor: '#FFFBEB',
+                      border: '1px solid #FCD34D',
+                      color: '#92400E',
+                      fontSize: 13,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span>Bạn có dữ liệu kiểm tra chưa lưu. Đóng ngay sẽ làm mất chỉ số và ghi chú vừa nhập.</span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCloseModal(false)}
+                        style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Tiếp tục kiểm tra
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: '#B91C1C', color: '#FFFFFF', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Bỏ thay đổi &amp; Đóng
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="checkin-modal-footer">
                   <button
                     type="button"
-                    onClick={closeModal}
+                    onClick={requestCloseModal}
                     disabled={submitting}
                     style={{ padding: '9px 16px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', cursor: 'pointer' }}
                   >

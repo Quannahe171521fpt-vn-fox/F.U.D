@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { NewsItem } from '../../types/management';
 import { Pagination } from '../../components/Pagination';
 import { removeVietnameseTones } from '../../utils/textUtils';
@@ -6,15 +6,30 @@ import { removeVietnameseTones } from '../../utils/textUtils';
 interface AnnouncementsPageProps {
   newsList: NewsItem[];
   onBackToHome?: () => void;
+  unreadCount?: number;
+  onMarkViewed?: () => void;
 }
 
 export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
   newsList,
+  unreadCount = 0,
+  onMarkViewed,
 }) => {
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 8; // 8 items per page
+
+  useEffect(() => {
+    if (!selectedNews) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedNews(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedNews]);
 
   // Only published news is visible to students
   const publishedNews = newsList.filter((n) => n.status === 'Published');
@@ -75,7 +90,27 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
           <h2 className="list-count-title">
             Danh sách thông báo ({filteredNews.length})
           </h2>
-          <span className="list-status-badge">Thông tin chính thức</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {unreadCount > 0 && onMarkViewed && (
+              <button
+                type="button"
+                onClick={onMarkViewed}
+                style={{
+                  background: '#FFF7ED',
+                  border: '1px solid #FDBA74',
+                  borderRadius: '6px',
+                  padding: '5px 10px',
+                  color: '#C2410C',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Đánh dấu đã xem ({unreadCount})
+              </button>
+            )}
+            <span className="list-status-badge">Thông tin chính thức</span>
+          </div>
         </div>
 
         {filteredNews.length === 0 ? (
@@ -85,10 +120,14 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
         ) : (
           <div className="announcements-cards-grid">
             {paginatedNews.map((item) => (
-              <article
+              <button
                 key={item.id}
+                type="button"
                 className="announcement-item-card"
-                onClick={() => setSelectedNews(item)}
+                onClick={() => {
+                  setSelectedNews(item);
+                  onMarkViewed?.();
+                }}
               >
                 <div className="announcement-item-meta">
                   <span className="announcement-item-date">
@@ -109,7 +148,7 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
                 <div className="announcement-item-footer">
                   <span className="announcement-read-more">Đọc toàn văn thông báo &rarr;</span>
                 </div>
-              </article>
+              </button>
             ))}
           </div>
         )}
@@ -126,16 +165,23 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
 
       {/* Detail Modal */}
       {selectedNews && (
-        <div className="modal-backdrop" onClick={() => setSelectedNews(null)}>
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="news-detail-modal-title"
+          onClick={() => setSelectedNews(null)}
+        >
           <div className="modal-card modal-news-detail" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-title-wrap">
                 <span className="news-detail-date">Ngày đăng: {selectedNews.publishedDate}</span>
-                <h3 className="modal-title">{selectedNews.title}</h3>
+                <h3 id="news-detail-modal-title" className="modal-title">{selectedNews.title}</h3>
               </div>
               <button
                 type="button"
                 className="modal-close-btn"
+                aria-label="Đóng chi tiết thông báo"
                 onClick={() => setSelectedNews(null)}
               >
                 ✕

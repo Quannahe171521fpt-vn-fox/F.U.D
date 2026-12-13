@@ -14,6 +14,7 @@ import {
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePopup } from '../../components/PopupDialog';
+import { DormRulesAndHelpModal } from '../../components/DormRulesAndHelpModal';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/booking.css';
 
@@ -24,10 +25,12 @@ interface BookingPageProps {
 export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
   const { currentUser, impersonation } = useAuth();
   const activeUser = impersonation?.student || currentUser;
-  const { showAlert, popup } = usePopup();
+  const { showAlert, showConfirm, popup } = usePopup();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cascadeError, setCascadeError] = useState<string | null>(null);
+  const [retrySeed, setRetrySeed] = useState<number>(0);
   const [eligibility, setEligibility] = useState<BookingEligibilityDto | null>(null);
 
   // Room type selection & pricing (Step 1)
@@ -43,12 +46,15 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
 
   const [rooms, setRooms] = useState<BookingAvailableRoomDto[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
+  const [selectedFloor, setSelectedFloor] = useState<number | 'all'>('all');
+  const [collapsedSteps, setCollapsedSteps] = useState<Record<number, boolean>>({});
 
   const [beds, setBeds] = useState<BookingAvailableBedDto[]>([]);
   const [selectedBedId, setSelectedBedId] = useState<number | null>(null);
 
   // Regulation agreement & submission
   const [agreed, setAgreed] = useState<boolean>(false);
+  const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitSuccess, setSubmitSuccess] = useState<BookingRequestItemDto | null>(null);
 
@@ -67,7 +73,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       setEligibility(data);
 
       if (data.eligible && (showLoadingIndicator || roomTypePrices.length === 0)) {
-        const priceList = await bookingApi.getRoomTypePrices().catch(() => [] as BookingRoomTypePriceDto[]);
+        const priceList = await bookingApi.getRoomTypePrices();
         setRoomTypePrices(priceList);
 
         if (priceList.length > 0) {
@@ -104,11 +110,13 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     setSelectedDormId(null);
     setSelectedBlockId(null);
     setSelectedRoomId(null);
+    setSelectedFloor('all');
     setSelectedBedId(null);
     setDorms([]);
     setBlocks([]);
     setRooms([]);
     setBeds([]);
+    setCollapsedSteps((prev) => ({ ...prev, 1: true, 2: false, 3: false }));
   };
 
   const handleSelectDorm = (dormId: number) => {
@@ -116,19 +124,23 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     setSelectedDormId(dormId);
     setSelectedBlockId(null);
     setSelectedRoomId(null);
+    setSelectedFloor('all');
     setSelectedBedId(null);
     setBlocks([]);
     setRooms([]);
     setBeds([]);
+    setCollapsedSteps((prev) => ({ ...prev, 1: true, 2: true, 3: false }));
   };
 
   const handleSelectBlock = (blockId: number) => {
     if (blockId === selectedBlockId) return;
     setSelectedBlockId(blockId);
     setSelectedRoomId(null);
+    setSelectedFloor('all');
     setSelectedBedId(null);
     setRooms([]);
     setBeds([]);
+    setCollapsedSteps((prev) => ({ ...prev, 1: true, 2: true, 3: true }));
   };
 
   const handleSelectRoom = (roomId: number) => {
@@ -150,6 +162,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     let cancelled = false;
     const loadDorms = async () => {
       try {
+        setCascadeError(null);
         const dormList = await bookingApi.getAvailableDorms(selectedRoomTypeId);
         if (cancelled) return;
         setDorms(dormList);
@@ -163,6 +176,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       } catch (err: any) {
         if (cancelled) return;
         console.error('Lỗi tải danh sách tòa KTX:', err);
+        setCascadeError(err?.message || 'Không thể tải danh sách tòa KTX. Vui lòng thử lại.');
         setDorms([]);
         setSelectedDormId(null);
       }
@@ -172,7 +186,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return () => {
       cancelled = true;
     };
-  }, [eligibility?.eligible, selectedRoomTypeId, roomTypePrices.length]);
+  }, [eligibility?.eligible, selectedRoomTypeId, roomTypePrices.length, retrySeed]);
 
   // 3. Load blocks when selectedDormId or selectedRoomTypeId changes
   useEffect(() => {
@@ -185,6 +199,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     let cancelled = false;
     const loadBlocks = async () => {
       try {
+        setCascadeError(null);
         const blockList = await bookingApi.getAvailableBlocks(selectedDormId, selectedRoomTypeId);
         if (cancelled) return;
         setBlocks(blockList);
@@ -198,6 +213,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       } catch (err: any) {
         if (cancelled) return;
         console.error('Lỗi tải danh sách block:', err);
+        setCascadeError(err?.message || 'Không thể tải danh sách Block. Vui lòng thử lại.');
         setBlocks([]);
         setSelectedBlockId(null);
       }
@@ -207,7 +223,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return () => {
       cancelled = true;
     };
-  }, [selectedDormId, selectedRoomTypeId]);
+  }, [selectedDormId, selectedRoomTypeId, retrySeed]);
 
   // 4. Load rooms when selectedBlockId or selectedRoomTypeId changes
   useEffect(() => {
@@ -220,6 +236,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     let cancelled = false;
     const loadRooms = async () => {
       try {
+        setCascadeError(null);
         const roomList = await bookingApi.getAvailableRooms(selectedBlockId, selectedRoomTypeId);
         if (cancelled) return;
         setRooms(roomList);
@@ -233,6 +250,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       } catch (err: any) {
         if (cancelled) return;
         console.error('Lỗi tải danh sách phòng:', err);
+        setCascadeError(err?.message || 'Không thể tải danh sách phòng. Vui lòng thử lại.');
         setRooms([]);
         setSelectedRoomId(null);
       }
@@ -242,9 +260,9 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return () => {
       cancelled = true;
     };
-  }, [selectedBlockId, selectedRoomTypeId]);
+  }, [selectedBlockId, selectedRoomTypeId, retrySeed]);
 
-  // 5. Load beds when selectedRoomId changes
+  // 5. Load beds when selectedRoomId changes (không tự chọn sẵn giường để tránh đặt nhầm)
   useEffect(() => {
     if (!selectedRoomId) {
       setBeds([]);
@@ -255,17 +273,17 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     let cancelled = false;
     const loadBeds = async () => {
       try {
+        setCascadeError(null);
         const bedList = await bookingApi.getAvailableBeds(selectedRoomId);
         if (cancelled) return;
         setBeds(bedList);
-        if (bedList.length > 0) {
-          setSelectedBedId(bedList[0].bedId);
-        } else {
-          setSelectedBedId(null);
-        }
+        setSelectedBedId((prev) =>
+          prev != null && bedList.some((b) => b.bedId === prev) ? prev : null
+        );
       } catch (err: any) {
         if (cancelled) return;
         console.error('Lỗi tải danh sách giường:', err);
+        setCascadeError(err?.message || 'Không thể tải danh sách giường trống. Vui lòng thử lại.');
         setBeds([]);
         setSelectedBedId(null);
       }
@@ -275,7 +293,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return () => {
       cancelled = true;
     };
-  }, [selectedRoomId]);
+  }, [selectedRoomId, retrySeed]);
 
   // Find currently selected objects
   const selectedRoomType = useMemo(
@@ -286,6 +304,17 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
   const selectedBlock = useMemo(() => blocks.find((b) => b.blockId === selectedBlockId), [blocks, selectedBlockId]);
   const selectedRoom = useMemo(() => rooms.find((r) => r.roomId === selectedRoomId), [rooms, selectedRoomId]);
   const selectedBed = useMemo(() => beds.find((b) => b.bedId === selectedBedId), [beds, selectedBedId]);
+  const availableFloors = useMemo(
+    () => Array.from(new Set(rooms.map((r) => r.floorLevel || 1))).sort((a, b) => a - b),
+    [rooms]
+  );
+  const filteredRooms = useMemo(
+    () => (selectedFloor === 'all' ? rooms : rooms.filter((r) => (r.floorLevel || 1) === selectedFloor)),
+    [rooms, selectedFloor]
+  );
+  const toggleStepCollapse = (step: number) => {
+    setCollapsedSteps((prev) => ({ ...prev, [step]: !prev[step] }));
+  };
 
   // 5. Handle submission
   const handleSubmitBooking = async () => {
@@ -298,6 +327,24 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       void showAlert('Vui lòng đọc và tích đồng ý với Quy chế & Nội quy Ký túc xá.', { title: 'Chưa đồng ý nội quy' });
       return;
     }
+
+    const priceSummary = selectedBed?.termPrice
+      ? `${selectedBed.termPrice.toLocaleString('vi-VN')} VNĐ`
+      : 'Theo đơn giá học kỳ';
+    const confirmed = await showConfirm(
+      `Bạn xác nhận đăng ký chỗ ở sau?\n\n` +
+        `• Học kỳ: ${eligibility?.nextTermName || '—'}\n` +
+        `• Vị trí: ${selectedDorm?.dormName || '—'} · ${selectedBlock?.blockName || '—'}\n` +
+        `• Phòng & Giường: Phòng ${selectedRoom?.roomNumber || '—'} — Giường ${selectedBed?.bedCode || '—'}\n` +
+        `• Đơn giá: ${priceSummary}`,
+      {
+        title: 'Xác nhận đăng ký đặt phòng',
+        confirmText: 'Xác nhận đặt phòng',
+        cancelText: 'Kiểm tra lại',
+        variant: 'info',
+      }
+    );
+    if (!confirmed) return;
 
     setSubmitting(true);
     setErrorMsg(null);
@@ -434,7 +481,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={onGoToRequests}
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#EA580C',
+                  backgroundColor: '#C2410C',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -479,7 +526,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={() => navigateToStudentPayment({})}
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#EA580C',
+                  backgroundColor: '#C2410C',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -534,8 +581,8 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             )}
             <div>
               <strong>Trạng thái:</strong>{' '}
-              <span style={{ color: '#D97706', fontWeight: 700 }}>
-                {needsPayment ? 'Chờ thanh toán (Pending Payment)' : 'Đang chờ duyệt (Pending)'}
+              <span style={{ color: '#92400E', fontWeight: 700 }}>
+                {needsPayment ? 'Chờ thanh toán' : 'Đang chờ duyệt'}
               </span>
             </div>
           </div>
@@ -555,7 +602,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 }
                 style={{
                   padding: '10px 20px',
-                  background: '#EA580C',
+                  background: '#C2410C',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: 8,
@@ -592,7 +639,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={onGoToRequests}
                 style={{
                   padding: '10px 20px',
-                  background: '#EA580C',
+                  background: '#C2410C',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: 8,
@@ -617,14 +664,52 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       <div className="booking-header">
         <h1 className="booking-title"><span>🛏️</span> Đăng ký chỗ ở KTX — {eligibility.nextTermName}</h1>
         <p className="booking-subtitle">
-          Giới tính tài khoản: <strong style={{ color: '#EA580C' }}>{eligibility.studentGender === 'Female' ? 'Nữ' : 'Nam'}</strong>
+          Giới tính tài khoản: <strong style={{ color: '#C2410C' }}>{eligibility.studentGender === 'Female' ? 'Nữ' : 'Nam'}</strong>
           {' '}(Hệ thống chỉ hiển thị các Block và Phòng phù hợp theo giới tính của bạn)
         </p>
       </div>
 
-      {errorMsg && (
-        <div style={{ background: '#FEF2F2', border: '1px solid #F87171', borderRadius: 8, padding: '12px 16px', color: '#991B1B', marginBottom: 20, fontSize: 14 }}>
-          {errorMsg}
+      {(errorMsg || cascadeError) && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1px solid #F87171',
+            borderRadius: 8,
+            padding: '12px 16px',
+            color: '#991B1B',
+            marginBottom: 20,
+            fontSize: 14,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>{errorMsg || cascadeError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (errorMsg) {
+                void loadEligibility(true);
+              } else {
+                setCascadeError(null);
+                setRetrySeed((s) => s + 1);
+              }
+            }}
+            style={{
+              padding: '6px 12px',
+              backgroundColor: '#FFFFFF',
+              color: '#991B1B',
+              border: '1px solid #FCA5A5',
+              borderRadius: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
@@ -633,14 +718,41 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
         <div className="booking-wizard-main">
           {/* BƯỚC 1: CHỌN LOẠI PHÒNG & XEM GIÁ (ĐẦU TIÊN) */}
           <div className="wizard-step-section">
-            <div className="wizard-step-header">
-              <span className="wizard-step-num">1</span>
-              <h3 className="wizard-step-title">
-                Chọn Loại phòng & Giá phòng — {eligibility.nextTermName}
-              </h3>
+            <div className="wizard-step-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span className="wizard-step-num">1</span>
+                <h3 className="wizard-step-title">
+                  Chọn Loại phòng &amp; Giá phòng — {eligibility.nextTermName}
+                </h3>
+              </div>
+              {selectedRoomType && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {collapsedSteps[1] && (
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#C2410C', backgroundColor: '#FFF7ED', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FDBA74' }}>
+                      {selectedRoomType.roomTypeName}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => toggleStepCollapse(1)}
+                    style={{
+                      background: '#F1F5F9',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 6,
+                      padding: '4px 10px',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {collapsedSteps[1] ? 'Thay đổi' : 'Thu gọn'}
+                  </button>
+                </div>
+              )}
             </div>
-            {roomTypePrices.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>Chưa có thông tin bảng giá cho học kỳ này.</p>
+            {!collapsedSteps[1] && (roomTypePrices.length === 0 ? (
+              <p style={{ color: '#475569', fontSize: 13 }}>Chưa có thông tin bảng giá cho học kỳ này.</p>
             ) : (
               <div className="room-type-price-grid">
                 {roomTypePrices.map((rt) => {
@@ -679,17 +791,44 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                   );
                 })}
               </div>
-            )}
+            ))}
           </div>
 
           {/* BƯỚC 2: CHỌN TÒA (DORM) */}
           <div className="wizard-step-section">
-            <div className="wizard-step-header">
-              <span className="wizard-step-num">2</span>
-              <h3 className="wizard-step-title">Chọn Ký túc xá (Dorm)</h3>
+            <div className="wizard-step-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span className="wizard-step-num">2</span>
+                <h3 className="wizard-step-title">Chọn Ký túc xá (Dorm)</h3>
+              </div>
+              {selectedDorm && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {collapsedSteps[2] && (
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#C2410C', backgroundColor: '#FFF7ED', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FDBA74' }}>
+                      {selectedDorm.dormName}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => toggleStepCollapse(2)}
+                    style={{
+                      background: '#F1F5F9',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 6,
+                      padding: '4px 10px',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {collapsedSteps[2] ? 'Thay đổi' : 'Thu gọn'}
+                  </button>
+                </div>
+              )}
             </div>
-            {dorms.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>
+            {!collapsedSteps[2] && (dorms.length === 0 ? (
+              <p style={{ color: '#475569', fontSize: 13 }}>
                 Hiện không có tòa nào còn giường trống thuộc loại phòng này.
               </p>
             ) : (
@@ -711,19 +850,46 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                   </button>
                 ))}
               </div>
-            )}
+            ))}
           </div>
 
           {/* BƯỚC 3: CHỌN BLOCK */}
           <div className="wizard-step-section">
-            <div className="wizard-step-header">
-              <span className="wizard-step-num">3</span>
-              <h3 className="wizard-step-title">
-                Chọn Block ({eligibility.studentGender === 'Female' ? 'Khu Nữ' : 'Khu Nam'})
-              </h3>
+            <div className="wizard-step-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span className="wizard-step-num">3</span>
+                <h3 className="wizard-step-title">
+                  Chọn Block ({eligibility.studentGender === 'Female' ? 'Khu Nữ' : 'Khu Nam'})
+                </h3>
+              </div>
+              {selectedBlock && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {collapsedSteps[3] && (
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#C2410C', backgroundColor: '#FFF7ED', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FDBA74' }}>
+                      {selectedBlock.blockName}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => toggleStepCollapse(3)}
+                    style={{
+                      background: '#F1F5F9',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 6,
+                      padding: '4px 10px',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {collapsedSteps[3] ? 'Thay đổi' : 'Thu gọn'}
+                  </button>
+                </div>
+              )}
             </div>
-            {blocks.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>Không có Block nào còn giường trống phù hợp trong tòa này.</p>
+            {!collapsedSteps[3] && (blocks.length === 0 ? (
+              <p style={{ color: '#475569', fontSize: 13 }}>Không có Block nào còn giường trống phù hợp trong tòa này.</p>
             ) : (
               <div className="booking-select-grid">
                 {blocks.map((block) => (
@@ -740,20 +906,64 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                   </button>
                 ))}
               </div>
-            )}
+            ))}
           </div>
 
           {/* BƯỚC 4: CHỌN PHÒNG */}
           <div className="wizard-step-section">
-            <div className="wizard-step-header">
-              <span className="wizard-step-num">4</span>
-              <h3 className="wizard-step-title">Chọn Phòng</h3>
+            <div className="wizard-step-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span className="wizard-step-num">4</span>
+                <h3 className="wizard-step-title">Chọn Phòng</h3>
+              </div>
+              {availableFloors.length > 1 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Lọc phòng theo tầng">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFloor('all')}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 9999,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: selectedFloor === 'all' ? '1px solid #C2410C' : '1px solid #CBD5E1',
+                      backgroundColor: selectedFloor === 'all' ? '#C2410C' : '#FFFFFF',
+                      color: selectedFloor === 'all' ? '#FFFFFF' : '#334155',
+                    }}
+                  >
+                    Tất cả tầng ({rooms.length})
+                  </button>
+                  {availableFloors.map((floor) => {
+                    const isActiveFloor = selectedFloor === floor;
+                    return (
+                      <button
+                        key={floor}
+                        type="button"
+                        onClick={() => setSelectedFloor(floor)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 9999,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: isActiveFloor ? '1px solid #C2410C' : '1px solid #CBD5E1',
+                          backgroundColor: isActiveFloor ? '#C2410C' : '#FFFFFF',
+                          color: isActiveFloor ? '#FFFFFF' : '#334155',
+                        }}
+                      >
+                        Tầng {floor}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-            {rooms.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13 }}>Chưa có phòng khả dụng phù hợp trong block này.</p>
+            {filteredRooms.length === 0 ? (
+              <p style={{ color: '#475569', fontSize: 13 }}>Chưa có phòng khả dụng phù hợp trong block này.</p>
             ) : (
               <div className="booking-select-grid">
-                {rooms.map((room) => (
+                {filteredRooms.map((room) => (
                   <button
                     key={room.roomId}
                     type="button"
@@ -787,15 +997,17 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             ) : (
               <div className="bed-selection-grid">
                 {beds.map((bed) => (
-                  <div
+                  <button
                     key={bed.bedId}
+                    type="button"
+                    aria-pressed={selectedBedId === bed.bedId}
                     className={`bed-card-item ${selectedBedId === bed.bedId ? 'selected' : ''}`}
                     onClick={() => setSelectedBedId(bed.bedId)}
                   >
                     <div className="bed-icon">🛏️</div>
                     <div className="bed-code">Giường {bed.bedCode}</div>
                     <div className="bed-pos">{bed.positionInRoom || 'Vị trí tiêu chuẩn'}</div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -825,18 +1037,34 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
               onChange={(e) => setAgreed(e.target.checked)}
             />
             <label htmlFor="chkRegulations" className="regulations-check-label">
-              Tôi xác nhận đã đọc, hiểu rõ và cam kết chấp hành toàn bộ <strong>Nội quy & Quy chế Ký túc xá Trường Đại học FPT</strong>. Tôi cam đoan thông tin đăng ký là hoàn toàn chính xác.
+              Tôi xác nhận đã đọc, hiểu rõ và cam kết chấp hành toàn bộ <strong>Nội quy &amp; Quy chế Ký túc xá Trường Đại học FPT</strong>. Tôi cam đoan thông tin đăng ký là hoàn toàn chính xác.{' '}
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: '#C2410C',
+                  fontWeight: 700,
+                  fontSize: 'inherit',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                Xem Nội quy &amp; Quy chế KTX
+              </button>
             </label>
           </div>
 
-          {/* NÚT [BOOKING NOW] */}
+          {/* NÚT ĐẶT PHÒNG NGAY */}
           <button
             type="button"
             className="btn-booking-submit"
             disabled={!selectedBedId || !agreed || submitting}
             onClick={handleSubmitBooking}
           >
-            {submitting ? 'Đang xử lý...' : '🛏️ Booking now'}
+            {submitting ? 'Đang xử lý...' : 'Đặt phòng ngay'}
           </button>
         </div>
 
@@ -883,11 +1111,16 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             </span>
           </div>
 
-          <div style={{ marginTop: 16, background: '#F8FAFC', borderRadius: 8, padding: 12, fontSize: 12, color: '#64748B', lineHeight: 1.5 }}>
-            💡 <em>Lưu ý: Sau khi nhấn <strong>Booking now</strong>, yêu cầu của bạn sẽ được chuyển sang Ban Quản lý để xét duyệt. Bạn không cần thanh toán QR pay ở giai đoạn này.</em>
+          <div style={{ marginTop: 16, background: '#F8FAFC', borderRadius: 8, padding: 12, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
+            <em>Lưu ý: Sau khi nhấn <strong>Đặt phòng ngay</strong> và xác nhận, hệ thống sẽ tạo hóa đơn tiền phòng và chuyển sang bước thanh toán VietQR. Đơn chỉ được gửi tới Ban Quản lý xét duyệt sau khi bạn hoàn tất thanh toán đúng hạn.</em>
           </div>
         </div>
       </div>
+      <DormRulesAndHelpModal
+        isOpen={showRulesModal}
+        initialTab="rules"
+        onClose={() => setShowRulesModal(false)}
+      />
     </div>
   );
 };

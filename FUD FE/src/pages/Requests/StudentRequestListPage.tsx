@@ -13,9 +13,15 @@ const PAGE_SIZE = 10;
 
 interface StudentRequestListPageProps {
   onGoToSubmit?: () => void;
+  unreadCount?: number;
+  onMarkViewed?: () => void;
 }
 
-export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ onGoToSubmit }) => {
+export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
+  onGoToSubmit,
+  unreadCount = 0,
+  onMarkViewed,
+}) => {
   const [requests, setRequests] = useState<RequestItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -283,10 +289,28 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
       <div style={{ display: 'grid', gridTemplateColumns: selectedRequest ? '1.1fr 0.9fr' : '1fr', gap: 16 }}>
         {/* Bảng danh sách đơn */}
         <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
               Danh sách đơn đã nộp ({filteredRequests.length})
             </span>
+            {unreadCount > 0 && onMarkViewed && (
+              <button
+                type="button"
+                onClick={onMarkViewed}
+                style={{
+                  background: '#FFF7ED',
+                  border: '1px solid #FDBA74',
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  color: '#C2410C',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Đánh dấu đã xem
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -321,7 +345,19 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                       return (
                         <tr
                           key={r.id}
-                          onClick={() => setSelectedRequest(r)}
+                          tabIndex={0}
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            setSelectedRequest(r);
+                            onMarkViewed?.();
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedRequest(r);
+                              onMarkViewed?.();
+                            }
+                          }}
                           style={{
                             cursor: 'pointer',
                             backgroundColor: isSelected ? '#FFF7ED' : 'transparent',

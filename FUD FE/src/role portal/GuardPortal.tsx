@@ -18,7 +18,6 @@ interface GuardPortalProps {
 }
 
 export const GuardPortal: React.FC<GuardPortalProps> = ({
-  onLogout,
   activeTab: controlledActiveTab,
   onTabChange,
 }) => {
@@ -35,34 +34,47 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
   const [pendingCheckinCount, setPendingCheckinCount] = useState<number>(0);
   const [pendingGuardConfirmCount, setPendingGuardConfirmCount] = useState<number>(0);
   const [pendingTransferCount, setPendingTransferCount] = useState<number>(0);
+  const [badgeSyncError, setBadgeSyncError] = useState<boolean>(false);
 
   const checkGuardBadges = useCallback(async () => {
     try {
-      const [pendingStudents, checkinHistory, transferTasks, checkoutTasks] = await Promise.all([
-        checkinApi.getPendingStudents().catch(() => []),
-        checkinApi.getHistory().catch(() => []),
-        requestApi.getGuardTransferTasks().catch(() => []),
-        requestApi.getGuardCheckoutTasks().catch(() => []),
+      const results = await Promise.allSettled([
+        checkinApi.getPendingStudents(),
+        checkinApi.getHistory(),
+        requestApi.getGuardTransferTasks(),
+        requestApi.getGuardCheckoutTasks(),
       ]);
 
-      setPendingCheckinCount(Array.isArray(pendingStudents) ? pendingStudents.length : 0);
+      const [pendingRes, historyRes, transferRes, checkoutRes] = results;
+      const anyFailed = results.some((r) => r.status === 'rejected');
+      setBadgeSyncError(anyFailed);
 
-      const pendingConfirm = Array.isArray(checkinHistory)
-        ? checkinHistory.filter(
-            (h) => h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance'
-          ).length
-        : 0;
-      setPendingGuardConfirmCount(pendingConfirm);
+      if (pendingRes.status === 'fulfilled') {
+        setPendingCheckinCount(Array.isArray(pendingRes.value) ? pendingRes.value.length : 0);
+      }
 
-      const pendingTransfers = Array.isArray(transferTasks)
-        ? transferTasks.filter((t) => !t.handoverCompleted && t.status !== 'Completed').length
-        : 0;
-      const pendingCheckouts = Array.isArray(checkoutTasks)
-        ? checkoutTasks.filter((t) => !t.handoverCompleted && t.status !== 'Completed').length
-        : 0;
-      setPendingTransferCount(pendingTransfers + pendingCheckouts);
+      if (historyRes.status === 'fulfilled') {
+        const pendingConfirm = Array.isArray(historyRes.value)
+          ? historyRes.value.filter(
+              (h) => h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance'
+            ).length
+          : 0;
+        setPendingGuardConfirmCount(pendingConfirm);
+      }
+
+      if (transferRes.status === 'fulfilled' || checkoutRes.status === 'fulfilled') {
+        const transferTasks = transferRes.status === 'fulfilled' ? transferRes.value : [];
+        const checkoutTasks = checkoutRes.status === 'fulfilled' ? checkoutRes.value : [];
+        const pendingTransfers = Array.isArray(transferTasks)
+          ? transferTasks.filter((t) => !t.handoverCompleted && t.status !== 'Completed').length
+          : 0;
+        const pendingCheckouts = Array.isArray(checkoutTasks)
+          ? checkoutTasks.filter((t) => !t.handoverCompleted && t.status !== 'Completed').length
+          : 0;
+        setPendingTransferCount(pendingTransfers + pendingCheckouts);
+      }
     } catch {
-      // ignore
+      setBadgeSyncError(true);
     }
   }, []);
 
@@ -89,15 +101,15 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
       badgeCount: pendingCheckinCount + pendingGuardConfirmCount + pendingTransferCount,
       items: [
         { id: 'checkin', name: 'Nhận phòng', counter: 'Lập biên bản bàn giao', badgeCount: pendingCheckinCount },
-        { id: 'checkin-list', name: 'Biên bản đã nhận phòng', counter: 'Tra cứu & In biên bản', badgeCount: pendingGuardConfirmCount },
-        { id: 'bed-transfer', name: 'Trả phòng', counter: 'Chốt thiết bị & điện nước', badgeCount: pendingTransferCount },
-        { id: 'bed-transfer-list', name: 'Biên bản đã trả phòng', counter: 'Tra cứu biên bản đã lập' },
+        { id: 'checkin-list', name: 'Biên bản nhận phòng', counter: 'Xác nhận sau sửa chữa & In', badgeCount: pendingGuardConfirmCount },
+        { id: 'bed-transfer', name: 'Trả / Chuyển giường', counter: 'Kiểm tra thiết bị & điện nước', badgeCount: pendingTransferCount },
+        { id: 'bed-transfer-list', name: 'Biên bản trả / chuyển', counter: 'Tra cứu biên bản đã lập' },
       ],
     },
     {
       label: 'QUẢN LÝ PHÒNG',
       items: [
-        { id: 'rooms', name: 'Quản lý Phòng', counter: 'Phòng & SV đã Check-in' },
+        { id: 'rooms', name: 'Tra cứu phòng', counter: 'Phòng & SV đang lưu trú' },
       ],
     },
     {
@@ -128,17 +140,94 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
         roleBadge="BẢO VỆ"
         roleBadgeColor={{ bg: '#ECFDF5', text: '#047857' }}
         title="An ninh Ký túc xá"
-        subText={currentUser?.fullName 
-          ? `${currentUser.fullName} (${currentUser.code})${currentUser.dormName ? ` · KTX: ${currentUser.dormName}` : ''}`
-          : 'Cổng Đội Bảo vệ'}
+        subText={
+          currentUser?.dormName
+            ? `KTX: ${currentUser.dormName}${currentUser.code ? ` · ${currentUser.code}` : ''}`
+            : currentUser?.code || 'Cổng Đội Bảo vệ'
+        }
         sections={guardSections}
         activeId={activeTab}
-        onSelect={(id) => setActiveTab(id as any)}
-        onLogout={onLogout}
+        onSelect={(id) => setActiveTab(id as GuardTab)}
       />
 
       {/* Vùng nội dung chính */}
       <main className="manager-main-content">
+        {badgeSyncError && (
+          <div
+            role="alert"
+            style={{
+              margin: '12px 24px 0',
+              padding: '10px 14px',
+              borderRadius: '8px',
+              backgroundColor: '#FFFBEB',
+              border: '1px solid #FCD34D',
+              color: '#92400E',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>Không thể đồng bộ đầy đủ số lượng công việc chờ xử lý mới nhất.</span>
+            <button
+              type="button"
+              onClick={() => void checkGuardBadges()}
+              style={{
+                padding: '4px 12px',
+                borderRadius: '6px',
+                border: '1px solid #D97706',
+                backgroundColor: '#FFFFFF',
+                color: '#92400E',
+                fontWeight: 600,
+                fontSize: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+        {pendingGuardConfirmCount > 0 && activeTab !== 'checkin-list' && activeTab !== 'overview' && (
+          <div
+            role="status"
+            style={{
+              margin: '12px 24px 0',
+              padding: '10px 14px',
+              borderRadius: '8px',
+              backgroundColor: '#EEF2FF',
+              border: '1px solid #C7D2FE',
+              color: '#312E81',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>
+              Có <strong>{pendingGuardConfirmCount}</strong> biên bản nhận phòng đã được Ban Quản lý xử lý sự cố và đang chờ Bảo vệ xác nhận hoàn tất.
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('checkin-list')}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                backgroundColor: '#4338CA',
+                color: '#FFFFFF',
+                fontWeight: 600,
+                fontSize: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              Mở xác nhận ngay
+            </button>
+          </div>
+        )}
         {activeTab === 'checkin' ? (
           <GuardCheckinPage mode="create" onNavigateHistory={() => setActiveTab('checkin-list')} />
         ) : activeTab === 'checkin-list' ? (
@@ -156,63 +245,230 @@ export const GuardPortal: React.FC<GuardPortalProps> = ({
         ) : activeTab === 'ew' ? (
           <EwManagement />
         ) : (
-          <div style={{ padding: '24px 32px' }}>
+          <div style={{ padding: '24px 32px', maxWidth: 960, margin: '0 auto' }}>
+            <div style={{ marginBottom: 20 }}>
+              <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
+                Tổng quan ca trực Bảo vệ
+              </h1>
+              <p style={{ color: '#475569', fontSize: '13.5px', margin: 0 }}>
+                Theo dõi đầu việc chờ xử lý trong ca và truy cập nhanh các nghiệp vụ hiện trường.
+              </p>
+            </div>
+
             <div
               style={{
-                maxWidth: '560px',
-                margin: '40px auto',
-                backgroundColor: '#FFFFFF',
-                borderRadius: '16px',
-                border: '1px solid #E2E8F0',
-                boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)',
-                padding: '36px 32px',
-                textAlign: 'center',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '14px',
+                marginBottom: '20px',
               }}
             >
-              <div
+              <button
+                type="button"
+                onClick={() => setActiveTab('checkin')}
                 style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '50%',
-                  backgroundColor: '#ECFDF5',
-                  color: '#059669',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 20px',
+                  textAlign: 'left',
+                  padding: '16px 18px',
+                  borderRadius: '12px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  cursor: 'pointer',
                 }}
               >
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </div>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                  Chờ lập biên bản nhận phòng
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 700, color: '#047857', marginBottom: 4 }}>
+                  {pendingCheckinCount}
+                </div>
+                <div style={{ fontSize: '12px', color: '#047857', fontWeight: 600 }}>Mở Check-in →</div>
+              </button>
 
-              <h2 style={{ fontSize: '20px', fontWeight: 700, margin: '0 0 8px', color: '#0F172A' }}>
-                {currentUser?.fullName || 'Cán bộ bảo vệ'}
-              </h2>
-              <p style={{ color: '#64748B', fontSize: '13px', margin: '0 0 20px' }}>
-                Đội an ninh trật tự & quản lý kỷ luật Ký túc xá FUD
-              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('checkin-list')}
+                style={{
+                  textAlign: 'left',
+                  padding: '16px 18px',
+                  borderRadius: '12px',
+                  border: pendingGuardConfirmCount > 0 ? '1px solid #A5B4FC' : '1px solid #E2E8F0',
+                  backgroundColor: pendingGuardConfirmCount > 0 ? '#EEF2FF' : '#FFFFFF',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ fontSize: '12px', fontWeight: 600, color: '#3730A3', marginBottom: 6 }}>
+                  Chờ xác nhận sau xử lý sự cố
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 700, color: '#3730A3', marginBottom: 4 }}>
+                  {pendingGuardConfirmCount}
+                </div>
+                <div style={{ fontSize: '12px', color: '#3730A3', fontWeight: 600 }}>Xác nhận biên bản →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('bed-transfer')}
+                style={{
+                  textAlign: 'left',
+                  padding: '16px 18px',
+                  borderRadius: '12px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                  Chờ kiểm tra trả / chuyển giường
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 700, color: '#C2410C', marginBottom: 4 }}>
+                  {pendingTransferCount}
+                </div>
+                <div style={{ fontSize: '12px', color: '#C2410C', fontWeight: 600 }}>Kiểm tra phòng cũ →</div>
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                gap: '10px',
+                flexWrap: 'wrap',
+                marginBottom: '24px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveTab('ew')}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  backgroundColor: '#FFFFFF',
+                  color: '#0F172A',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Chụp ảnh công tơ điện – nước (AI)
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('create')}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  backgroundColor: '#FFFFFF',
+                  color: '#0F172A',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Lập biên bản vi phạm mới
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('rooms')}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  backgroundColor: '#FFFFFF',
+                  color: '#0F172A',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Tra cứu phòng &amp; sinh viên
+              </button>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderRadius: '14px',
+                border: '1px solid #E2E8F0',
+                padding: '24px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px', flexWrap: 'wrap' }}>
+                <div
+                  style={{
+                    width: '52px',
+                    height: '52px',
+                    borderRadius: '50%',
+                    backgroundColor: '#ECFDF5',
+                    color: '#047857',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 4px', color: '#0F172A' }}>
+                    {currentUser?.fullName || 'Cán bộ bảo vệ'}
+                  </h2>
+                  <p style={{ color: '#475569', fontSize: '13px', margin: 0 }}>
+                    Đội an ninh trật tự &amp; vận hành Ký túc xá FUD
+                  </p>
+                </div>
+              </div>
 
               <div
                 style={{
                   backgroundColor: '#F8FAFC',
-                  borderRadius: '12px',
-                  padding: '16px 20px',
-                  textAlign: 'left',
+                  borderRadius: '10px',
+                  padding: '14px 18px',
                   fontSize: '13px',
                   lineHeight: 1.8,
                   color: '#334155',
                 }}
               >
-                <div><strong>Mã cán bộ:</strong> {currentUser?.code || 'GRD01'}</div>
-                <div><strong>Email công vụ:</strong> {currentUser?.email || 'guard@fpt.edu.vn'}</div>
+                <div><strong>Mã cán bộ:</strong> {currentUser?.code || 'Chưa cập nhật'}</div>
+                <div><strong>Email công vụ:</strong> {currentUser?.email || 'Chưa cập nhật'}</div>
                 {currentUser?.dormName && (
                   <div><strong>KTX phụ trách:</strong> {currentUser.dormName}</div>
                 )}
                 <div><strong>Ca trực:</strong> Toàn thời gian ký túc xá</div>
-                <div><strong>Nhiệm vụ chính:</strong> Bàn giao nhận phòng (Check-in), tuần tra & lập biên bản vi phạm</div>
+                <div>
+                  <strong>Nhiệm vụ chính:</strong> Bàn giao nhận phòng (Check-in), kiểm tra trả phòng / chuyển giường, ghi chỉ số điện – nước, tuần tra &amp; lập biên bản vi phạm
+                </div>
               </div>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderRadius: '14px',
+                border: '1px solid #E2E8F0',
+                padding: '20px 24px',
+                marginTop: '16px',
+              }}
+            >
+              <h2 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 10px', color: '#0F172A' }}>
+                Hướng dẫn thao tác nhanh trong ca trực
+              </h2>
+              <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', lineHeight: 1.75, color: '#334155' }}>
+                <li>
+                  <strong>Nhận phòng &amp; Bàn giao:</strong> Nếu phòng có thiết bị hư hỏng/thiếu, lập biên bản để chuyển Ban Quản lý xử lý sự cố; sau khi sửa xong, vào mục <em>Biên bản nhận phòng</em> bấm <strong>Xác nhận hoàn tất</strong>.
+                </li>
+                <li>
+                  <strong>Trả phòng &amp; Chuyển giường:</strong> Kiểm tra hiện trạng thiết bị, chụp/nhập chỉ số điện nước cuối với sự chứng kiến 3 bên (trừ đơn hết hạn lưu trú); Ban Quản lý sẽ áp mức bồi thường nếu có hư hỏng.
+                </li>
+                <li>
+                  <strong>Ghi chỉ số điện – nước:</strong> Mở tab <em>Chụp ảnh công tơ (AI)</em>, chụp rõ dãy số từng đồng hồ và đối chiếu lại số AI đọc trước khi bấm <strong>Lưu &amp; sang Block tiếp theo</strong>.
+                </li>
+                <li>
+                  <strong>Ghi nhận vi phạm:</strong> Chọn đúng Block/Phòng, tích ít nhất 1 sinh viên liên quan, nhập mô tả và đính kèm tối thiểu 1 ảnh minh chứng rõ nét.
+                </li>
+              </ul>
             </div>
           </div>
         )}

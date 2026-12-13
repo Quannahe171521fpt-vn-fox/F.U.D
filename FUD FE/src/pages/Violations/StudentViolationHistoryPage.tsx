@@ -612,21 +612,34 @@ export const StudentViolationHistoryPage: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {selectedRecord.evidences.map((ev, idx) => (
-                    <img
+                    <button
                       key={ev.id || idx}
-                      src={ev.fileUrl}
-                      alt={`Minh chứng vi phạm ${idx + 1}`}
+                      type="button"
                       onClick={() => setPreviewImageUrl(ev.fileUrl)}
+                      aria-label={`Phóng to ảnh minh chứng vi phạm ${idx + 1}`}
+                      title="Bấm để phóng to ảnh"
                       style={{
+                        padding: 0,
+                        border: '1px solid #CBD5E1',
+                        borderRadius: 8,
+                        overflow: 'hidden',
+                        background: 'none',
                         width: 84,
                         height: 84,
-                        objectFit: 'cover',
-                        borderRadius: 8,
-                        border: '1px solid #CBD5E1',
                         cursor: 'pointer',
                       }}
-                      title="Bấm để phóng to ảnh"
-                    />
+                    >
+                      <img
+                        src={ev.fileUrl}
+                        alt={`Minh chứng vi phạm ${idx + 1}`}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                        }}
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
