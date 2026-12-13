@@ -138,6 +138,8 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
 
   useEffect(() => {
     const onBadgesUpdated = () => { void checkPendingManagement(); };
+    window.addEventListener('UDM:badges-updated', onBadgesUpdated);
+    return () => window.removeEventListener('UDM:badges-updated', onBadgesUpdated);
   }, [checkPendingManagement]);
 
   const handleSelectTab = (id: string) => {
