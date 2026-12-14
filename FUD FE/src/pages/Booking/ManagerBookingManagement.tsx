@@ -206,7 +206,7 @@ export const ManagerBookingManagement: React.FC = () => {
             gap: 6,
           }}
         >
-          <span>🔄</span> Làm mới
+          <span></span> Làm mới
         </button>
       </div>
 

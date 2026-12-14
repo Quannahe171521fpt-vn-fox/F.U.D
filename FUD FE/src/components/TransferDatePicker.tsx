@@ -129,7 +129,7 @@ export const TransferDatePicker: React.FC<TransferDatePickerProps> = ({
           }}
         >
           <span>{value ? formatDate(value) : 'dd/mm/yyyy'}</span>
-          <span aria-hidden="true" style={{ fontSize: 14, color: '#475569' }}>📅</span>
+          <span aria-hidden="true" style={{ fontSize: 14, color: '#475569' }}></span>
         </button>
 
         {value && (

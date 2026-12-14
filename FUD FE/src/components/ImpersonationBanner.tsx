@@ -49,7 +49,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
         <span style={{ fontSize: '20px', display: 'flex', alignItems: 'center' }}>
-          🛡️
+         
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '14px' }}>
           <strong style={{ letterSpacing: '0.3px', textTransform: 'uppercase', fontSize: '13px' }}>
@@ -90,7 +90,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
                 marginLeft: '4px',
               }}
             >
-              ⏱️ Phiên còn ~{minutesLeft} phút
+              Phiên còn ~{minutesLeft} phút
             </span>
           )}
         </div>

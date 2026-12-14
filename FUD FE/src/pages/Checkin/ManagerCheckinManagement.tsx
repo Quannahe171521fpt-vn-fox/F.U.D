@@ -188,14 +188,14 @@ export const ManagerCheckinManagement: React.FC = () => {
             className={stageFilter === 'troubleshooting' ? 'btn-submit' : 'btn-secondary'}
             onClick={() => setStageFilter('troubleshooting')}
           >
-            🔧 Cần Troubleshooting ({troubleshootingCount})
+            Cần Troubleshooting ({troubleshootingCount})
           </button>
           <button
             type="button"
             className={stageFilter === 'check-record' ? 'btn-submit' : 'btn-secondary'}
             onClick={() => setStageFilter('check-record')}
           >
-            📋 Chờ Check Record ({checkRecordCount})
+            Chờ Check Record ({checkRecordCount})
           </button>
           <button
             type="button"
@@ -309,15 +309,15 @@ export const ManagerCheckinManagement: React.FC = () => {
                       <td>
                         {isTroubleshooting ? (
                           <span className="checkin-status-badge" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>
-                            🔧 Cần Troubleshooting (Thiết bị hỏng/thiếu)
+                            Cần Troubleshooting (Thiết bị hỏng/thiếu)
                           </span>
                         ) : h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance' ? (
                           <span className="checkin-status-badge" style={{ backgroundColor: '#E0E7FF', color: '#4338CA' }}>
-                            🛡️ Chờ Bảo vệ Confirm Check-in
+                            Chờ Bảo vệ Confirm Check-in
                           </span>
                         ) : isCheckRecord ? (
                           <span className="checkin-status-badge" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>
-                            📋 Đã lưu (Bed Occupied) - Chờ QL Check Record
+                            Đã lưu (Bed Occupied) - Chờ QL Check Record
                           </span>
                         ) : (
                           <span className="checkin-status-badge completed">
@@ -337,7 +337,7 @@ export const ManagerCheckinManagement: React.FC = () => {
                               handleTroubleshoot(h);
                             }}
                           >
-                            {processingId === h.id ? 'Đang xử lý...' : '🔧 Troubleshooting'}
+                            {processingId === h.id ? 'Đang xử lý...' : 'Troubleshooting'}
                           </button>
                         )}
                         {isCheckRecord && (
@@ -480,7 +480,7 @@ export const ManagerCheckinManagement: React.FC = () => {
                 >
                   {processingId === viewingHandover.id
                     ? 'Đang xử lý...'
-                    : '🔧 Hoàn tất Troubleshooting -> Chuyển Bảo vệ Confirm'}
+                    : 'Hoàn tất Troubleshooting -> Chuyển Bảo vệ Confirm'}
                 </button>
               )}
               {(viewingHandover.workflowStage === 'PendingManagerCheckRecord' ||

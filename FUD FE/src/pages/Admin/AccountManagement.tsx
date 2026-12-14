@@ -587,7 +587,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
             }}
             onClick={openImportModal}
           >
-            📥 Nhập từ Excel (OR-04)
+            Nhập từ Excel (OR-04)
           </button>
           <button type="button" style={primaryBtn} onClick={openCreate}>
             + Tạo tài khoản
@@ -1075,7 +1075,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                     });
                   }}
                 >
-                  ⬇ Tải file Excel mẫu (.xlsx)
+                  Tải file Excel mẫu (.xlsx)
                 </button>
               </div>
 
@@ -1114,7 +1114,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                   style={{ display: 'none' }}
                   onChange={e => handleSelectImportFile(e.target.files?.[0] || null)}
                 />
-                <div style={{ fontSize: 32, marginBottom: 8 }}>📄</div>
+                <div style={{ fontSize: 32, marginBottom: 8 }}></div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
                   {importFile ? `Đã chọn: ${importFile.name}` : 'Kéo & thả file Excel (.xlsx) hoặc CSV (.csv) vào đây'}
                 </div>
@@ -1253,7 +1253,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                     style={smallBtn('#FEF3C7', '#92400E', '1px solid #F59E0B')}
                     onClick={handleDownloadErrorCsv}
                   >
-                    ⬇ Tải danh sách dòng lỗi (.csv)
+                    Tải danh sách dòng lỗi (.csv)
                   </button>
                 </div>
               )}
@@ -1453,7 +1453,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                     style={smallBtn('#F0F9FF', '#0284C7', '1px solid #FDBA74')}
                     onClick={handleDownloadErrorCsv}
                   >
-                    ⬇ Tải xuống danh sách các dòng bị lỗi (.csv)
+                    Tải xuống danh sách các dòng bị lỗi (.csv)
                   </button>
                 </div>
               )}
@@ -1468,7 +1468,7 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                       onGoToAudit();
                     }}
                   >
-                    📜 Xem nhật ký kiểm toán (Audit Log)
+                    Xem nhật ký kiểm toán (Audit Log)
                   </button>
                 )}
                 <button type="button" style={primaryBtn} onClick={closeModal}>

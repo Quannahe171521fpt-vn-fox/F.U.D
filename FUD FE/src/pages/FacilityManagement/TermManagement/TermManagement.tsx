@@ -157,7 +157,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
       {/* Toast Notification */}
       {toastMessage && (
         <div className="term-toast-alert">
-          <span className="toast-icon">✨</span>
+          <span className="toast-icon"></span>
           <span className="toast-text">{toastMessage}</span>
           <button type="button" className="toast-close-btn" onClick={() => setToastMessage(null)}>
             ✕
@@ -406,7 +406,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                     </div>
                   </td>
 
-                  {/* Cột 6: Thao tác (Đã gộp ⏱ và  thành 1 nút Chỉnh sửa duy nhất) */}
+                  {/* Cột 6: Thao tác (Đã gộp và  thành 1 nút Chỉnh sửa duy nhất) */}
                   <td>
                     <div className="term-row-actions">
                       <button
@@ -419,7 +419,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                           setIsFormOpen(true);
                         }}
                       >
-                        ✏️
+                       
                       </button>
 
                       <button
@@ -435,7 +435,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                           setIsDeleteOpen(true);
                         }}
                       >
-                        🗑️
+                       
                       </button>
                     </div>
                   </td>

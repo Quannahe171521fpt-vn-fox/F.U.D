@@ -915,7 +915,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 boxShadow: '0 4px 10px rgba(22, 163, 74, 0.25)',
               }}
             >
-              📜 Xem lịch sử giao dịch
+              Xem lịch sử giao dịch
             </button>
             <button
               type="button"
@@ -1040,7 +1040,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 marginBottom: 12,
               }}
             >
-              <span>⏱</span>
+              <span></span>
               {isExpired ? (
                 <span>Phiên mã QR đã hết hạn</span>
               ) : (
@@ -1317,7 +1317,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
           }}
         >
-          <div style={{ fontSize: '36px', marginBottom: 12 }}>💳</div>
+          <div style={{ fontSize: '36px', marginBottom: 12 }}></div>
           <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', margin: '0 0 8px' }}>
             Đang khởi tạo mã VietQR thanh toán...
           </h2>
@@ -1373,7 +1373,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         >
           <div>
             <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
-              📜 Lịch sử thanh toán & Giao dịch VietQR
+              Lịch sử thanh toán & Giao dịch VietQR
             </h1>
             <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
               Tra cứu toàn bộ biên lai và các hóa đơn bạn đã thanh toán thành công qua cổng SePay VietQR
@@ -1722,7 +1722,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               gap: 6,
             }}
           >
-            <span>📜</span> Lịch sử thanh toán
+            <span></span> Lịch sử thanh toán
             {historyList.length > 0 && (
               <span
                 style={{
@@ -1792,7 +1792,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             gap: 12,
           }}
         >
-          <span>💡 {infoBanner}</span>
+          <span>{infoBanner}</span>
           <button
             type="button"
             onClick={() => setInfoBanner('')}
@@ -1823,7 +1823,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               gap: 12,
             }}
           >
-            <span style={{ fontSize: '20px', lineHeight: 1 }}>🔔</span>
+            <span style={{ fontSize: '20px', lineHeight: 1 }}></span>
             <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
               <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: 2 }}>
                 Nhắc nhở quan trọng: Hoàn tất thanh toán trước khi bước sang học kỳ mới!
@@ -1850,7 +1850,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             gap: 12,
           }}
         >
-          <span style={{ fontSize: '20px', lineHeight: 1 }}>⚠️</span>
+          <span style={{ fontSize: '20px', lineHeight: 1 }}></span>
           <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
             <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: 2 }}>
               Cảnh báo: Bạn đang có {overdueCount} hóa đơn quá hạn thanh toán!
@@ -2348,7 +2348,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 selectedInvoices.length === 0 ? 'none' : '0 4px 10px rgba(234, 88, 12, 0.3)',
             }}
           >
-            💳 Thanh toán ({selectedInvoices.length})
+            Thanh toán ({selectedInvoices.length})
           </button>
         </div>
       </div>

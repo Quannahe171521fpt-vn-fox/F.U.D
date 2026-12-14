@@ -213,7 +213,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 cursor: 'pointer',
               }}
             >
-              📋 Biên bản bàn giao
+              Biên bản bàn giao
             </button>
           )}
           {onBackToProfile && (
@@ -530,7 +530,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             ) : paginatedHistory.length === 0 ? (
               <tr>
                 <td colSpan={7} style={{ textAlign: 'center', padding: '44px', color: '#64748B' }}>
-                  <div style={{ fontSize: '26px', marginBottom: 6 }}>🏠</div>
+                  <div style={{ fontSize: '26px', marginBottom: 6 }}></div>
                   <div style={{ fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
                     Không tìm thấy hồ sơ lưu trú nào
                   </div>
@@ -784,7 +784,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 }}
               >
                 <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, fontSize: '13.5px' }}>
-                  📍 Thông tin Vị trí & Phòng ở
+                  Thông tin Vị trí & Phòng ở
                 </div>
                 <div><strong>Cơ sở / Khu KTX:</strong> {selectedDetail.campusName} — {selectedDetail.dormName} ({selectedDetail.dormCode})</div>
                 <div><strong>Block:</strong> {selectedDetail.blockName} ({selectedDetail.blockCode})</div>
@@ -807,7 +807,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 }}
               >
                 <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, fontSize: '13.5px' }}>
-                  🗓️ Học kỳ & Mốc thời gian
+                  Học kỳ & Mốc thời gian
                 </div>
                 <div><strong>Học kỳ:</strong> {selectedDetail.termName} ({selectedDetail.academicYear})</div>
                 <div><strong>Thời gian học kỳ:</strong> {formatDate(selectedDetail.termStartDate)} → {formatDate(selectedDetail.termEndDate)}</div>
@@ -843,7 +843,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             >
               <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
                 <div style={{ fontWeight: 700, color: selectedDetail.hasCheckinHandover ? '#166534' : '#92400E', fontSize: '13.5px' }}>
-                  📋 Biên bản bàn giao nhận phòng (Check-in Handover)
+                  Biên bản bàn giao nhận phòng (Check-in Handover)
                 </div>
                 {selectedDetail.hasCheckinHandover ? (
                   <div style={{ color: '#14532D' }}>
@@ -852,7 +852,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                     {formatDateTime(selectedDetail.checkinCompletedTime)}
                     {selectedDetail.hasDamageOrMissingAtCheckin && (
                       <span style={{ marginLeft: 8, color: '#B45309', fontWeight: 600 }}>
-                        (⚠️ Có ghi nhận thiết bị hỏng/thiếu)
+                        (Có ghi nhận thiết bị hỏng/thiếu)
                       </span>
                     )}
                   </div>
@@ -889,7 +889,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             {/* 3. Tóm tắt Hóa đơn tiền phòng / phí liên quan */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '14px', marginBottom: 8 }}>
-                💳 Hóa đơn liên quan ({selectedDetail.invoices.length})
+                Hóa đơn liên quan ({selectedDetail.invoices.length})
               </div>
               {selectedDetail.invoices.length === 0 ? (
                 <div
@@ -989,7 +989,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             {/* 4. Lịch sử Chuyển giường trong kỳ (Bed_Transfer_Requests) */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '14px', marginBottom: 8 }}>
-                🔄 Lịch sử chuyển giường trong kỳ ({selectedDetail.transfers.length})
+                Lịch sử chuyển giường trong kỳ ({selectedDetail.transfers.length})
               </div>
               {selectedDetail.transfers.length === 0 ? (
                 <div
@@ -1084,7 +1084,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             {/* 5. Thông tin Đơn trả phòng (Checkout_Requests) */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '14px', marginBottom: 8 }}>
-                🚪 Thông tin đơn trả phòng ({selectedDetail.checkouts.length})
+                Thông tin đơn trả phòng ({selectedDetail.checkouts.length})
               </div>
               {selectedDetail.checkouts.length === 0 ? (
                 <div

@@ -663,7 +663,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                 >
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '15px', color: '#0369A1', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>🛏️</span> Cổng Đặt phòng KTX đang mở!
+                      <span></span> Cổng Đặt phòng KTX đang mở!
                     </div>
                     <div style={{ fontSize: '13px', color: '#0284C7', marginTop: 2 }}>
                       Đang trong thời gian đăng ký chỗ ở Ký túc xá cho học kỳ mới.
@@ -1048,7 +1048,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     gap: 8,
                   }}
                 >
-                  <span>🛏️</span> {isBookingOpen ? 'Booking now (Đang mở)' : 'Đặt phòng KTX'}
+                  <span></span> {isBookingOpen ? 'Booking now (Đang mở)' : 'Đặt phòng KTX'}
                 </button>
 
                 <button
@@ -1069,7 +1069,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     gap: 8,
                   }}
                 >
-                  <span>🏠</span> Xem Lịch sử lưu trú
+                  <span></span> Xem Lịch sử lưu trú
                 </button>
               </div>
 
@@ -1093,7 +1093,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     gap: 8,
                   }}
                 >
-                  <span>📋</span> Xem Biên bản nhận phòng
+                  <span></span> Xem Biên bản nhận phòng
                 </button>
               </div>
 
@@ -1117,7 +1117,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     gap: 8,
                   }}
                 >
-                  <span>💳</span> Thanh toán hóa đơn & Công nợ KTX
+                  <span></span> Thanh toán hóa đơn & Công nợ KTX
                   {unpaidInvoiceCount > 0 ? ` (${unpaidInvoiceCount} hóa đơn)` : ''}
                 </button>
               </div>
