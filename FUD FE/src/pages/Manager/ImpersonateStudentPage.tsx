@@ -205,7 +205,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               gap: '10px',
             }}
           >
-            <span>⚠️</span>
+            <span></span>
             <span>{errorMsg}</span>
           </div>
         )}
@@ -225,7 +225,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               gap: '10px',
             }}
           >
-            <span>✅</span>
+            <span></span>
             <span>{successMsg}</span>
           </div>
         )}

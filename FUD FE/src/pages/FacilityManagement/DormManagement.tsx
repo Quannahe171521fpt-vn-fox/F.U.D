@@ -632,7 +632,7 @@ export const DormManagement: React.FC = () => {
                         marginTop: '12px',
                       }}
                     >
-                      ⚠️ KTX này đang có <strong>{deleteTarget.totalBlocks} block</strong>. Hệ thống sẽ chặn xóa nếu còn dữ liệu phụ thuộc.
+                      KTX này đang có <strong>{deleteTarget.totalBlocks} block</strong>. Hệ thống sẽ chặn xóa nếu còn dữ liệu phụ thuộc.
                     </div>
                   )}
                   <p style={{ fontSize: '12px', color: '#64748b', marginTop: '10px', marginBottom: 0 }}>

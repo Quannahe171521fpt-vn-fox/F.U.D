@@ -391,7 +391,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return (
       <div className="booking-page-container">
         <div className="booking-header">
-          <h1 className="booking-title"><span>🛏️</span> Đặt phòng Ký túc xá</h1>
+          <h1 className="booking-title"><span></span> Đặt phòng Ký túc xá</h1>
           <p className="booking-subtitle">Cổng đăng ký trực tuyến chỗ ở nội trú Đại học UDM</p>
         </div>
 
@@ -412,7 +412,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return (
       <div className="booking-page-container">
         <div className="booking-header">
-          <h1 className="booking-title"><span>🛏️</span> Trạng thái đặt phòng — {eligibility.nextTermName}</h1>
+          <h1 className="booking-title"><span></span> Trạng thái đặt phòng — {eligibility.nextTermName}</h1>
           <p className="booking-subtitle">Thông tin đơn đăng ký lưu trú của bạn</p>
         </div>
 
@@ -472,7 +472,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                   cursor: 'pointer',
                 }}
               >
-                💳 Thanh toán ngay
+                Thanh toán ngay
               </button>
             )}
             {onGoToRequests && (
@@ -510,7 +510,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return (
       <div className="booking-page-container">
         <div className="booking-header">
-          <h1 className="booking-title"><span>🛏️</span> Đặt phòng Ký túc xá</h1>
+          <h1 className="booking-title"><span></span> Đặt phòng Ký túc xá</h1>
           <p className="booking-subtitle">Học kỳ: {eligibility.nextTermName || 'Kế tiếp'}</p>
         </div>
 
@@ -535,7 +535,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                   cursor: 'pointer',
                 }}
               >
-                💳 Đi tới Thanh toán hóa đơn ngay
+                Đi tới Thanh toán hóa đơn ngay
               </button>
             </div>
           )}
@@ -611,7 +611,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                   cursor: 'pointer',
                 }}
               >
-                💳 Thanh toán ngay
+                Thanh toán ngay
               </button>
             )}
             <button
@@ -662,7 +662,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     <div className="booking-page-container">
       {popup}
       <div className="booking-header">
-        <h1 className="booking-title"><span>🛏️</span> Đăng ký chỗ ở KTX — {eligibility.nextTermName}</h1>
+        <h1 className="booking-title"><span></span> Đăng ký chỗ ở KTX — {eligibility.nextTermName}</h1>
         <p className="booking-subtitle">
           Giới tính tài khoản: <strong style={{ color: '#0369A1' }}>{eligibility.studentGender === 'Female' ? 'Nữ' : 'Nam'}</strong>
           {' '}(Hệ thống chỉ hiển thị các Block và Phòng phù hợp theo giới tính của bạn)
@@ -1004,7 +1004,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                     className={`bed-card-item ${selectedBedId === bed.bedId ? 'selected' : ''}`}
                     onClick={() => setSelectedBedId(bed.bedId)}
                   >
-                    <div className="bed-icon">🛏️</div>
+                    <div className="bed-icon"></div>
                     <div className="bed-code">Giường {bed.bedCode}</div>
                     <div className="bed-pos">{bed.positionInRoom || 'Vị trí tiêu chuẩn'}</div>
                   </button>

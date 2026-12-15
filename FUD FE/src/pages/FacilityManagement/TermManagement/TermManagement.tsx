@@ -445,7 +445,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                     </button>
                   </td>
 
-                  {/* Cột 6: Thao tác (Đã gộp ⏱ và  thành 1 nút Chỉnh sửa duy nhất) */}
+                  {/* Cột 6: Thao tác (Đã gộp và  thành 1 nút Chỉnh sửa duy nhất) */}
                   <td>
                     <div className="term-row-actions">
                       <button

@@ -537,7 +537,7 @@ export const BedManagement: React.FC = () => {
                   )}
                   {rooms.length === 0 && (
                     <span className="facilities-form-hint" style={{ color: '#ef4444' }}>
-                      ⚠️ Chưa có dữ liệu phòng hoặc không tải được danh sách phòng. Vui lòng kiểm tra lại kết nối hoặc thêm phòng tại trang Quản lý phòng.
+                      Chưa có dữ liệu phòng hoặc không tải được danh sách phòng. Vui lòng kiểm tra lại kết nối hoặc thêm phòng tại trang Quản lý phòng.
                     </span>
                   )}
                 </div>
@@ -690,7 +690,7 @@ export const BedManagement: React.FC = () => {
                     marginTop: '12px',
                   }}
                 >
-                  ⚠️ Khi chuyển sang trạng thái <strong>Bảo trì</strong>, sinh viên sẽ không thể đăng ký hoặc giữ chỗ tại giường này.
+                  Khi chuyển sang trạng thái <strong>Bảo trì</strong>, sinh viên sẽ không thể đăng ký hoặc giữ chỗ tại giường này.
                 </div>
               )}
             </div>

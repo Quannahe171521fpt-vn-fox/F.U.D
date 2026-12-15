@@ -71,7 +71,7 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
 
           {term.hasDependentData ? (
             <div className="delete-blocked-warning">
-              <div className="blocked-icon">🚫</div>
+              <div className="blocked-icon"></div>
               <div className="blocked-info">
                 <h4>Không thể xóa học kỳ này!</h4>
                 <p>
@@ -88,7 +88,7 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
                 Bạn có chắc chắn muốn xóa học kỳ <strong>{term.displayName}</strong> (Thời gian: {term.startDate} đến {term.endDate})?
               </p>
               <div className="delete-warning-note">
-                ⚠️ Thao tác này sẽ xóa toàn bộ các cấu hình giai đoạn đăng ký (Keeping/Booking) và bảng giá nháp liên quan đến học kỳ này. Thao tác không thể hoàn tác.
+                Thao tác này sẽ xóa toàn bộ các cấu hình giai đoạn đăng ký (Keeping/Booking) và bảng giá nháp liên quan đến học kỳ này. Thao tác không thể hoàn tác.
               </div>
             </div>
           )}
