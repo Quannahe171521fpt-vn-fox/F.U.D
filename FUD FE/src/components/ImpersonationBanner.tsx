@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { ClockIcon, CloseIcon, ShieldIcon } from './Icons';
 
 interface ImpersonationBannerProps {
   onExit?: () => void;
@@ -34,8 +35,8 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
         position: 'sticky',
         top: 0,
         zIndex: 9999,
-        backgroundColor: '#0284C7',
-        backgroundImage: 'linear-gradient(90deg, #0369A1 0%, #1DA1F2 50%, #0284C7 100%)',
+        backgroundColor: '#0369A1',
+        backgroundImage: 'linear-gradient(90deg, #075985 0%, #0369A1 50%, #0284C7 100%)',
         color: '#FFFFFF',
         padding: '10px 24px',
         display: 'flex',
@@ -43,13 +44,13 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
         justifyContent: 'space-between',
         gap: '16px',
         flexWrap: 'wrap',
-        boxShadow: '0 4px 14px rgba(194, 65, 12, 0.35)',
-        borderBottom: '2px solid #FDBA74',
+        boxShadow: '0 4px 14px rgba(3, 105, 161, 0.28)',
+        borderBottom: '2px solid #7DD3FC',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '20px', display: 'flex', alignItems: 'center' }}>
-          🛡️
+        <span aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <ShieldIcon size={20} />
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '14px' }}>
           <strong style={{ letterSpacing: '0.3px', textTransform: 'uppercase', fontSize: '13px' }}>
@@ -81,17 +82,20 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
             </>
           )}
           {minutesLeft > 0 && (
-            <span
-              style={{
-                fontSize: '12px',
-                backgroundColor: 'rgba(0, 0, 0, 0.25)',
-                padding: '2px 8px',
-                borderRadius: '12px',
-                marginLeft: '4px',
-              }}
-            >
-              ⏱️ Phiên còn ~{minutesLeft} phút
-            </span>
+              <span
+                style={{
+                  fontSize: '12px',
+                  backgroundColor: 'rgba(15, 23, 42, 0.35)',
+                  padding: '2px 8px',
+                  borderRadius: '12px',
+                  marginLeft: '4px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <ClockIcon size={12} /> Phiên còn ~{minutesLeft} phút
+              </span>
           )}
         </div>
       </div>
@@ -124,7 +128,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({ onExit
           e.currentTarget.style.transform = 'none';
         }}
       >
-        <span style={{ fontSize: '14px' }}>✕</span>
+        <CloseIcon size={14} />
         <span>Thoát và về Dashboard Quản lý</span>
       </button>
     </aside>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { InspectionConfirmationPanel } from '../../components/InspectionConfirmationPanel';
 import { Pagination } from '../../components/Pagination';
 import {
   checkinApi,
@@ -52,7 +53,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   // Extra fields on paper form (Section 2 & Other items)
   const [studentTitle, setStudentTitle] = useState<string>('Sinh viên');
   const [otherItems, setOtherItems] = useState<string>('');
-  const [handoverConfirmed, setHandoverConfirmed] = useState<boolean>(false);
+  const [guardConfirmed, setGuardConfirmed] = useState<boolean>(false);
+  const [studentConfirmationToken, setStudentConfirmationToken] = useState<string>('');
 
   // Completed / History states
   const [completedHandover, setCompletedHandover] = useState<CheckinHandoverDetail | null>(null);
@@ -156,7 +158,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setSelectedStudent(null);
     setCompletedHandover(null);
     setEquipItems([]);
-    setHandoverConfirmed(false);
+    setGuardConfirmed(false);
+    setStudentConfirmationToken('');
     setModalErrorMsg('');
     setConfirmCloseCreate(false);
   };
@@ -165,7 +168,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     Boolean(selectedStudent && !completedHandover) &&
     (otherItems.trim() !== '' ||
       studentTitle.trim() !== 'Sinh viên' ||
-      handoverConfirmed ||
+      guardConfirmed ||
+      Boolean(studentConfirmationToken) ||
       equipItems.some(
         e => e.itemCondition !== (e.currentCondition || 'Good') || e.handoverNote.trim() !== ''
       ));
@@ -193,7 +197,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
           setSelectedStudent(null);
           setCompletedHandover(null);
           setEquipItems([]);
-          setHandoverConfirmed(false);
+          setGuardConfirmed(false);
+          setStudentConfirmationToken('');
           setModalErrorMsg('');
           setConfirmCloseCreate(false);
         }
@@ -219,7 +224,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setEquipItems([]);
     setStudentTitle('Sinh viên');
     setOtherItems('');
-    setHandoverConfirmed(false);
+    setGuardConfirmed(false);
+    setStudentConfirmationToken('');
     setModalErrorMsg('');
     setConfirmCloseCreate(false);
     setSuccessMsg('');
@@ -264,14 +270,25 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     );
   };
 
+  const canCompleteCheckin =
+    Boolean(selectedStudent) &&
+    !submitting &&
+    !loadingEquip &&
+    guardConfirmed &&
+    Boolean(studentConfirmationToken);
+
   const handleCompleteCheckin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStudent) {
       setModalErrorMsg('Vui lòng chọn một sinh viên trong danh sách chờ nhận phòng.');
       return;
     }
-    if (!handoverConfirmed) {
-      setModalErrorMsg('Vui lòng tích xác nhận Bảo vệ và Sinh viên đã kiểm tra thực tế và đồng thuận biên bản bàn giao.');
+    if (!guardConfirmed) {
+      setModalErrorMsg('Vui lòng nhấn nút xác nhận của Bảo vệ trước khi hoàn tất biên bản Check-in.');
+      return;
+    }
+    if (!studentConfirmationToken) {
+      setModalErrorMsg('Vui lòng để Sinh viên nhập đúng mật khẩu để xác nhận trước khi hoàn tất biên bản Check-in.');
       return;
     }
 
@@ -286,6 +303,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         studentId: selectedStudent.studentId,
         roomId: selectedStudent.roomId,
         bedId: selectedStudent.bedId,
+        guardConfirmed,
+        studentConfirmationToken,
         studentTitle: studentTitle.trim() || 'Sinh viên',
         otherItems: otherItems.trim() || undefined,
         items: equipItems.map(i => ({
@@ -345,11 +364,6 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
 
   // Render Readonly/Printable Paper View for a completed Handover
   const renderPrintablePaper = (handover: CheckinHandoverDetail) => {
-    const dt = new Date(handover.createdTime);
-    const day = String(dt.getDate()).padStart(2, '0');
-    const month = String(dt.getMonth() + 1).padStart(2, '0');
-    const year = dt.getFullYear();
-
     return (
       <div className="UDM-handover-paper">
         <div className="UDM-paper-top">
@@ -430,27 +444,10 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
             </tr>
           </tbody>
         </table>
-
-        <div className="UDM-paper-footer">
-          <div className="UDM-date-line">
-            Hòa Lạc, ngày {day} tháng {month} năm {year}
-          </div>
-          <div className="UDM-signatures-grid">
-            <div>
-              <div>Người nhận bàn giao</div>
-              <div className="fpt-sig-name">{handover.studentName}</div>
-            </div>
-            <div>
-              <div>Người bàn giao</div>
-              <div className="fpt-sig-name">{handover.guardName}</div>
-            </div>
-          </div>
-        </div>
       </div>
     );
   };
 
-  const now = new Date();
   const safePendingPage = Math.min(currentPage, Math.max(1, Math.ceil(pendingStudents.length / PAGE_SIZE)));
   const pagedPendingStudents = pendingStudents.slice(
     (safePendingPage - 1) * PAGE_SIZE,
@@ -914,68 +911,44 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         </tr>
                       </tbody>
                     </table>
-
-                    {/* Chân trang chữ ký */}
-                    <div className="UDM-paper-footer">
-                      <div className="UDM-date-line">
-                        Hòa Lạc, ngày {String(now.getDate()).padStart(2, '0')} tháng{' '}
-                        {String(now.getMonth() + 1).padStart(2, '0')} năm {now.getFullYear()}
-                      </div>
-                      <div className="UDM-signatures-grid">
-                        <div>
-                          <div>Người nhận bàn giao</div>
-                          <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
-                            (Ký và ghi rõ họ tên)
-                          </div>
-                          <div className="UDM-sig-name">{selectedStudent.studentName}</div>
-                        </div>
-                        <div>
-                          <div>Người bàn giao</div>
-                          <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
-                            (Ký và ghi rõ họ tên)
-                          </div>
-                          <div className="UDM-sig-name">{currentUser?.fullName || 'Cán bộ Bảo vệ'}</div>
-                        </div>
-                      </div>
-                    </div>
                   </div>
 
-                  {/* Tích xác nhận đồng thuận bàn giao (không in ra giấy A4) */}
+                  {/* Xác nhận 2 bên: Bảo vệ + Sinh viên nhập mật khẩu (không in ra giấy A4) */}
                   <div
                     className="no-print"
                     style={{
                       marginTop: 14,
                       padding: '12px 14px',
                       borderRadius: 8,
-                      backgroundColor: handoverConfirmed ? '#ECFDF5' : '#FFFBEB',
-                      border: `1px solid ${handoverConfirmed ? '#A7F3D0' : '#FDE68A'}`,
+                      backgroundColor: guardConfirmed && studentConfirmationToken ? '#ECFDF5' : '#FFFBEB',
+                      border: `1px solid ${guardConfirmed && studentConfirmationToken ? '#A7F3D0' : '#FDE68A'}`,
                     }}
                   >
-                    <label
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 10,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: handoverConfirmed ? '#065F46' : '#92400E',
-                        cursor: 'pointer',
-                        lineHeight: 1.5,
+                    <InspectionConfirmationPanel
+                      studentName={selectedStudent.studentName}
+                      studentCode={selectedStudent.studentCode}
+                      guardConfirmed={guardConfirmed}
+                      onToggleGuardConfirmed={() => {
+                        setGuardConfirmed(prev => !prev);
+                        setModalErrorMsg('');
                       }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={handoverConfirmed}
-                        onChange={e => {
-                          setHandoverConfirmed(e.target.checked);
-                          if (e.target.checked) setModalErrorMsg('');
-                        }}
-                        style={{ marginTop: 3, width: 16, height: 16, cursor: 'pointer', accentColor: '#047857' }}
-                      />
-                      <span>
-                        Xác nhận Bảo vệ và Sinh viên đã cùng kiểm tra thực tế tài sản/thiết bị tại phòng và đồng thuận với nội dung biên bản bàn giao (Bắt buộc).
-                      </span>
-                    </label>
+                      studentConfirmationToken={studentConfirmationToken}
+                      onVerifyStudentPassword={async pwd => {
+                        const res = await checkinApi.verifyStudentCheckinConfirmation({
+                          studentId: selectedStudent.studentId,
+                          residencyId: selectedStudent.residencyId,
+                          bookingRequestId: selectedStudent.bookingRequestId,
+                          password: pwd,
+                        });
+                        return res.confirmationToken;
+                      }}
+                      onStudentVerified={token => {
+                        setStudentConfirmationToken(token);
+                        setModalErrorMsg('');
+                      }}
+                      studentRequired={true}
+                      resetKey={`${selectedStudent.studentId}-${selectedStudent.residencyId ?? selectedStudent.bookingRequestId ?? ''}`}
+                    />
                   </div>
                 </div>
 
@@ -1043,8 +1016,19 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                   <button
                     type="submit"
                     className="btn-submit"
-                    disabled={submitting || loadingEquip || !handoverConfirmed}
-                    title={!handoverConfirmed ? 'Vui lòng tích xác nhận biên bản trước khi hoàn tất' : undefined}
+                    disabled={!canCompleteCheckin}
+                    title={
+                      !canCompleteCheckin
+                        ? 'Cần hoàn tất xác nhận của Bảo vệ và Sinh viên (nhập mật khẩu) trước khi hoàn tất'
+                        : undefined
+                    }
+                    style={{
+                      backgroundColor: canCompleteCheckin ? '#047857' : '#334155',
+                      color: canCompleteCheckin ? '#FFFFFF' : '#CBD5E1',
+                      opacity: canCompleteCheckin ? 1 : 0.65,
+                      cursor: canCompleteCheckin ? 'pointer' : 'not-allowed',
+                      transition: 'background-color 0.15s ease, opacity 0.15s ease',
+                    }}
                   >
                     {submitting
                       ? 'Đang xử lý...'

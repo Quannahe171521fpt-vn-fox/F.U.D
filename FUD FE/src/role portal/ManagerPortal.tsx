@@ -15,10 +15,29 @@ import { ManagerKeepingManagement } from '../pages/Keeping/ManagerKeepingManagem
 import { ManagerCheckinManagement } from '../pages/Checkin/ManagerCheckinManagement';
 import { EwManagement } from '../pages/FacilityManagement/EwManagement';
 import { ImpersonateStudentPage } from '../pages/Manager/ImpersonateStudentPage';
+import {
+  AlertTriangleIcon,
+  BedIcon,
+  BoltIcon,
+  BuildingIcon,
+  CalendarIcon,
+  CheckSquareIcon,
+  ClipboardCheckIcon,
+  DoorIcon,
+  FileTextIcon,
+  KeyIcon,
+  LayersIcon,
+  LogOutIcon,
+  NewspaperIcon,
+  TagIcon,
+  UserCheckIcon,
+  WrenchIcon,
+} from '../components/Icons';
 import { SharedSidebar, type SidebarSection } from './SharedSidebar';
 import type { NewsItem, EquipmentRecord, EquipmentCatalogItem } from '../types/management';
 import { equipmentApi, newsApi, violationApi, requestApi, bookingApi, keepingManagerApi, checkinApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { usePopup } from '../components/PopupDialog';
 import { useRealtimeRefresh } from '../utils/useRealtimeRefresh';
 import type { ManagerTab } from '../utils/notificationRouting';
 
@@ -31,11 +50,13 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   activeTab: controlledActiveTab,
   onTabChange,
 }) => {
-  const { currentUser, logout } = useAuth();
+  const { currentUser } = useAuth();
+  const { showAlert, popup } = usePopup();
 
   // Sidebar navigation tabs
   const [internalTab, setInternalTab] = useState<ManagerTab>(() => {
-    return (localStorage.getItem('fud_managerTab') as any) || 'terms';
+    const saved = localStorage.getItem('fud_managerTab');
+    return (saved as ManagerTab) || 'terms';
   });
   const activeTab = controlledActiveTab ?? internalTab;
   const setActiveTab = (tab: ManagerTab) => {
@@ -55,37 +76,52 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
     localStorage.setItem('fud_managerTab', activeTab);
   }, [activeTab]);
 
-  // Backend state directly loaded from Database
+  // Backend state directly loaded from Database (lazy-loaded per tab)
   const [equipmentList, setEquipmentList] = useState<EquipmentRecord[]>([]);
   const [catalogList, setCatalogList] = useState<EquipmentCatalogItem[]>([]);
   const [locationList, setLocationList] = useState<string[]>([]);
   const [locationOptions, setLocationOptions] = useState<{ roomId: number; bedId?: number | null; label: string }[]>([]);
+  const [equipmentLoaded, setEquipmentLoaded] = useState(false);
+  const [equipmentError, setEquipmentError] = useState<string | null>(null);
+
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [newsLoaded, setNewsLoaded] = useState(false);
+  const [newsError, setNewsError] = useState<string | null>(null);
+
   const [pendingViolationsCount, setPendingViolationsCount] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
   const [pendingKeepingCount, setPendingKeepingCount] = useState(0);
   const [pendingExpiredCheckoutsCount, setPendingExpiredCheckoutsCount] = useState(0);
   const [pendingCheckinsCount, setPendingCheckinsCount] = useState(0);
+  const [badgeSyncError, setBadgeSyncError] = useState(false);
 
   // Kiểm tra số lượng mục chưa xử lý thực tế (đồng bộ realtime qua SignalR & sự kiện xử lý cục bộ)
   const checkPendingManagement = useCallback(async () => {
-    try {
-      const [viols, reqs, bookings, keepings, checkins, expiredCheckouts] = await Promise.all([
-        violationApi.getViolations().catch(() => []),
-        requestApi.getAll().catch(() => []),
-        bookingApi.getManagerRequests('Pending').catch(() => []),
-        keepingManagerApi.getPending().catch(() => []),
-        checkinApi.getHistory().catch(() => []),
-        requestApi.getExpiredStayCheckouts().catch(() => []),
-      ]);
+    const results = await Promise.allSettled([
+      violationApi.getViolations(),
+      requestApi.getAll(),
+      bookingApi.getManagerRequests('Pending'),
+      keepingManagerApi.getPending(),
+      checkinApi.getHistory(),
+      requestApi.getExpiredStayCheckouts(),
+    ]);
 
+    const hasFailure = results.some((r) => r.status === 'rejected');
+    setBadgeSyncError(hasFailure);
+
+    const [violsRes, reqsRes, bookingsRes, keepingsRes, checkinsRes, expiredRes] = results;
+
+    if (violsRes.status === 'fulfilled') {
+      const viols = violsRes.value;
       const unhandledViols = Array.isArray(viols)
         ? viols.filter((v) => v.status === 'Recorded' && !v.finalLevel)
         : [];
       setPendingViolationsCount(unhandledViols.length);
+    }
 
+    if (reqsRes.status === 'fulfilled') {
+      const reqs = reqsRes.value;
       const unhandledReqs = Array.isArray(reqs)
         ? reqs.filter((r) => {
             if (r.status === 'Pending') return true;
@@ -97,19 +133,31 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           })
         : [];
       setPendingRequestsCount(unhandledReqs.length);
+    }
 
+    if (bookingsRes.status === 'fulfilled') {
+      const bookings = bookingsRes.value;
       const pendingBookings = Array.isArray(bookings)
         ? bookings.filter((b) => b.status === 'Pending')
         : [];
       setPendingBookingsCount(pendingBookings.length);
+    }
 
+    if (keepingsRes.status === 'fulfilled') {
+      const keepings = keepingsRes.value;
       setPendingKeepingCount(Array.isArray(keepings) ? keepings.length : 0);
+    }
 
+    if (expiredRes.status === 'fulfilled') {
+      const expiredCheckouts = expiredRes.value;
       const unhandledExpired = Array.isArray(expiredCheckouts)
         ? expiredCheckouts.filter((c) => c.checkoutState === 'ExpiredStay').length
         : 0;
       setPendingExpiredCheckoutsCount(unhandledExpired);
+    }
 
+    if (checkinsRes.status === 'fulfilled') {
+      const checkins = checkinsRes.value;
       const pendingCheckins = Array.isArray(checkins)
         ? checkins.filter(
             (h) =>
@@ -120,15 +168,19 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           )
         : [];
       setPendingCheckinsCount(pendingCheckins.length);
-    } catch (err) {
-      console.error('Lỗi khi kiểm tra số lượng đơn/thông báo chưa xử lý:', err);
     }
   }, []);
 
   useEffect(() => {
     if (!currentUser?.id) return;
-    void checkPendingManagement();
-  }, [currentUser?.id, activeTab, checkPendingManagement]);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return checkPendingManagement();
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, checkPendingManagement]);
 
   useRealtimeRefresh(
     ['Booking', 'Keeping', 'Checkin', 'Violation', 'Request', 'Invoice'],
@@ -146,49 +198,67 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
     setActiveTab(id as ManagerTab);
   };
 
-  // Fetch data from database via backend – run all in parallel
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadEquipmentData = useCallback(async () => {
+    const [eqData, cats, locs] = await Promise.allSettled([
+      equipmentApi.getAll({ pageSize: 10000 }),
+      equipmentApi.getCatalogs(),
+      equipmentApi.getLocations(),
+    ]);
+
+    const anyRejected = [eqData, cats, locs].some((r) => r.status === 'rejected');
+    setEquipmentError(anyRejected ? 'Không thể tải đầy đủ dữ liệu thiết bị từ máy chủ.' : null);
+
+    if (eqData.status === 'fulfilled' && eqData.value?.items) {
+      const mappedEquip: EquipmentRecord[] = eqData.value.items.map((e) => ({
+        id: e.id,
+        assetCode: e.assetCode,
+        name: e.name,
+        category: e.category,
+        location: e.location || `Phòng ${e.roomId}`,
+        condition: e.condition as 'Good' | 'Under repair' | 'Broken',
+        catalogId: e.catalogId,
+        roomId: e.roomId,
+        isHidden: Boolean(e.isHidden),
+        hasOpenTicket: e.hasOpenTicket,
+      }));
+      setEquipmentList(mappedEquip);
+    }
+
+    if (cats.status === 'fulfilled' && cats.value) {
+      setCatalogList(
+        cats.value.map((c: EquipmentCatalogItem) => ({
+          id: c.id,
+          category: c.category,
+          name: c.name,
+          inUseCount: c.inUseCount || 0,
+        }))
+      );
+    }
+
+    if (locs.status === 'fulfilled' && locs.value?.length > 0) {
+      setLocationOptions(locs.value);
+      setLocationList(locs.value.map((l: { roomId: number; label: string }) => l.label));
+    }
+
+    setEquipmentLoaded(true);
+  }, []);
+
+  const loadNewsData = useCallback(async () => {
     try {
-      const [eqData, cats, locs, nData] = await Promise.allSettled([
-        equipmentApi.getAll({ pageSize: 10000 }),
-        equipmentApi.getCatalogs(),
-        equipmentApi.getLocations(),
-        newsApi.getAll({ pageSize: 50 }),
-      ]);
-
-      if (eqData.status === 'fulfilled' && eqData.value?.items) {
-        const mappedEquip: EquipmentRecord[] = eqData.value.items.map((e: any) => ({
-          id: e.id,
-          assetCode: e.assetCode,
-          name: e.name,
-          category: e.category,
-          location: e.location || `Phòng ${e.roomId}`,
-          condition: e.condition as 'Good' | 'Under repair' | 'Broken',
-          isHidden: Boolean(e.isHidden),
-          hasOpenTicket: e.hasOpenTicket,
-        }));
-        setEquipmentList(mappedEquip);
-      }
-
-      if (cats.status === 'fulfilled' && cats.value) {
-        setCatalogList(
-          cats.value.map((c: any) => ({
-            id: c.id,
-            category: c.category,
-            name: c.name,
-            inUseCount: c.inUseCount || 0,
-          }))
-        );
-      }
-
-      if (locs.status === 'fulfilled' && locs.value?.length > 0) {
-        setLocationOptions(locs.value);
-        setLocationList(locs.value.map((l: any) => l.label));
-      }
-
-      if (nData.status === 'fulfilled' && nData.value?.items) {
-        const mappedNews: NewsItem[] = nData.value.items.map((n: any) => ({
+      const nData = await newsApi.getAll({ pageSize: 50 });
+      setNewsError(null);
+      if (nData?.items) {
+        interface RawNewsItem {
+          id: number;
+          title: string;
+          content: string;
+          status: string;
+          publishedTime?: string | null;
+          createdAt?: string | null;
+          hiddenAt?: string | null;
+          attachments?: { fileName?: string; fileSize?: string; fileType?: string }[];
+        }
+        const mappedNews: NewsItem[] = (nData.items as RawNewsItem[]).map((n) => ({
           id: n.id,
           title: n.title,
           content: n.content,
@@ -202,7 +272,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           hiddenDate: n.hiddenAt
             ? new Date(n.hiddenAt).toLocaleDateString('vi-VN')
             : null,
-          attachments: n.attachments?.map((a: any) => ({
+          attachments: n.attachments?.map((a) => ({
             name: a.fileName || 'Tài liệu đính kèm',
             size: a.fileSize || '1.0 MB',
             type: a.fileType || 'pdf',
@@ -210,17 +280,27 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
         }));
         setNewsList(mappedNews);
       }
+    } catch {
+      setNewsError('Không thể tải danh sách bản tin từ máy chủ.');
     } finally {
-      setIsLoading(false);
+      setNewsLoaded(true);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (activeTab === 'equipment' && !equipmentLoaded) {
+      void Promise.resolve().then(() => loadEquipmentData());
+    }
+  }, [activeTab, equipmentLoaded, loadEquipmentData]);
+
+  useEffect(() => {
+    if (activeTab === 'news' && !newsLoaded) {
+      void Promise.resolve().then(() => loadNewsData());
+    }
+  }, [activeTab, newsLoaded, loadNewsData]);
 
   // Handlers for News
-  const handleSaveNews = async (newsItem: NewsItem) => {
+  const handleSaveNews = async (newsItem: NewsItem): Promise<boolean> => {
     try {
       if (newsItem.id && newsItem.id < 1000000000) {
         await newsApi.update(newsItem.id, {
@@ -235,30 +315,39 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           action: newsItem.status,
         });
       }
-      await loadData();
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi lưu tin tức vào cơ sở dữ liệu');
+      await loadNewsData();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi lưu tin tức vào cơ sở dữ liệu';
+      void showAlert(msg, { title: 'Không thể lưu bản tin' });
       console.error(err);
+      return false;
     }
   };
 
-  const handlePublishNews = async (id: number) => {
+  const handlePublishNews = async (id: number): Promise<boolean> => {
     try {
       await newsApi.publish(id);
-      await loadData();
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi xuất bản tin tức');
+      await loadNewsData();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi xuất bản tin tức';
+      void showAlert(msg, { title: 'Không thể xuất bản bản tin' });
       console.error(err);
+      return false;
     }
   };
 
-  const handleUnpublishNews = async (id: number) => {
+  const handleUnpublishNews = async (id: number): Promise<boolean> => {
     try {
       await newsApi.unpublish(id);
-      await loadData();
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi gỡ xuất bản');
+      await loadNewsData();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi gỡ xuất bản';
+      void showAlert(msg, { title: 'Không thể ẩn bản tin' });
       console.error(err);
+      return false;
     }
   };
 
@@ -266,9 +355,23 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   const handleSaveEquipment = async (record: EquipmentRecord): Promise<boolean> => {
     try {
       const matchedLoc = locationOptions.find((l) => l.label === record.location);
-      const roomId = matchedLoc ? matchedLoc.roomId : 1;
-      const catalog = catalogList.find((c) => c.name === record.name);
-      const catalogId = catalog ? catalog.id : (catalogList[0]?.id || 1);
+      const roomId = matchedLoc ? matchedLoc.roomId : record.roomId;
+      const catalogId =
+        record.catalogId || catalogList.find((c) => c.name === record.name)?.id;
+
+      if (!roomId) {
+        void showAlert('Không xác định được phòng/vị trí hợp lệ cho thiết bị này.', {
+          title: 'Thiếu thông tin vị trí',
+        });
+        return false;
+      }
+
+      if (!catalogId) {
+        void showAlert('Vui lòng chọn đúng danh mục loại thiết bị chuẩn trước khi lưu.', {
+          title: 'Thiếu danh mục thiết bị',
+        });
+        return false;
+      }
 
       if (record.id && record.id < 1000000000) {
         await equipmentApi.update(record.id, {
@@ -284,22 +387,26 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           condition: record.condition,
         });
       }
-      await loadData();
+      await loadEquipmentData();
       return true;
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi lưu thiết bị vào cơ sở dữ liệu');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi lưu thiết bị vào cơ sở dữ liệu';
+      void showAlert(msg, { title: 'Không thể lưu thiết bị' });
       console.error(err);
       return false;
     }
   };
 
-  const handleDeleteEquipment = async (id: number) => {
+  const handleDeleteEquipment = async (id: number): Promise<boolean> => {
     try {
       await equipmentApi.liquidate(id);
-      await loadData();
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi thanh lý thiết bị');
+      await loadEquipmentData();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi thanh lý thiết bị';
+      void showAlert(msg, { title: 'Không thể thanh lý / ẩn thiết bị' });
       console.error(err);
+      return false;
     }
   };
 
@@ -309,22 +416,26 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
         category: item.category,
         name: item.name,
       });
-      await loadData();
+      await loadEquipmentData();
       return true;
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi thêm danh mục vào cơ sở dữ liệu');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi thêm danh mục vào cơ sở dữ liệu';
+      void showAlert(msg, { title: 'Không thể thêm danh mục' });
       console.error(err);
       return false;
     }
   };
 
-  const handleDeleteCatalogItem = async (id: number) => {
+  const handleDeleteCatalogItem = async (id: number): Promise<boolean> => {
     try {
       await equipmentApi.deleteCatalog(id);
-      await loadData();
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi xóa danh mục khỏi cơ sở dữ liệu');
+      await loadEquipmentData();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi xóa danh mục khỏi cơ sở dữ liệu';
+      void showAlert(msg, { title: 'Không thể xóa danh mục' });
       console.error(err);
+      return false;
     }
   };
 
@@ -333,120 +444,150 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   ).length;
   const draftNewsCount = newsList.filter((n) => n.status === 'Draft').length;
 
-  // Chia theo 3 nhóm yêu cầu: Quản trị nghiệp vụ, Ký túc xá, Quản trị violations
+  // Chia thành 5 nhóm nghiệp vụ (tối đa 4 mục/nhóm), ưu tiên hàng đợi vận hành hàng ngày lên đầu
   const managerSections: SidebarSection[] = [
     {
-      label: 'QUẢN TRỊ NGHIỆP VỤ',
-      items: [
-        {
-          id: 'terms',
-          name: 'Cấu hình học kỳ & Lịch',
-          counter: 'Giữ chỗ & Đăng ký',
-        },
-        {
-          id: 'pricing',
-          name: 'Thiết lập bảng giá',
-          counter: 'Theo học kỳ',
-        },
-        {
-          id: 'news',
-          name: 'Quản lý Tin tức',
-          counter: `${newsList.length} bản tin`,
-          pill: draftNewsCount > 0 ? { count: draftNewsCount, label: 'nháp', color: '#F59E0B' } : undefined,
-        },
-      ],
-    },
-    {
-      label: 'KÝ TÚC XÁ',
-      items: [
-        {
-          id: 'dorm',
-          name: 'Quản lý KTX',
-          counter: 'Ký túc xá',
-        },
-        {
-          id: 'blocks',
-          name: 'Quản lý Block',
-          counter: 'Danh sách Block',
-        },
-        {
-          id: 'rooms',
-          name: 'Quản lý Phòng',
-          counter: 'Phòng & SV đã Check-in',
-        },
-        {
-          id: 'beds',
-          name: 'Quản lý Giường',
-          counter: 'Danh sách giường',
-        },
-        {
-          id: 'equipment',
-          name: 'Quản lý Thiết bị',
-          counter: `${equipmentList.length} tài sản`,
-          pill: brokenCount > 0 ? { count: brokenCount, label: 'lỗi', color: '#EF4444' } : undefined,
-        },
-        {
-          id: 'ew',
-          name: 'Điện & Nước',
-          counter: 'Nhập chỉ số theo kỳ',
-        },
-      ],
-    },
-    {
-      label: 'QUẢN TRỊ VI PHẠM & ĐƠN TỪ',
+      id: 'daily-ops',
+      label: 'VẬN HÀNH HÀNG NGÀY',
+      defaultCollapsed: false,
       badgeCount:
         pendingBookingsCount +
         pendingKeepingCount +
-        pendingExpiredCheckoutsCount +
         pendingCheckinsCount +
-        pendingViolationsCount +
-        pendingRequestsCount,
+        pendingExpiredCheckoutsCount,
       items: [
         {
           id: 'bookings',
           name: 'Duyệt đặt phòng',
+          icon: <CheckSquareIcon size={16} />,
           counter: 'Đăng ký phòng mới',
           badgeCount: pendingBookingsCount,
         },
         {
           id: 'keeping',
           name: 'Duyệt giữ phòng',
+          icon: <KeyIcon size={16} />,
           counter: 'Giữ chỗ kỳ kế tiếp',
           badgeCount: pendingKeepingCount,
         },
         {
-          id: 'checkouts',
-          name: 'Quản lý Checkout',
-          counter: 'SV hết hạn lưu trú cuối kỳ',
-          badgeCount: pendingExpiredCheckoutsCount,
-        },
-        {
           id: 'checkins',
           name: 'Hậu kiểm Check-in',
-          counter: 'Troubleshooting & Check record',
+          icon: <ClipboardCheckIcon size={16} />,
+          counter: 'Xử lý sự cố & Xác nhận bàn giao',
           badgeCount: pendingCheckinsCount,
         },
         {
-          id: 'violations',
-          name: 'Quản lý vi phạm',
-          counter: 'Thẩm định & Xử lý biên bản',
-          badgeCount: pendingViolationsCount,
-        },
-        {
-          id: 'requests',
-          name: 'Xử lý đơn yêu cầu',
-          counter: 'Kháng cáo, đổi phòng, trả phòng',
-          badgeCount: pendingRequestsCount,
+          id: 'checkouts',
+          name: 'Quản lý Checkout',
+          icon: <LogOutIcon size={16} />,
+          counter: 'SV hết hạn lưu trú cuối kỳ',
+          badgeCount: pendingExpiredCheckoutsCount,
         },
       ],
     },
     {
-      label: 'HỖ TRỢ SINH VIÊN',
+      id: 'student-support',
+      label: 'ĐƠN TỪ & HỖ TRỢ SV',
+      defaultCollapsed: false,
+      badgeCount: pendingRequestsCount + pendingViolationsCount,
       items: [
+        {
+          id: 'requests',
+          name: 'Xử lý đơn yêu cầu',
+          icon: <FileTextIcon size={16} />,
+          counter: 'Đổi phòng, trả phòng, kiến nghị',
+          badgeCount: pendingRequestsCount,
+        },
+        {
+          id: 'violations',
+          name: 'Quản lý vi phạm',
+          icon: <AlertTriangleIcon size={16} />,
+          counter: 'Thẩm định & Xử lý biên bản',
+          badgeCount: pendingViolationsCount,
+        },
         {
           id: 'impersonate',
           name: 'Đăng nhập thay SV',
+          icon: <UserCheckIcon size={16} />,
           counter: 'Hỗ trợ từ xa',
+        },
+      ],
+    },
+    {
+      id: 'facilities',
+      label: 'CƠ SỞ VẬT CHẤT',
+      defaultCollapsed: true,
+      items: [
+        {
+          id: 'dorm',
+          name: 'Quản lý KTX',
+          icon: <BuildingIcon size={16} />,
+          counter: 'Ký túc xá',
+        },
+        {
+          id: 'blocks',
+          name: 'Quản lý Block',
+          icon: <LayersIcon size={16} />,
+          counter: 'Danh sách Block',
+        },
+        {
+          id: 'rooms',
+          name: 'Quản lý Phòng',
+          icon: <DoorIcon size={16} />,
+          counter: 'Phòng & SV đã Check-in',
+        },
+        {
+          id: 'beds',
+          name: 'Quản lý Giường',
+          icon: <BedIcon size={16} />,
+          counter: 'Danh sách giường',
+        },
+      ],
+    },
+    {
+      id: 'assets-utilities',
+      label: 'TÀI SẢN & ĐIỆN NƯỚC',
+      defaultCollapsed: true,
+      items: [
+        {
+          id: 'equipment',
+          name: 'Quản lý Thiết bị',
+          icon: <WrenchIcon size={16} />,
+          counter: equipmentLoaded ? `${equipmentList.length} tài sản` : 'Quản lý tài sản & danh mục',
+          pill: brokenCount > 0 ? { count: brokenCount, label: 'lỗi', color: '#B91C1C', textColor: '#FFFFFF' } : undefined,
+        },
+        {
+          id: 'ew',
+          name: 'Điện & Nước',
+          icon: <BoltIcon size={16} />,
+          counter: 'Nhập chỉ số theo kỳ',
+        },
+      ],
+    },
+    {
+      id: 'term-config',
+      label: 'CẤU HÌNH KỲ & TIN TỨC',
+      defaultCollapsed: true,
+      items: [
+        {
+          id: 'terms',
+          name: 'Cấu hình học kỳ & Lịch',
+          icon: <CalendarIcon size={16} />,
+          counter: 'Giữ chỗ & Đăng ký',
+        },
+        {
+          id: 'pricing',
+          name: 'Thiết lập bảng giá',
+          icon: <TagIcon size={16} />,
+          counter: 'Theo học kỳ',
+        },
+        {
+          id: 'news',
+          name: 'Quản lý Tin tức',
+          icon: <NewspaperIcon size={16} />,
+          counter: newsLoaded ? `${newsList.length} bản tin` : 'Đăng & ẩn bản tin KTX',
+          pill: draftNewsCount > 0 ? { count: draftNewsCount, label: 'nháp', color: '#FEF3C7', textColor: '#78350F' } : undefined,
         },
       ],
     },
@@ -454,41 +595,103 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
 
   return (
     <div className="manager-dashboard-layout">
+      {popup}
       {/* Sidebar dùng chung chuẩn theo từng Role */}
       <SharedSidebar
         roleBadge="BAN QUẢN LÝ"
-        roleBadgeColor={{ bg: '#F0F9FF', text: '#1DA1F2' }}
+        roleBadgeColor={{ bg: '#0369A1', text: '#FFFFFF' }}
         title="Hệ thống KTX UDM"
         subText={currentUser?.fullName ? `${currentUser.fullName} (${currentUser.code})` : 'Cổng Ban Quản lý'}
         sections={managerSections}
         activeId={activeTab}
         onSelect={handleSelectTab}
-        onLogout={logout}
+        collapsibleSections
+        searchable
       />
 
       {/* 2. Main Content Area */}
       <main className="manager-main-content">
-        {isLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-            <p>Đang kết nối và nạp dữ liệu từ Cơ sở dữ liệu...</p>
+        {badgeSyncError && (
+          <div
+            role="status"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              backgroundColor: '#FEF2F2',
+              border: '1px solid #FECACA',
+              color: '#991B1B',
+              borderRadius: 10,
+              padding: '10px 14px',
+              marginBottom: 16,
+              fontSize: 13,
+            }}
+          >
+            <span>Không thể đồng bộ đầy đủ số lượng hồ sơ chờ xử lý từ máy chủ.</span>
+            <button
+              type="button"
+              onClick={() => void checkPendingManagement()}
+              style={{
+                padding: '5px 12px',
+                borderRadius: 6,
+                border: '1px solid #F87171',
+                background: '#FFFFFF',
+                color: '#991B1B',
+                fontWeight: 600,
+                fontSize: 12.5,
+                cursor: 'pointer',
+              }}
+            >
+              Thử lại
+            </button>
           </div>
-        ) : activeTab === 'equipment' ? (
-          <EquipmentManagement
-            equipmentList={equipmentList}
-            catalogList={catalogList}
-            locationList={locationList}
-            onSaveEquipment={handleSaveEquipment}
-            onDeleteEquipment={handleDeleteEquipment}
-            onSaveCatalogItem={handleSaveCatalogItem}
-            onDeleteCatalogItem={handleDeleteCatalogItem}
-          />
+        )}
+        {activeTab === 'equipment' ? (
+          !equipmentLoaded ? (
+            <div style={{ padding: '2rem', textAlign: 'center', color: '#475569' }}>
+              <p>Đang tải danh sách thiết bị &amp; danh mục từ cơ sở dữ liệu...</p>
+            </div>
+          ) : (
+            <>
+              {equipmentError && (
+                <div role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: 13 }}>
+                  <span>{equipmentError}</span>
+                  <button type="button" onClick={() => void loadEquipmentData()} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #F87171', background: '#FFFFFF', color: '#991B1B', fontWeight: 600 }}>Thử lại</button>
+                </div>
+              )}
+              <EquipmentManagement
+                equipmentList={equipmentList}
+                catalogList={catalogList}
+                locationList={locationList}
+                onSaveEquipment={handleSaveEquipment}
+                onDeleteEquipment={handleDeleteEquipment}
+                onSaveCatalogItem={handleSaveCatalogItem}
+                onDeleteCatalogItem={handleDeleteCatalogItem}
+              />
+            </>
+          )
         ) : activeTab === 'news' ? (
-          <NewsManagement
-            newsList={newsList}
-            onSaveNews={handleSaveNews}
-            onPublishNews={handlePublishNews}
-            onUnpublishNews={handleUnpublishNews}
-          />
+          !newsLoaded ? (
+            <div style={{ padding: '2rem', textAlign: 'center', color: '#475569' }}>
+              <p>Đang tải danh sách bản tin từ cơ sở dữ liệu...</p>
+            </div>
+          ) : (
+            <>
+              {newsError && (
+                <div role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: 13 }}>
+                  <span>{newsError}</span>
+                  <button type="button" onClick={() => void loadNewsData()} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #F87171', background: '#FFFFFF', color: '#991B1B', fontWeight: 600 }}>Thử lại</button>
+                </div>
+              )}
+              <NewsManagement
+                newsList={newsList}
+                onSaveNews={handleSaveNews}
+                onPublishNews={handlePublishNews}
+                onUnpublishNews={handleUnpublishNews}
+              />
+            </>
+          )
         ) : activeTab === 'pricing' ? (
           <PricingManagement targetTermId={pricingTargetTermId} />
         ) : activeTab === 'terms' ? (
@@ -515,8 +718,10 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           <EwManagement />
         ) : activeTab === 'impersonate' ? (
           <ImpersonateStudentPage />
-        ) : (
+        ) : activeTab === 'violations' ? (
           <ManagerViolationManagement />
+        ) : (
+          <TermManagement onGoToPricing={handleGoToPricing} />
         )}
       </main>
     </div>

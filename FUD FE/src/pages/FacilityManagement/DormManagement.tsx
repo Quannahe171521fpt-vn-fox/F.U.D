@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { dormApi, type DormItem } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/facilities.css';
 
 interface DormFormData {
@@ -46,6 +47,10 @@ export const DormManagement: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<DormItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const formModalRef = useModalA11y(showModal, () => setShowModal(false), !isSaving);
+  const statusModalRef = useModalA11y(Boolean(statusModalTarget), () => setStatusModalTarget(null), !isChangingStatus);
+  const deleteModalRef = useModalA11y(Boolean(deleteTarget), () => setDeleteTarget(null), !isDeleting);
 
   // ── Load data ───────────────────────────────────────────
   const loadDorms = useCallback(async () => {
@@ -188,7 +193,7 @@ export const DormManagement: React.FC = () => {
       <div className="facilities-header">
         <div className="facilities-title-group">
           <span className="facilities-sub">Hệ thống KTX UDM</span>
-          <h1 className="facilities-title">Quản lý Ký túc xá (Dorm)</h1>
+          <h1 className="facilities-title">Quản lý Ký túc xá</h1>
         </div>
         <div>
           <button type="button" className="btn-UDM-primary" onClick={openCreate}>
@@ -203,7 +208,7 @@ export const DormManagement: React.FC = () => {
       {error && (
         <div className="facilities-alert-error">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)}>✕</button>
+          <button type="button" aria-label="Đóng thông báo lỗi" onClick={() => setError(null)}>✕</button>
         </div>
       )}
 
@@ -219,6 +224,7 @@ export const DormManagement: React.FC = () => {
         {/* Filters */}
         <div className="facilities-filter-row">
           <input
+            aria-label="Tìm theo tên hoặc mã KTX"
             className="facilities-search-input"
             placeholder="Tìm theo tên hoặc mã KTX..."
             value={searchName}
@@ -229,6 +235,7 @@ export const DormManagement: React.FC = () => {
           />
 
           <select
+            aria-label="Lọc trạng thái KTX"
             className="facilities-select"
             value={filterStatus}
             onChange={(e) => {
@@ -263,13 +270,13 @@ export const DormManagement: React.FC = () => {
             <table className="facilities-table">
               <thead>
                 <tr>
-                  <th style={{ width: '12%' }}>Mã KTX</th>
-                  <th style={{ width: '22%' }}>Tên Ký Túc Xá</th>
-                  <th style={{ width: '18%' }}>Thuộc Campus</th>
-                  <th style={{ width: '24%' }}>Địa chỉ</th>
-                  <th style={{ width: '10%', textAlign: 'center' }}>Số Block</th>
-                  <th style={{ width: '14%', textAlign: 'center' }}>Trạng thái</th>
-                  <th style={{ width: '16%', textAlign: 'center' }}>Thao tác</th>
+                  <th scope="col" style={{ width: '9%' }}>Mã KTX</th>
+                  <th scope="col" style={{ width: '20%' }}>Tên Ký Túc Xá</th>
+                  <th scope="col" style={{ width: '14%' }}>Thuộc Campus</th>
+                  <th scope="col" style={{ width: '22%' }}>Địa chỉ</th>
+                  <th scope="col" style={{ width: '9%', textAlign: 'center' }}>Số Block</th>
+                  <th scope="col" style={{ width: '11%', textAlign: 'center' }}>Trạng thái</th>
+                  <th scope="col" style={{ width: '15%', textAlign: 'center' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -285,13 +292,15 @@ export const DormManagement: React.FC = () => {
                       <span className="badge-capacity">{dorm.totalBlocks} block</span>
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <span
+                      <button
+                        type="button"
                         className={dorm.status === 'Active' ? 'badge-active' : 'badge-maintenance'}
                         onClick={() => openStatusModal(dorm)}
                         title="Nhấn để đổi trạng thái"
+                        style={{ border: 'none', font: 'inherit', cursor: 'pointer' }}
                       >
                         {dorm.status === 'Active' ? 'Hoạt động' : 'Ngừng hoạt động'}
-                      </span>
+                      </button>
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <div className="facilities-actions" style={{ justifyContent: 'center' }}>
@@ -342,13 +351,14 @@ export const DormManagement: React.FC = () => {
       {/* ── Modal Thêm / Chỉnh sửa KTX ────────────────────────────── */}
       {showModal && (
         <div className="facilities-modal-backdrop" onClick={() => !isSaving && setShowModal(false)}>
-          <div className="facilities-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="facilities-modal-card" role="dialog" aria-modal="true" aria-label={editingDorm ? `Chỉnh sửa KTX ${editingDorm.name}` : 'Thêm Ký Túc Xá Mới'} tabIndex={-1} ref={formModalRef} onClick={(e) => e.stopPropagation()}>
             <div className="facilities-modal-header">
               <h3 className="facilities-modal-title">
                 {editingDorm ? `Chỉnh sửa KTX ${editingDorm.name}` : 'Thêm Ký Túc Xá Mới'}
               </h3>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="facilities-modal-close"
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
@@ -367,10 +377,11 @@ export const DormManagement: React.FC = () => {
               {!editingDorm && (
                 <>
                   <div className="facilities-form-group">
-                    <label className="facilities-label">
+                    <label htmlFor="dorm-code-input" className="facilities-label">
                       Mã KTX <span style={{ color: '#ef4444' }}>*</span>
                     </label>
                     <input
+                      id="dorm-code-input"
                       type="text"
                       className="facilities-input"
                       placeholder="VD: DOM-A, DOM-B..."
@@ -383,26 +394,54 @@ export const DormManagement: React.FC = () => {
                   </div>
 
                   <div className="facilities-form-group">
-                    <label className="facilities-label">
-                      Campus ID <span style={{ color: '#ef4444' }}>*</span>
+                    <label htmlFor="dorm-campus-select" className="facilities-label">
+                      Cơ sở (Campus) <span style={{ color: '#ef4444' }}>*</span>
                     </label>
-                    <input
-                      type="number"
-                      className="facilities-input"
-                      min={1}
-                      value={formData.campusId}
-                      onChange={(e) =>
-                        setFormData({ ...formData, campusId: Number(e.target.value) })
-                      }
-                    />
+                    {(() => {
+                      const campusMap = new Map<number, string>();
+                      dorms.forEach((d) => {
+                        if (d.campusId && d.campusName && !campusMap.has(d.campusId)) {
+                          campusMap.set(d.campusId, d.campusName);
+                        }
+                      });
+                      const campusOptions = Array.from(campusMap.entries());
+                      return campusOptions.length > 0 ? (
+                        <select
+                          id="dorm-campus-select"
+                          className="facilities-input"
+                          value={formData.campusId}
+                          onChange={(e) =>
+                            setFormData({ ...formData, campusId: Number(e.target.value) })
+                          }
+                        >
+                          {campusOptions.map(([id, name]) => (
+                            <option key={id} value={id}>
+                              {name} (Mã cơ sở: {id})
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id="dorm-campus-select"
+                          type="number"
+                          className="facilities-input"
+                          min={1}
+                          value={formData.campusId}
+                          onChange={(e) =>
+                            setFormData({ ...formData, campusId: Number(e.target.value) })
+                          }
+                        />
+                      );
+                    })()}
                   </div>
                 </>
               )}
 
               {editingDorm && (
                 <div className="facilities-form-group">
-                  <label className="facilities-label">Mã KTX</label>
+                  <label htmlFor="dorm-code-readonly" className="facilities-label">Mã KTX</label>
                   <input
+                    id="dorm-code-readonly"
                     type="text"
                     className="facilities-input"
                     value={editingDorm.code}
@@ -414,10 +453,11 @@ export const DormManagement: React.FC = () => {
               )}
 
               <div className="facilities-form-group">
-                <label className="facilities-label">
+                <label htmlFor="dorm-name-input" className="facilities-label">
                   Tên Ký Túc Xá <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
+                  id="dorm-name-input"
                   type="text"
                   className="facilities-input"
                   placeholder="VD: Ký túc xá Dom B"
@@ -427,8 +467,9 @@ export const DormManagement: React.FC = () => {
               </div>
 
               <div className="facilities-form-group">
-                <label className="facilities-label">Địa chỉ</label>
+                <label htmlFor="dorm-address-input" className="facilities-label">Địa chỉ</label>
                 <input
+                  id="dorm-address-input"
                   type="text"
                   className="facilities-input"
                   placeholder="VD: Khu Công nghệ cao Hòa Lạc, Thạch Thất, Hà Nội"
@@ -468,6 +509,11 @@ export const DormManagement: React.FC = () => {
         >
           <div
             className="facilities-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Đổi trạng thái Ký túc xá"
+            tabIndex={-1}
+            ref={statusModalRef}
             style={{ maxWidth: '440px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -475,6 +521,7 @@ export const DormManagement: React.FC = () => {
               <h3 className="facilities-modal-title">Đổi trạng thái Ký túc xá</h3>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="facilities-modal-close"
                 onClick={() => setStatusModalTarget(null)}
                 disabled={isChangingStatus}
@@ -537,6 +584,11 @@ export const DormManagement: React.FC = () => {
         >
           <div
             className="facilities-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận xóa Ký túc xá"
+            tabIndex={-1}
+            ref={deleteModalRef}
             style={{ maxWidth: '460px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -544,6 +596,7 @@ export const DormManagement: React.FC = () => {
               <h3 className="facilities-modal-title">Xác nhận xóa Ký túc xá</h3>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="facilities-modal-close"
                 onClick={() => setDeleteTarget(null)}
                 disabled={isDeleting}

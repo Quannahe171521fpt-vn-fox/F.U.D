@@ -27,6 +27,8 @@ public class BedTransferRequestServiceTests
         _fileStorageMock.Object,
         _emailSenderMock.Object);
 
+    private static readonly string FastTestPasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4);
+
     private static User CreateStudentUser(int id = 10, string gender = "Male", string accountStatus = "Active") => new()
     {
         Id = id,
@@ -34,6 +36,7 @@ public class BedTransferRequestServiceTests
         FullName = "Nguyen Van A",
         Email = $"se{id}@fpt.edu.vn",
         Gender = gender,
+        PasswordHash = FastTestPasswordHash,
         AccountStatus = accountStatus,
         CreatedAt = DateTime.UtcNow
     };
@@ -672,8 +675,11 @@ public class BedTransferRequestServiceTests
             .ReturnsAsync(new Dictionary<string, decimal> { ["Electricity"] = 1200m, ["Water"] = 45m });
 
         var sut = CreateSut();
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
         var act = async () => await sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
         {
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             CurrentElectricityReading = 1150m,
             CurrentWaterReading = 50m,
             Items = new List<TransferInspectionItemInputDto>()
@@ -728,8 +734,11 @@ public class BedTransferRequestServiceTests
             .Returns(Task.CompletedTask);
 
         var sut = CreateSut();
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
         var result = await sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
         {
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             CurrentElectricityReading = 1050m,
             CurrentWaterReading = 44m,
             Note = "Gãy móc áo cạnh bàn học",
@@ -957,8 +966,11 @@ public class BedTransferRequestServiceTests
             .Returns(Task.CompletedTask);
 
         var sut = CreateSut();
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
         var result = await sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
         {
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             CurrentElectricityReading = 1060m,
             CurrentWaterReading = 45m,
             ElectricityEvidenceImageUrl = elecUrl,
@@ -984,8 +996,11 @@ public class BedTransferRequestServiceTests
             .ReturnsAsync(new Dictionary<string, decimal> { ["Electricity"] = 1000m, ["Water"] = 40m });
 
         var sut = CreateSut();
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
         var act = () => sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
         {
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             CurrentElectricityReading = 1060m,
             CurrentWaterReading = 45m,
             ElectricityEvidenceImageUrl = "javascript:alert(1)",
@@ -994,5 +1009,75 @@ public class BedTransferRequestServiceTests
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Đường dẫn ảnh minh chứng*");
+    }
+
+    [Fact]
+    public async Task VerifyStudentInspectionConfirmationAsync_WrongPassword_ThrowsInvalidOperationException()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        req.BedTransferRequest!.AssignedGuardId = 201;
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(req);
+
+        var sut = CreateSut();
+        var act = () => sut.VerifyStudentInspectionConfirmationAsync(77, 201, "WrongPass!");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*Mật khẩu sinh viên không chính xác*");
+    }
+
+    [Fact]
+    public async Task VerifyStudentInspectionConfirmationAsync_WhenStudentHasNoPasswordHash_ThrowsInvalidOperationException()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        req.BedTransferRequest!.AssignedGuardId = 201;
+        req.Student.User.PasswordHash = null;
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(req);
+
+        var sut = CreateSut();
+        var act = () => sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*chưa được thiết lập mật khẩu*");
+    }
+
+    [Fact]
+    public async Task SubmitTransferInspectionAsync_WithoutGuardConfirmation_ThrowsInvalidOperationException()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        req.BedTransferRequest!.AssignedGuardId = 201;
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(req);
+
+        var sut = CreateSut();
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
+        var act = () => sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
+        {
+            GuardConfirmed = false,
+            StudentConfirmationToken = confirm.ConfirmationToken,
+            CurrentElectricityReading = 1060m,
+            CurrentWaterReading = 45m
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*xác nhận của Bảo vệ*");
+    }
+
+    [Fact]
+    public async Task SubmitTransferInspectionAsync_WithoutValidStudentToken_ThrowsInvalidOperationException()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        req.BedTransferRequest!.AssignedGuardId = 201;
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(req);
+
+        var sut = CreateSut();
+        var act = () => sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
+        {
+            GuardConfirmed = true,
+            StudentConfirmationToken = "tampered.token",
+            CurrentElectricityReading = 1060m,
+            CurrentWaterReading = 45m
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*xác nhận bằng mật khẩu hợp lệ của sinh viên*");
     }
 }

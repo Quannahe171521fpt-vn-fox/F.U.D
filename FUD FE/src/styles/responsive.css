@@ -25,7 +25,7 @@
     height: auto !important;
     position: static !important;
     border-right: none !important;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid #1e293b;
   }
 
   /* Main content: remove horizontal padding, allow full width */
@@ -39,8 +39,8 @@
 
 /* ---- Tables: horizontal scroll ---- */
 @media (max-width: 768px) {
-  /* Any plain <table> inside pages */
-  table {
+  /* Any plain <table> inside pages (skip tables already inside explicit responsive wrappers) */
+  table:not(.UDM-table):not(.fud-table) {
     display: block;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;

@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  violationApi,
   requestApi,
-  type ViolationItem,
   type BedTransferContextDto,
   type CheckoutContextDto,
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDate } from '../../utils/dateUtils';
-import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
@@ -74,8 +71,6 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const activeUser = impersonation?.student || currentUser;
   const isSuspended = activeUser?.accountStatus === 'Suspended';
   const [requestType, setRequestType] = useState<DBRequestType>(() => initialRequestType || 'BedTransfer');
-  const [violations, setViolations] = useState<ViolationItem[]>([]);
-  const [selectedViolationId, setSelectedViolationId] = useState<number | ''>('');
   const [transferContext, setTransferContext] = useState<BedTransferContextDto | null>(null);
   const [loadingTransferContext, setLoadingTransferContext] = useState(false);
   const [checkoutContext, setCheckoutContext] = useState<CheckoutContextDto | null>(null);
@@ -90,6 +85,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const [, setRecentCheckoutReq] = useState<{ id: number; requestCode: string; createdTime: string } | null>(null);
   const [fileError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [filePreviews, setFilePreviews] = useState<{ file: File; url: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -206,44 +202,17 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   );
   const isCheckoutWindowInvalid = Boolean(maxCheckOutDateStr && minCheckOutDateStr > maxCheckOutDateStr);
 
-  // Cập nhật tự động loại bỏ biên bản hết hạn mỗi giây
   useEffect(() => {
-    const tick = setInterval(() => {
-      void 0;
-      // Tự động lọc bỏ các biên bản đã hết hạn trong danh sách hiện tại
-      setViolations(prev => {
-        const stillValid = prev;
-        // Nếu biên bản đang chọn bị hết hạn, reset selection
-        if (stillValid.length !== prev.length) {
-          setSelectedViolationId(stillValid.length > 0 ? stillValid[0].id : '');
-        }
-        return stillValid;
-      });
-    }, 1000);
-    return () => clearInterval(tick);
-  }, []);
-
-  const loadViolationsForAppeal = async () => {
-    try {
-      const data = await violationApi.getStudentNotices();
-      // Chỉ lấy các biên bản đang ở trạng thái 'Recorded', chưa gửi đơn khiếu nại và chưa quá hạn 24h
-      const validNotices = data.filter(v => v.status === 'Recorded');
-      setViolations(validNotices);
-      if (validNotices.length > 0) {
-        setSelectedViolationId(validNotices[0].id);
-      } else {
-        setSelectedViolationId('');
-      }
-    } catch {
-      // Ignore
+    if (files.length === 0) {
+      setFilePreviews([]);
+      return;
     }
-  };
-
-  useRealtimeRefresh(
-    ['Request', 'Violation', 'Invoice'],
-    () => loadViolationsForAppeal(),
-    { enabled: false, fallbackPollingMs: 30000 }
-  );
+    const created = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
+    setFilePreviews(created);
+    return () => {
+      created.forEach((entry) => URL.revokeObjectURL(entry.url));
+    };
+  }, [files]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -291,37 +260,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
       return;
     }
 
-    if (false && requestType === 'BedTransfer') {
-      if (!content.trim()) {
-        setErrorMsg('Vui lòng nhập lý do và căn cứ khiếu nại.');
-        return;
-      }
-
-      setSubmitting(true);
-      try {
-        const formData = new FormData();
-        formData.append('requestType', 'Complaint');
-        formData.append('targetType', selectedViolationId ? 'Violation' : 'General');
-        if (selectedViolationId) {
-          formData.append('targetViolationId', selectedViolationId.toString());
-        }
-        formData.append('content', content.trim());
-        formData.append('reason', content.trim());
-        files.forEach(f => formData.append('evidences', f));
-
-        await requestApi.create(formData);
-        setSuccessMsg('Đã gửi đơn khiếu nại thành công!');
-        setContent('');
-        setFiles([]);
-        if (onSubmitted) {
-          setTimeout(() => onSubmitted?.(), 1200);
-        }
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Lỗi khi gửi đơn khiếu nại');
-      } finally {
-        setSubmitting(false);
-      }
-    } else if (requestType === 'BedTransfer') {
+    if (requestType === 'BedTransfer') {
       if (!transferContext?.eligible) {
         setErrorMsg(transferContext?.ineligibleReason || 'Bạn chưa đủ điều kiện gửi đơn chuyển giường.');
         return;
@@ -453,8 +392,6 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     }
   };
 
-  const selectedViolation = violations.find(v => v.id === selectedViolationId);
-
   return (
     <div style={{ padding: '24px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <div style={{ marginBottom: 20, width: '100%', maxWidth: '750px', textAlign: 'left' }}>
@@ -476,7 +413,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
             Chức năng chuyển giường đã bị khóa
           </h2>
           <p style={{ color: '#475569', fontSize: '14px', lineHeight: 1.6, maxWidth: '580px', margin: '0 auto 16px' }}>
-            Tài khoản của bạn đang trong diện <strong>Đình chỉ nội trú</strong>. Chức năng đặt phòng, giữ phòng và chuyển giường (Bed Transfer) đã bị tạm khóa. Bạn vẫn có thể gửi đơn trả phòng hoặc khiếu nại.
+            Tài khoản của bạn đang trong diện <strong>Đình chỉ nội trú</strong>. Chức năng đặt phòng, giữ phòng và chuyển giường (Bed Transfer) đã bị tạm khóa. Bạn vẫn có thể gửi đơn trả phòng hoặc kiến nghị khác.
           </p>
           <div style={{ display: 'inline-block', backgroundColor: '#FEF2F2', padding: '10px 18px', borderRadius: '8px', border: '1px solid #FECACA', fontSize: '13px', color: '#B91C1C' }}>
             Lý do: {activeUser?.suspensionReason || 'Vi phạm quy chế kỷ luật nội trú KTX.'}
@@ -732,82 +669,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
               </div>
             )}
 
-            {/* Nếu chọn loại Complaint: Chọn biên bản vi phạm hoặc khiếu nại riêng */}
-            {false && (
-              <div style={{ marginBottom: 18 }}>
-                <label htmlFor="req-complaint-violation" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
-                  Liên kết biên bản vi phạm cần khiếu nại (Không bắt buộc)
-                </label>
-
-                {violations.length === 0 ? (
-                  <div style={{ padding: '14px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px dashed #CBD5E1', fontSize: '13px', color: '#475569', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
-                    <div>
-                      Hiện tại bạn không có biên bản vi phạm nào còn hạn khiếu nại 24h. Để gửi kiến nghị hoặc phản ánh khác, vui lòng chuyển sang loại đơn <strong>Yêu cầu &amp; Kiến nghị khác</strong>.
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRequestType('Others');
-                        setErrorMsg('');
-                        setSuccessMsg('');
-                      }}
-                      style={{
-                        padding: '7px 14px',
-                        backgroundColor: '#C2410C',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        borderRadius: '6px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Chuyển sang Yêu cầu &amp; Kiến nghị khác
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <select
-                      id="req-complaint-violation"
-                      value={selectedViolationId}
-                      onChange={e => setSelectedViolationId(e.target.value === '' ? '' : Number(e.target.value))}
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid #CBD5E1',
-                        fontSize: '13px',
-                        backgroundColor: '#FFF',
-                      }}
-                    >
-                      <option value="">-- Không liên kết biên bản (Gửi khiếu nại riêng) --</option>
-                      {violations.map(v => (
-                        <option key={v.id} value={v.id}>
-                          {v.code} - {v.violationTypeName} ({formatDate(v.occurrenceTime)})
-                        </option>
-                      ))}
-                    </select>
-
-                    {selectedViolation && (
-                      <div style={{ marginTop: 10, padding: '12px', backgroundColor: '#F0F9FF', borderRadius: '8px', border: '1px solid #FED7AA', fontSize: '12px', lineHeight: 1.6 }}>
-                        <div><strong>Hành vi vi phạm:</strong> {selectedViolation?.violationTypeName}</div>
-                        <div><strong>Phòng:</strong> P.{selectedViolation?.roomNumber} ({selectedViolation?.blockName})</div>
-                        <div>
-                          <strong>Hạn nộp khiếu nại (24h):</strong>{' '}
-                          <span style={{ color: '#0284C7' }}>Không áp dụng</span>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
             {/* Lý do / Nội dung đơn */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <label style={{ fontSize: '13px', fontWeight: 700, color: '#1E293B' }}>
-                  Lý do & Nội dung yêu cầu <span style={{ color: '#DC2626' }}>*</span>
+                <label htmlFor="req-content-textarea" style={{ fontSize: '13px', fontWeight: 700, color: '#1E293B' }}>
+                  Lý do &amp; Nội dung yêu cầu <span style={{ color: '#DC2626' }}>*</span>
                 </label>
                 <span
                   style={{
@@ -861,51 +727,49 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                   {fileError}
                 </div>
               )}
-              {files.length > 0 && (
+              {filePreviews.length > 0 && (
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: 10 }}>
-                  {files.map((f, idx) => {
-                    const thumbUrl = URL.createObjectURL(f);
-                    return (
-                      <div key={idx} style={{ position: 'relative', width: 76, height: 76, borderRadius: '8px', overflow: 'hidden', border: '1px solid #CBD5E1', backgroundColor: '#F8FAFC' }}>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewImageUrl(thumbUrl)}
-                          aria-label={`Phóng to ảnh đính kèm: ${f.name}`}
-                          title={`Bấm để xem ảnh: ${f.name}`}
-                          style={{ width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'block' }}
-                        >
-                          <img
-                            src={thumbUrl}
-                            alt={f.name}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFile(idx)}
-                          style={{
-                            position: 'absolute',
-                            top: 2,
-                            right: 2,
-                            width: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            border: 'none',
-                            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                            color: '#FFFFFF',
-                            cursor: 'pointer',
-                            fontSize: '11px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                          title="Xóa ảnh"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    );
-                  })}
+                  {filePreviews.map(({ file: f, url: thumbUrl }, idx) => (
+                    <div key={`${f.name}-${f.size}-${idx}`} style={{ position: 'relative', width: 76, height: 76, borderRadius: '8px', overflow: 'hidden', border: '1px solid #CBD5E1', backgroundColor: '#F8FAFC' }}>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImageUrl(thumbUrl)}
+                        aria-label={`Phóng to ảnh đính kèm: ${f.name}`}
+                        title={`Bấm để xem ảnh: ${f.name}`}
+                        style={{ width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'block' }}
+                      >
+                        <img
+                          src={thumbUrl}
+                          alt={f.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFile(idx)}
+                        aria-label={`Xóa ảnh đính kèm: ${f.name}`}
+                        style={{
+                          position: 'absolute',
+                          top: 2,
+                          right: 2,
+                          width: 24,
+                          height: 24,
+                          borderRadius: '50%',
+                          border: 'none',
+                          backgroundColor: 'rgba(15, 23, 42, 0.78)',
+                          color: '#FFFFFF',
+                          cursor: 'pointer',
+                          fontSize: '11px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                        title="Xóa ảnh"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -945,7 +809,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                 }
                 style={{
                   padding: '10px 24px',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '6px',

@@ -169,6 +169,7 @@ export function App() {
   const resetPortalTabs = () => {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('fud_guardTab');
+      localStorage.removeItem('fud_managerTab');
       localStorage.removeItem('fud_studentTab');
     }
     setPortalTabs({
@@ -423,7 +424,7 @@ export function App() {
           role="alert"
           style={{
             background: '#F0F9FF',
-            borderBottom: '1px solid #FDBA74',
+            borderBottom: '1px solid #7DD3FC',
             color: '#0369A1',
             padding: '12px 24px',
             display: 'flex',
@@ -440,7 +441,7 @@ export function App() {
               type="button"
               onClick={() => setIsLoginOpen(true)}
               style={{
-                background: '#1DA1F2',
+                background: '#0369A1',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '6px',
@@ -457,7 +458,7 @@ export function App() {
               style={{
                 background: 'transparent',
                 color: '#0369A1',
-                border: '1px solid #FDBA74',
+                border: '1px solid #7DD3FC',
                 borderRadius: '6px',
                 padding: '6px 12px',
                 cursor: 'pointer',

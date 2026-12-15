@@ -5,6 +5,17 @@ import type {
   SaveSchedulePayload,
 } from '../../../types/management';
 import { termManagementApi } from '../../../services/api';
+import {
+  AlertTriangleIcon,
+  CalendarIcon,
+  CheckIcon,
+  CheckSquareIcon,
+  CloseIcon,
+  EditIcon,
+  LayersIcon,
+  SearchIcon,
+  TrashIcon,
+} from '../../../components/Icons';
 import { TermFormModal } from './TermFormModal';
 import { DeleteTermModal } from './DeleteTermModal';
 
@@ -156,11 +167,16 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
     <div className="term-management-container">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="term-toast-alert">
-          <span className="toast-icon">✨</span>
+        <div className="term-toast-alert" role="status" aria-live="polite">
+          <span className="toast-icon" aria-hidden="true"><CheckIcon size={16} color="#047857" /></span>
           <span className="toast-text">{toastMessage}</span>
-          <button type="button" className="toast-close-btn" onClick={() => setToastMessage(null)}>
-            ✕
+          <button
+            type="button"
+            className="toast-close-btn"
+            aria-label="Đóng thông báo"
+            onClick={() => setToastMessage(null)}
+          >
+            <CloseIcon size={14} />
           </button>
         </div>
       )}
@@ -188,10 +204,23 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
         </button>
       </div>
 
+      {/* Quy trình thiết lập đầu kỳ */}
+      <div className="manager-workflow-guide" role="region" aria-label="Quy trình thiết lập học kỳ">
+        <span className="manager-workflow-step"><span className="manager-workflow-num">1</span> Tạo học kỳ</span>
+        <span className="manager-workflow-sep" aria-hidden="true">→</span>
+        <span className="manager-workflow-step"><span className="manager-workflow-num">2</span> Công bố bảng giá</span>
+        <span className="manager-workflow-sep" aria-hidden="true">→</span>
+        <span className="manager-workflow-step"><span className="manager-workflow-num">3</span> Mở đợt Giữ phòng</span>
+        <span className="manager-workflow-sep" aria-hidden="true">→</span>
+        <span className="manager-workflow-step"><span className="manager-workflow-num">4</span> Mở đợt Đăng ký mới</span>
+      </div>
+
       {/* KPI Stat Cards */}
       <div className="term-kpi-grid">
         <div className="kpi-card card-blue">
-          <div className="kpi-icon-wrap"></div>
+          <div className="kpi-icon-wrap" aria-hidden="true" style={{ color: '#0369A1' }}>
+            <CalendarIcon size={22} />
+          </div>
           <div className="kpi-content">
             <span className="kpi-label">Học kỳ đang diễn ra</span>
             <div className="kpi-value">
@@ -206,7 +235,9 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
         </div>
 
         <div className="kpi-card card-emerald">
-          <div className="kpi-icon-wrap"></div>
+          <div className="kpi-icon-wrap" aria-hidden="true" style={{ color: '#047857' }}>
+            <CheckSquareIcon size={22} />
+          </div>
           <div className="kpi-content">
             <span className="kpi-label">Đợt đăng ký phòng hiện tại</span>
             <div className="kpi-value">
@@ -230,7 +261,9 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
         </div>
 
         <div className="kpi-card card-purple">
-          <div className="kpi-icon-wrap"></div>
+          <div className="kpi-icon-wrap" aria-hidden="true" style={{ color: '#6D28D9' }}>
+            <LayersIcon size={22} />
+          </div>
           <div className="kpi-content">
             <span className="kpi-label">Tổng số học kỳ</span>
             <div className="kpi-value">{terms.length} học kỳ</div>
@@ -242,9 +275,10 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
       {/* Filters and search */}
       <div className="term-controls-bar">
         <div className="search-input-wrap">
-          <span className="search-icon"></span>
+          <span className="search-icon" aria-hidden="true"><SearchIcon size={15} /></span>
           <input
             type="text"
+            aria-label="Tìm học kỳ theo tên hoặc năm học"
             className="search-input-field"
             placeholder="Tìm theo tên học kỳ, năm học (ví dụ: Fall, 2026-2027)..."
             value={searchQuery}
@@ -254,9 +288,10 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
             <button
               type="button"
               className="search-clear-btn"
+              aria-label="Xóa từ khóa tìm kiếm"
               onClick={() => setSearchQuery('')}
             >
-              ✕
+              <CloseIcon size={12} />
             </button>
           )}
         </div>
@@ -301,7 +336,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
         </div>
       ) : error ? (
         <div className="term-error-box">
-          <span className="error-icon"></span>
+          <span className="error-icon" aria-hidden="true" style={{ color: '#DC2626' }}><AlertTriangleIcon size={22} /></span>
           <p>{error}</p>
           <button type="button" className="btn-retry" onClick={loadTerms}>
             Thử lại
@@ -309,7 +344,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
         </div>
       ) : filteredTerms.length === 0 ? (
         <div className="term-empty-state">
-          <div className="empty-icon"></div>
+          <div className="empty-icon" aria-hidden="true" style={{ color: '#64748B' }}><CalendarIcon size={28} /></div>
           <h3>Không tìm thấy học kỳ nào</h3>
           <p>
             {searchQuery || statusFilter !== 'All'
@@ -335,11 +370,11 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
           <table className="term-custom-table">
             <thead>
               <tr>
-                <th style={{ width: '25%' }}>Học kỳ & Năm học</th>
-                <th style={{ width: '23%' }}>Thời gian học kỳ</th>
-                <th style={{ width: '22%' }}>Giai đoạn 1: Giữ phòng cũ</th>
-                <th style={{ width: '22%' }}>Giai đoạn 2: Đăng ký mới</th>
-                <th style={{ width: '8%', textAlign: 'center' }}>Thao tác</th>
+                <th scope="col" style={{ width: '25%' }}>Học kỳ & Năm học</th>
+                <th scope="col" style={{ width: '23%' }}>Thời gian học kỳ</th>
+                <th scope="col" style={{ width: '22%' }}>Giai đoạn 1: Giữ phòng cũ</th>
+                <th scope="col" style={{ width: '22%' }}>Giai đoạn 2: Đăng ký mới</th>
+                <th scope="col" style={{ width: '8%', textAlign: 'center' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -366,9 +401,11 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
 
                   {/* Cột 3: Đợt Giữ phòng cũ */}
                   <td>
-                    <div
+                    <button
+                      type="button"
                       className="period-cell-content"
-                      style={{ cursor: 'pointer' }}
+                      style={{ cursor: 'pointer', background: 'transparent', border: 'none', padding: 0, textAlign: 'left', width: '100%', font: 'inherit' }}
+                      aria-label={`Cấu hình đợt giữ phòng cũ cho ${term.displayName}`}
                       title="Bấm để cấu hình đợt Giữ phòng cũ (Keeping)"
                       onClick={() => {
                         setEditingTerm(term);
@@ -382,14 +419,16 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                           {formatDateVi(term.keepingPeriod.startDate)} — {formatDateVi(term.keepingPeriod.endDate)}
                         </span>
                       )}
-                    </div>
+                    </button>
                   </td>
 
                   {/* Cột 5: Đợt Đăng ký mới */}
                   <td>
-                    <div
+                    <button
+                      type="button"
                       className="period-cell-content"
-                      style={{ cursor: 'pointer' }}
+                      style={{ cursor: 'pointer', background: 'transparent', border: 'none', padding: 0, textAlign: 'left', width: '100%', font: 'inherit' }}
+                      aria-label={`Cấu hình đợt đăng ký mới cho ${term.displayName}`}
                       title="Bấm để cấu hình đợt Đăng ký mới (Booking)"
                       onClick={() => {
                         setEditingTerm(term);
@@ -403,7 +442,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                           {formatDateVi(term.bookingPeriod.startDate)} — {formatDateVi(term.bookingPeriod.endDate)}
                         </span>
                       )}
-                    </div>
+                    </button>
                   </td>
 
                   {/* Cột 6: Thao tác (Đã gộp ⏱ và  thành 1 nút Chỉnh sửa duy nhất) */}
@@ -412,6 +451,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                       <button
                         type="button"
                         className="action-icon-btn btn-edit"
+                        aria-label={`Chỉnh sửa học kỳ ${term.displayName}`}
                         title="Chỉnh sửa thông tin học kỳ & Cấu hình lịch trình đăng ký"
                         onClick={() => {
                           setEditingTerm(term);
@@ -419,12 +459,13 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                           setIsFormOpen(true);
                         }}
                       >
-                        ✏️
+                        <EditIcon size={15} />
                       </button>
 
                       <button
                         type="button"
                         className={`action-icon-btn btn-delete ${term.hasDependentData ? 'disabled' : ''}`}
+                        aria-label={`Xóa học kỳ ${term.displayName}`}
                         title={
                           term.hasDependentData
                             ? 'Không thể xóa kỳ đã có dữ liệu sinh viên cư trú/đăng ký'
@@ -435,7 +476,7 @@ export const TermManagement: React.FC<TermManagementProps> = ({ onGoToPricing })
                           setIsDeleteOpen(true);
                         }}
                       >
-                        🗑️
+                        <TrashIcon size={15} />
                       </button>
                     </div>
                   </td>

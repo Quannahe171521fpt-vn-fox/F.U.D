@@ -221,8 +221,24 @@ namespace FUD.DTOs.Requests
         public List<BedTransferMeterReadingDto> MeterReadings { get; set; } = new();
     }
 
+    public class VerifyStudentInspectionConfirmationDto
+    {
+        public string Password { get; set; } = string.Empty;
+    }
+
+    public class StudentInspectionConfirmationResponseDto
+    {
+        public bool Verified { get; set; }
+        public string ConfirmationToken { get; set; } = string.Empty;
+        public DateTime ExpiresAtUtc { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string StudentCode { get; set; } = string.Empty;
+    }
+
     public class SubmitTransferInspectionDto
     {
+        public bool GuardConfirmed { get; set; }
+        public string? StudentConfirmationToken { get; set; }
         public decimal CurrentElectricityReading { get; set; }
         public decimal CurrentWaterReading { get; set; }
         public string? ElectricityEvidenceImageUrl { get; set; }
@@ -373,6 +389,8 @@ namespace FUD.DTOs.Requests
     public class SubmitCheckoutInspectionDto
     {
         public bool BelongingsCleared { get; set; }
+        public bool GuardConfirmed { get; set; }
+        public string? StudentConfirmationToken { get; set; }
         public bool WitnessConfirmed { get; set; } = true;
         public decimal CurrentElectricityReading { get; set; }
         public decimal CurrentWaterReading { get; set; }

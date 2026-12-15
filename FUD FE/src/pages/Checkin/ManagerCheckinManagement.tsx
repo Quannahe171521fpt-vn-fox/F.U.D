@@ -6,7 +6,10 @@ import {
   type RoomItem,
   type CheckinHandoverDetail,
 } from '../../services/api';
+import { Pagination } from '../../components/Pagination';
+import { usePopup } from '../../components/PopupDialog';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/checkin.css';
 import '../../styles/violation.css';
 
@@ -19,6 +22,7 @@ const CONDITION_LABELS: Record<'Good' | 'Damaged' | 'Missing', string> = {
 type FilterStage = 'all' | 'troubleshooting' | 'check-record' | 'completed';
 
 export const ManagerCheckinManagement: React.FC = () => {
+  const { showConfirm, popup } = usePopup();
   const [blocks, setBlocks] = useState<BlockItem[]>([]);
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [selectedBlockId, setSelectedBlockId] = useState<string>('');
@@ -33,8 +37,13 @@ export const ManagerCheckinManagement: React.FC = () => {
 
   const [loading, setLoading] = useState<boolean>(false);
   const [processingId, setProcessingId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkProcessing, setBulkProcessing] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [successMsg, setSuccessMsg] = useState<string>('');
+  const CHECKIN_PAGE_SIZE = 10;
+  const detailModalRef = useModalA11y(Boolean(viewingHandover), () => setViewingHandover(null), processingId === null);
 
   useEffect(() => {
     facilityCommonApi
@@ -106,11 +115,11 @@ export const ManagerCheckinManagement: React.FC = () => {
       }
       setManagerNote('');
       setSuccessMsg(
-        `Đã hoàn tất Troubleshooting cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName}). Biên bản đã chuyển cho Bảo vệ xác nhận hoàn tất Check-in!`
+        `Đã hoàn tất xử lý sự cố thiết bị cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName}). Biên bản đã chuyển cho Bảo vệ xác nhận nhận phòng.`
       );
       window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Lỗi khi xử lý sự cố thiết bị (Troubleshooting).');
+      setErrorMsg(err?.message || 'Lỗi khi xử lý sự cố thiết bị.');
     } finally {
       setProcessingId(null);
     }
@@ -122,7 +131,7 @@ export const ManagerCheckinManagement: React.FC = () => {
       setErrorMsg('');
       setSuccessMsg('');
       const updated = await checkinApi.managerCheckRecord(handover.id, {
-        note: managerNote.trim() || 'Ban Quản lý đã kiểm tra và duyệt lưu hồ sơ biên bản Check-in.',
+        note: managerNote.trim() || 'Ban Quản lý đã kiểm tra và duyệt lưu hồ sơ biên bản nhận phòng.',
       });
       setList(prev => prev.map(h => (h.id === handover.id ? updated : h)));
       if (viewingHandover?.id === handover.id) {
@@ -130,11 +139,11 @@ export const ManagerCheckinManagement: React.FC = () => {
       }
       setManagerNote('');
       setSuccessMsg(
-        `Đã hoàn tất kiểm tra hồ sơ (Check record -> End) cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName})!`
+        `Đã hoàn tất hậu kiểm hồ sơ cho biên bản #BB-${String(handover.id).padStart(4, '0')} (${handover.studentName}).`
       );
       window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Lỗi khi kiểm tra chốt hồ sơ biên bản (Check record).');
+      setErrorMsg(err?.message || 'Lỗi khi hậu kiểm chốt hồ sơ biên bản.');
     } finally {
       setProcessingId(null);
     }
@@ -159,16 +168,81 @@ export const ManagerCheckinManagement: React.FC = () => {
   const checkRecordCount = list.filter(
     h => h.workflowStage === 'PendingManagerCheckRecord' || (h.status === 'Completed' && !h.managerReviewedTime)
   ).length;
+  const paginatedList = filteredList.slice((currentPage - 1) * CHECKIN_PAGE_SIZE, currentPage * CHECKIN_PAGE_SIZE);
+  const selectableOnPage = paginatedList.filter(
+    h => h.workflowStage === 'PendingManagerCheckRecord' || (h.status === 'Completed' && !h.managerReviewedTime)
+  );
+  const allPageSelected =
+    selectableOnPage.length > 0 && selectableOnPage.every(h => selectedIds.includes(h.id));
+
+  const toggleSelectAllPage = () => {
+    if (allPageSelected) {
+      const pageSet = new Set(selectableOnPage.map(h => h.id));
+      setSelectedIds(prev => prev.filter(id => !pageSet.has(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...selectableOnPage.map(h => h.id)])));
+    }
+  };
+
+  const toggleSelectOne = (id: number) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkCheckRecord = async () => {
+    if (selectedIds.length === 0) return;
+    const ok = await showConfirm(
+      `Bạn có chắc chắn muốn xác nhận hoàn tất hậu kiểm hồ sơ cho ${selectedIds.length} biên bản đã chọn?`,
+      { title: 'Xác nhận hồ sơ hàng loạt', confirmText: `Xác nhận ${selectedIds.length} biên bản`, variant: 'success' }
+    );
+    if (!ok) return;
+
+    setBulkProcessing(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    let succeeded = 0;
+    const failedIds: number[] = [];
+    for (const id of selectedIds) {
+      try {
+        const updated = await checkinApi.managerCheckRecord(id, {
+          note: 'Ban Quản lý đã kiểm tra và duyệt lưu hồ sơ biên bản nhận phòng.',
+        });
+        setList(prev => prev.map(h => (h.id === id ? updated : h)));
+        succeeded++;
+      } catch {
+        failedIds.push(id);
+      }
+    }
+    setSelectedIds(failedIds);
+    window.dispatchEvent(new Event('UDM:badges-updated'));
+    if (succeeded > 0) {
+      setSuccessMsg(`Đã xác nhận lưu hồ sơ cho ${succeeded} biên bản nhận phòng.`);
+    }
+    if (failedIds.length > 0) {
+      setErrorMsg(`Có ${failedIds.length} biên bản chưa thể xác nhận (${failedIds.map(id => `#BB-${String(id).padStart(4, '0')}`).join(', ')}).`);
+    }
+    setBulkProcessing(false);
+  };
 
   return (
     <div className="checkin-page-wrapper">
+      {popup}
       <div className="checkin-header no-print">
         <div>
-          <h1>Quản lý & Hậu kiểm Biên bản Check-in</h1>
+          <h1>Quản lý & Hậu kiểm Biên bản nhận phòng</h1>
           <p>
-            Xử lý sự cố thiết bị khi nhận phòng (Troubleshooting) và kiểm tra chốt hồ sơ biên bản bàn giao (Check record)
+            Xử lý sự cố thiết bị khi nhận phòng và kiểm tra chốt hồ sơ biên bản bàn giao
           </p>
         </div>
+      </div>
+
+      <div className="manager-workflow-guide no-print" role="region" aria-label="Quy trình hậu kiểm biên bản nhận phòng">
+        <span className="manager-workflow-step"><span className="manager-workflow-num">1</span> Bảo vệ lập biên bản</span>
+        <span className="manager-workflow-sep" aria-hidden="true">→</span>
+        <span className="manager-workflow-step"><span className="manager-workflow-num">2</span> Ban Quản lý xử lý sự cố (nếu có)</span>
+        <span className="manager-workflow-sep" aria-hidden="true">→</span>
+        <span className="manager-workflow-step"><span className="manager-workflow-num">3</span> Bảo vệ xác nhận nhận phòng</span>
+        <span className="manager-workflow-sep" aria-hidden="true">→</span>
+        <span className="manager-workflow-step"><span className="manager-workflow-num">4</span> Ban Quản lý hậu kiểm hồ sơ</span>
       </div>
 
       {errorMsg && <div className="violation-alert violation-alert-error no-print">{errorMsg}</div>}
@@ -179,37 +253,38 @@ export const ManagerCheckinManagement: React.FC = () => {
           <button
             type="button"
             className={stageFilter === 'all' ? 'btn-submit' : 'btn-secondary'}
-            onClick={() => setStageFilter('all')}
+            onClick={() => { setStageFilter('all'); setCurrentPage(1); }}
           >
             Tất cả ({list.length})
           </button>
           <button
             type="button"
             className={stageFilter === 'troubleshooting' ? 'btn-submit' : 'btn-secondary'}
-            onClick={() => setStageFilter('troubleshooting')}
+            onClick={() => { setStageFilter('troubleshooting'); setCurrentPage(1); }}
           >
-            🔧 Cần Troubleshooting ({troubleshootingCount})
+            Cần xử lý sự cố ({troubleshootingCount})
           </button>
           <button
             type="button"
             className={stageFilter === 'check-record' ? 'btn-submit' : 'btn-secondary'}
-            onClick={() => setStageFilter('check-record')}
+            onClick={() => { setStageFilter('check-record'); setCurrentPage(1); }}
           >
-            📋 Chờ Check Record ({checkRecordCount})
+            Chờ hậu kiểm hồ sơ ({checkRecordCount})
           </button>
           <button
             type="button"
             className={stageFilter === 'completed' ? 'btn-submit' : 'btn-secondary'}
-            onClick={() => setStageFilter('completed')}
+            onClick={() => { setStageFilter('completed'); setCurrentPage(1); }}
           >
-            ✓ Đã hoàn tất
+            Đã hoàn tất
           </button>
         </div>
 
         <div className="checkin-filter-row">
           <div>
-            <label className="violation-label">Block</label>
+            <label htmlFor="checkin-filter-block" className="violation-label">Block</label>
             <select
+              id="checkin-filter-block"
               className="violation-select"
               value={selectedBlockId}
               onChange={e => setSelectedBlockId(e.target.value)}
@@ -224,8 +299,9 @@ export const ManagerCheckinManagement: React.FC = () => {
           </div>
 
           <div>
-            <label className="violation-label">Phòng</label>
+            <label htmlFor="checkin-filter-room" className="violation-label">Phòng</label>
             <select
+              id="checkin-filter-room"
               className="violation-select"
               value={selectedRoomId}
               onChange={e => setSelectedRoomId(e.target.value)}
@@ -241,8 +317,9 @@ export const ManagerCheckinManagement: React.FC = () => {
           </div>
 
           <div>
-            <label className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
+            <label htmlFor="checkin-filter-search" className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
             <input
+              id="checkin-filter-search"
               type="text"
               className="violation-input"
               placeholder="VD: SE170002, Hoàng Nữ Sinh, 202..."
@@ -257,33 +334,52 @@ export const ManagerCheckinManagement: React.FC = () => {
             />
           </div>
 
-          <button type="button" className="btn-secondary" onClick={() => void loadData(true)}>
+          <button type="button" className="btn-secondary" onClick={() => { setCurrentPage(1); void loadData(true); }}>
             {loading ? 'Đang tải...' : 'Tìm kiếm'}
           </button>
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              className="btn-submit"
+              disabled={bulkProcessing}
+              onClick={() => void handleBulkCheckRecord()}
+            >
+              {bulkProcessing ? 'Đang xác nhận...' : `Xác nhận hồ sơ đã chọn (${selectedIds.length})`}
+            </button>
+          )}
         </div>
 
         <div className="checkin-pending-table-wrap" style={{ marginTop: 16 }}>
           <table className="checkin-pending-table">
             <thead>
               <tr>
-                <th>Mã BB</th>
-                <th>MSSV</th>
-                <th>Họ tên sinh viên</th>
-                <th>Block / Phòng / Giường</th>
-                <th>Bảo vệ lập</th>
-                <th>Trạng thái luồng Check-in</th>
-                <th style={{ textAlign: 'right' }}>Thao tác Quản lý</th>
+                <th scope="col" style={{ width: 40, textAlign: 'center' }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả biên bản chờ hậu kiểm trên trang"
+                    checked={allPageSelected}
+                    disabled={selectableOnPage.length === 0}
+                    onChange={toggleSelectAllPage}
+                  />
+                </th>
+                <th scope="col">Mã BB</th>
+                <th scope="col">MSSV</th>
+                <th scope="col">Họ tên sinh viên</th>
+                <th scope="col">Block / Phòng / Giường</th>
+                <th scope="col">Bảo vệ lập</th>
+                <th scope="col">Trạng thái bàn giao</th>
+                <th scope="col" style={{ textAlign: 'right' }}>Thao tác Quản lý</th>
               </tr>
             </thead>
             <tbody>
-              {filteredList.length === 0 ? (
+              {paginatedList.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: '#64748b', padding: '18px' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: '#64748b', padding: '18px' }}>
                     Không có biên bản bàn giao Check-in nào theo bộ lọc hiện tại.
                   </td>
                 </tr>
               ) : (
-                filteredList.map(h => {
+                paginatedList.map(h => {
                   const isTroubleshooting =
                     h.workflowStage === 'PendingManagerTroubleshooting' || h.status === 'Draft';
                   const isCheckRecord =
@@ -293,12 +389,30 @@ export const ManagerCheckinManagement: React.FC = () => {
                   return (
                     <tr
                       key={h.id}
+                      tabIndex={0}
                       onClick={() => {
                         setViewingHandover(h);
                         setManagerNote(h.managerNote || '');
                       }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setViewingHandover(h);
+                          setManagerNote(h.managerNote || '');
+                        }
+                      }}
                       style={{ cursor: 'pointer' }}
                     >
+                      <td style={{ textAlign: 'center' }} onClick={e => e.stopPropagation()}>
+                        {isCheckRecord ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn biên bản #BB-${String(h.id).padStart(4, '0')}`}
+                            checked={selectedIds.includes(h.id)}
+                            onChange={() => toggleSelectOne(h.id)}
+                          />
+                        ) : null}
+                      </td>
                       <td style={{ fontWeight: 700 }}>#BB-{String(h.id).padStart(4, '0')}</td>
                       <td style={{ fontWeight: 600 }}>{h.studentCode}</td>
                       <td>{h.studentName}</td>
@@ -308,64 +422,68 @@ export const ManagerCheckinManagement: React.FC = () => {
                       <td>{h.guardName}</td>
                       <td>
                         {isTroubleshooting ? (
-                          <span className="checkin-status-badge" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>
-                            🔧 Cần Troubleshooting (Thiết bị hỏng/thiếu)
+                          <span className="checkin-status-badge" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>
+                            Cần xử lý sự cố (Thiết bị hỏng/thiếu)
                           </span>
                         ) : h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance' ? (
-                          <span className="checkin-status-badge" style={{ backgroundColor: '#E0E7FF', color: '#4338CA' }}>
-                            🛡️ Chờ Bảo vệ Confirm Check-in
+                          <span className="checkin-status-badge" style={{ backgroundColor: '#E0E7FF', color: '#3730A3' }}>
+                            Chờ Bảo vệ xác nhận nhận phòng
                           </span>
                         ) : isCheckRecord ? (
-                          <span className="checkin-status-badge" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>
-                            📋 Đã lưu (Bed Occupied) - Chờ QL Check Record
+                          <span className="checkin-status-badge" style={{ backgroundColor: '#FCE7F3', color: '#9D174D' }}>
+                            Đã nhận giường — Chờ QL hậu kiểm hồ sơ
                           </span>
                         ) : (
                           <span className="checkin-status-badge completed">
-                            ✓ Hoàn tất (Đã Check Record)
+                            Hoàn tất hậu kiểm
                           </span>
                         )}
                       </td>
-                      <td style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                        {isTroubleshooting && (
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="cell-actions">
+                          {isTroubleshooting && (
+                            <button
+                              type="button"
+                              className="btn-submit"
+                              style={{ padding: '5px 12px', fontSize: 12, backgroundColor: '#0369A1' }}
+                              disabled={processingId === h.id}
+                              onClick={e => {
+                                e.stopPropagation();
+                                setViewingHandover(h);
+                                setManagerNote(h.managerNote || '');
+                              }}
+                            >
+                              Xem &amp; Xử lý sự cố
+                            </button>
+                          )}
+                          {isCheckRecord && (
+                            <button
+                              type="button"
+                              className="btn-submit"
+                              style={{ padding: '5px 12px', fontSize: 12, backgroundColor: '#15803D' }}
+                              disabled={processingId === h.id}
+                              onClick={e => {
+                                e.stopPropagation();
+                                setViewingHandover(h);
+                                setManagerNote(h.managerNote || '');
+                              }}
+                            >
+                              Kiểm tra &amp; Chốt hồ sơ
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="btn-submit"
-                            style={{ padding: '5px 12px', fontSize: 12, backgroundColor: '#1DA1F2' }}
-                            disabled={processingId === h.id}
+                            className="btn-secondary"
+                            style={{ padding: '5px 12px', fontSize: 12 }}
                             onClick={e => {
                               e.stopPropagation();
-                              handleTroubleshoot(h);
+                              setViewingHandover(h);
+                              setManagerNote(h.managerNote || '');
                             }}
                           >
-                            {processingId === h.id ? 'Đang xử lý...' : '🔧 Troubleshooting'}
+                            Chi tiết
                           </button>
-                        )}
-                        {isCheckRecord && (
-                          <button
-                            type="button"
-                            className="btn-submit"
-                            style={{ padding: '5px 12px', fontSize: 12, backgroundColor: '#16A34A' }}
-                            disabled={processingId === h.id}
-                            onClick={e => {
-                              e.stopPropagation();
-                              handleCheckRecord(h);
-                            }}
-                          >
-                            {processingId === h.id ? 'Đang duyệt...' : '✓ Check Record'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '5px 12px', fontSize: 12 }}
-                          onClick={e => {
-                            e.stopPropagation();
-                            setViewingHandover(h);
-                            setManagerNote(h.managerNote || '');
-                          }}
-                        >
-                          Chi tiết
-                        </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -374,11 +492,30 @@ export const ManagerCheckinManagement: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {filteredList.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredList.length}
+              pageSize={CHECKIN_PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemName="biên bản"
+            />
+          </div>
+        )}
       </div>
 
       {viewingHandover && (
         <div className="checkin-modal-overlay" onClick={() => setViewingHandover(null)}>
-          <div className="checkin-modal-content" onClick={e => e.stopPropagation()}>
+          <div
+            ref={detailModalRef}
+            className="checkin-modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Biên bản nhận phòng #BB-${String(viewingHandover.id).padStart(4, '0')}`}
+            tabIndex={-1}
+            onClick={e => e.stopPropagation()}
+          >
             <div className="checkin-modal-header no-print">
               <div>
                 <h2 className="checkin-modal-title">
@@ -415,10 +552,10 @@ export const ManagerCheckinManagement: React.FC = () => {
                 <table className="UDM-equip-table">
                   <thead>
                     <tr>
-                      <th style={{ width: 45 }}>TT</th>
-                      <th>Thiết bị</th>
-                      <th style={{ width: 140 }}>Tình trạng</th>
-                      <th>Ghi chú</th>
+                      <th scope="col" style={{ width: 45 }}>TT</th>
+                      <th scope="col">Thiết bị</th>
+                      <th scope="col" style={{ width: 140 }}>Tình trạng</th>
+                      <th scope="col">Ghi chú</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -441,8 +578,9 @@ export const ManagerCheckinManagement: React.FC = () => {
                 </table>
 
                 <div style={{ marginTop: 12 }}>
-                  <label className="violation-label">Ghi chú xử lý của Ban Quản lý (Troubleshooting / Check record)</label>
+                  <label htmlFor="checkin-manager-note" className="violation-label">Ghi chú xử lý của Ban Quản lý</label>
                   <input
+                    id="checkin-manager-note"
                     type="text"
                     className="violation-input"
                     value={managerNote}
@@ -474,13 +612,13 @@ export const ManagerCheckinManagement: React.FC = () => {
                 <button
                   type="button"
                   className="btn-submit"
-                  style={{ backgroundColor: '#1DA1F2' }}
+                  style={{ backgroundColor: '#0369A1' }}
                   disabled={processingId === viewingHandover.id}
                   onClick={() => handleTroubleshoot(viewingHandover)}
                 >
                   {processingId === viewingHandover.id
                     ? 'Đang xử lý...'
-                    : '🔧 Hoàn tất Troubleshooting -> Chuyển Bảo vệ Confirm'}
+                    : 'Hoàn tất xử lý sự cố → Chuyển Bảo vệ xác nhận'}
                 </button>
               )}
               {(viewingHandover.workflowStage === 'PendingManagerCheckRecord' ||
@@ -488,11 +626,11 @@ export const ManagerCheckinManagement: React.FC = () => {
                 <button
                   type="button"
                   className="btn-submit"
-                  style={{ backgroundColor: '#16A34A' }}
+                  style={{ backgroundColor: '#15803D' }}
                   disabled={processingId === viewingHandover.id}
                   onClick={() => handleCheckRecord(viewingHandover)}
                 >
-                  {processingId === viewingHandover.id ? 'Đang duyệt...' : '✓ Xác nhận Check Record (Kết thúc)'}
+                  {processingId === viewingHandover.id ? 'Đang duyệt...' : 'Xác nhận hoàn tất hậu kiểm hồ sơ'}
                 </button>
               )}
             </div>

@@ -100,7 +100,7 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
                   border: '1px solid #BAE6FD',
                   borderRadius: '6px',
                   padding: '5px 10px',
-                  color: '#0284C7',
+                  color: '#0369A1',
                   fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',

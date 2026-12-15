@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FUD.DTOs.Requests;
+using FUD.Infrastructure.Auth;
 using FUD.Infrastructure.Email;
 using FUD.Infrastructure.Storage;
 using FUD.Models;
@@ -24,6 +25,7 @@ namespace FUD.Services.Requests
         private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
         private readonly IMemoryCache? _cache;
         private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
+        private readonly IPasswordHasher _passwordHasher;
 
         private static string Enc(string? v) => System.Net.WebUtility.HtmlEncode(v ?? string.Empty);
 
@@ -38,7 +40,8 @@ namespace FUD.Services.Requests
             IInAppNotificationService? inAppNotificationService = null,
             Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
             IMemoryCache? cache = null,
-            INotificationRealtimeDispatcher? realtimeDispatcher = null)
+            INotificationRealtimeDispatcher? realtimeDispatcher = null,
+            IPasswordHasher? passwordHasher = null)
         {
             _requestRepo = requestRepo;
             _violationRepo = violationRepo;
@@ -48,6 +51,7 @@ namespace FUD.Services.Requests
             _configuration = configuration;
             _cache = cache;
             _realtimeDispatcher = realtimeDispatcher;
+            _passwordHasher = passwordHasher ?? new PasswordHasher();
         }
 
         public async Task<List<RequestItemDto>> GetAllRequestsAsync(string? requestType = null, string? status = null)
@@ -430,6 +434,80 @@ namespace FUD.Services.Requests
             }).ToList();
         }
 
+        public async Task<StudentInspectionConfirmationResponseDto> VerifyStudentInspectionConfirmationAsync(
+            int requestId,
+            int guardUserId,
+            string password)
+        {
+            if (string.IsNullOrWhiteSpace(password))
+                throw new ArgumentException("Vui lòng nhập mật khẩu của sinh viên để xác nhận.");
+
+            var req = await _requestRepo.GetRequestByIdAsync(requestId);
+            if (req == null)
+                throw new KeyNotFoundException("Không tìm thấy đơn yêu cầu.");
+
+            if (req.RequestType == "BedTransfer" && req.BedTransferRequest != null)
+            {
+                if (req.Status != "Approved")
+                    throw new InvalidOperationException("Chỉ có thể xác nhận khi đơn chuyển giường đã được Quản lý duyệt Bước 1 (Approved).");
+
+                var bt = req.BedTransferRequest;
+                if (bt.AssignedGuardId != guardUserId)
+                    throw new InvalidOperationException("Bạn không phải Bảo vệ được phân công kiểm tra đơn chuyển giường này.");
+
+                if (req.Handover != null || (bt.MeterReadings != null && bt.MeterReadings.Count > 0))
+                    throw new InvalidOperationException("Đơn chuyển giường này đã được kiểm tra và lập biên bản bàn giao trước đó.");
+            }
+            else if (req.RequestType == "Checkout" && req.CheckoutRequest != null)
+            {
+                if (req.Status != "Pending" && req.Status != "Approved")
+                    throw new InvalidOperationException("Chỉ có thể xác nhận khi đơn trả phòng đang chờ xử lý (Pending) hoặc đã duyệt Bước 1 (Approved).");
+
+                var co = req.CheckoutRequest;
+                if (co.AssignedGuardId.HasValue && co.AssignedGuardId != guardUserId)
+                    throw new InvalidOperationException("Bạn không phải Bảo vệ được phân công kiểm tra đơn trả phòng này.");
+
+                if (!co.AssignedGuardId.HasValue)
+                {
+                    var guard = await _requestRepo.GetGuardByUserIdAsync(guardUserId);
+                    var roomDormId = co.Residency?.Bed?.Room?.Block?.DormId ?? 0;
+                    if (guard == null || (roomDormId > 0 && guard.DormId != roomDormId))
+                        throw new InvalidOperationException("Bạn không phải Bảo vệ phụ trách tòa KTX của đơn trả phòng này.");
+                }
+
+                if (req.Handover != null || (co.MeterReadings != null && co.MeterReadings.Count > 0))
+                    throw new InvalidOperationException("Đơn trả phòng này đã được kiểm tra và lập biên bản bàn giao trước đó.");
+            }
+            else
+            {
+                throw new InvalidOperationException("Đơn yêu cầu không hỗ trợ xác nhận kiểm tra.");
+            }
+
+            var studentUser = req.Student?.User;
+            InspectionConfirmationTokenHelper.VerifyStudentPasswordOrThrow(
+                password,
+                studentUser,
+                $"insp_pwd_fail:{requestId}:{guardUserId}",
+                _passwordHasher,
+                _cache);
+
+            var (token, expiresAtUtc) = InspectionConfirmationTokenHelper.IssueToken(
+                _configuration,
+                "request",
+                req.Id,
+                req.StudentId,
+                guardUserId);
+
+            return new StudentInspectionConfirmationResponseDto
+            {
+                Verified = true,
+                ConfirmationToken = token,
+                ExpiresAtUtc = expiresAtUtc,
+                StudentName = studentUser!.FullName,
+                StudentCode = studentUser.Code
+            };
+        }
+
         public async Task<TransferInspectionTaskDto> SubmitTransferInspectionAsync(
             int requestId,
             int guardUserId,
@@ -451,6 +529,12 @@ namespace FUD.Services.Requests
 
             if (req.Handover != null || (bt.MeterReadings != null && bt.MeterReadings.Count > 0))
                 throw new InvalidOperationException("Đơn chuyển giường này đã được kiểm tra và lập biên bản bàn giao trước đó.");
+
+            if (!dto.GuardConfirmed)
+                throw new InvalidOperationException("Vui lòng nhấn xác nhận của Bảo vệ trước khi hoàn tất kiểm tra.");
+
+            if (!InspectionConfirmationTokenHelper.ValidateToken(_configuration, dto.StudentConfirmationToken, "request", req.Id, req.StudentId, guardUserId))
+                throw new InvalidOperationException("Bắt buộc có xác nhận bằng mật khẩu hợp lệ của sinh viên trước khi hoàn tất kiểm tra.");
 
             var fromRoomId = bt.FromBed.RoomId;
             var prevReadings = await _requestRepo.GetLatestRoomMeterReadingsAsync(fromRoomId);
@@ -587,7 +671,7 @@ namespace FUD.Services.Requests
                 RequestId = req.Id,
                 FromStatus = req.Status,
                 ToStatus = req.Status,
-                Note = $"Bảo vệ hoàn tất kiểm tra 3 bên (SV-Bảo vệ-Bạn cùng phòng). Điện: {prevElec:0.##}→{dto.CurrentElectricityReading:0.##}, Nước: {prevWater:0.##}→{dto.CurrentWaterReading:0.##}. Tiền điện/nước chia đầu người ({residentCount} SV): {(elecShare + waterShare):N0}đ. Bồi thường thiết bị: {totalCompensation:N0}đ.",
+                Note = $"Bảo vệ và Sinh viên đã xác nhận hoàn tất kiểm tra chuyển giường. Điện: {prevElec:0.##}→{dto.CurrentElectricityReading:0.##}, Nước: {prevWater:0.##}→{dto.CurrentWaterReading:0.##}. Tiền điện/nước chia đầu người ({residentCount} SV): {(elecShare + waterShare):N0}đ. Bồi thường thiết bị: {totalCompensation:N0}đ.",
                 ChangeTime = now,
                 ChangedById = guardUserId
             };
@@ -599,7 +683,7 @@ namespace FUD.Services.Requests
                     UserId = req.StudentId,
                     Channel = "InApp",
                     Title = $"Đã lập biên bản kiểm tra chuyển giường ({requestCode})",
-                    Content = $"Bảo vệ đã hoàn tất kiểm tra phòng {bt.FromBed.Room?.RoomNumber} dưới sự chứng kiến 3 bên. Điện nước chốt: {(elecShare + waterShare):N0}đ, bồi thường thiết bị: {totalCompensation:N0}đ. Đơn đang chờ Quản lý phát hành hóa đơn và chuyển giường.",
+                    Content = $"Bảo vệ đã hoàn tất kiểm tra phòng {bt.FromBed.Room?.RoomNumber} với sự xác nhận của Sinh viên và Bảo vệ. Điện nước chốt: {(elecShare + waterShare):N0}đ, bồi thường thiết bị: {totalCompensation:N0}đ. Đơn đang chờ Quản lý phát hành hóa đơn và chuyển giường.",
                     ReferenceType = "Request",
                     ReferenceId = req.Id.ToString(),
                     ReadFlag = false,
@@ -1734,6 +1818,12 @@ namespace FUD.Services.Requests
             if (!isExpiredStay && !dto.BelongingsCleared)
                 throw new InvalidOperationException("Bắt buộc xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân trước khi lập biên bản trả phòng.");
 
+            if (!dto.GuardConfirmed)
+                throw new InvalidOperationException("Vui lòng nhấn xác nhận của Bảo vệ trước khi hoàn tất kiểm tra.");
+
+            if (!isExpiredStay && !InspectionConfirmationTokenHelper.ValidateToken(_configuration, dto.StudentConfirmationToken, "request", req.Id, req.StudentId, guardUserId))
+                throw new InvalidOperationException("Bắt buộc có xác nhận bằng mật khẩu hợp lệ của sinh viên trước khi hoàn tất kiểm tra.");
+
             var roomId = co.Residency.Bed.RoomId;
             var bedId = co.Residency.BedId;
             var prevReadings = await _requestRepo.GetLatestRoomMeterReadingsAsync(roomId);
@@ -1809,7 +1899,7 @@ namespace FUD.Services.Requests
             var hasDamageOrMissing = handoverItems.Any(i => i.ItemCondition != "Good");
             var trimmedNote = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
 
-            var studentAccepted = isExpiredStay ? (dto.BelongingsCleared && dto.WitnessConfirmed) : true;
+            var studentAccepted = !isExpiredStay;
             var handover = new Handover
             {
                 HandoverType = "Checkout",

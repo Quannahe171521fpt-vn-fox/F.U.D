@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePopup } from '../../components/PopupDialog';
+import {
+  BuildingIcon,
+  FileTextIcon,
+  KeyIcon,
+  SearchIcon,
+  ShieldIcon,
+} from '../../components/Icons';
 import {
   lookupStudentApi,
   createImpersonationTokenApi,
@@ -8,6 +16,7 @@ import {
 
 export const ImpersonateStudentPage: React.FC = () => {
   const { currentUser, startImpersonation } = useAuth();
+  const { showConfirm, popup } = usePopup();
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -46,6 +55,17 @@ export const ImpersonateStudentPage: React.FC = () => {
       return;
     }
 
+    const confirmed = await showConfirm(
+      `Bạn sắp đăng nhập với quyền của sinh viên ${foundStudent.fullName} (${foundStudent.code}). Mọi thao tác trong phiên hỗ trợ sẽ được ghi nhận vào nhật ký hệ thống.`,
+      {
+        title: 'Xác nhận đăng nhập thay sinh viên',
+        confirmText: 'Bắt đầu phiên hỗ trợ',
+        cancelText: 'Hủy',
+        variant: 'info',
+      }
+    );
+    if (!confirmed) return;
+
     setIsStarting(true);
     setErrorMsg(null);
 
@@ -75,12 +95,15 @@ export const ImpersonateStudentPage: React.FC = () => {
     }
   };
 
+  const isStudentActive = foundStudent?.accountStatus?.toLowerCase() === 'active';
+
   return (
-    <div style={{ padding: '28px 36px', maxWidth: '880px', margin: '0 auto' }}>
+    <div className="manager-page-flat manager-page-flat--narrow">
+      {popup}
       {/* Tiêu đề trang */}
       <div style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-          <span style={{ fontSize: '28px' }}>🛡️</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px', color: '#0369A1' }}>
+          <ShieldIcon size={26} />
           <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
             Đăng nhập thay Sinh viên
           </h1>
@@ -132,10 +155,9 @@ export const ImpersonateStudentPage: React.FC = () => {
                 borderRadius: '8px',
                 border: '1.5px solid #CBD5E1',
                 fontSize: '15px',
-                outline: 'none',
                 transition: 'border-color 0.15s',
               }}
-              onFocus={(e) => (e.target.style.borderColor = '#1DA1F2')}
+              onFocus={(e) => (e.target.style.borderColor = '#0369A1')}
               onBlur={(e) => (e.target.style.borderColor = '#CBD5E1')}
             />
             <button
@@ -143,7 +165,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               disabled={isSearching}
               style={{
                 padding: '12px 24px',
-                backgroundColor: '#1DA1F2',
+                backgroundColor: '#0369A1',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '8px',
@@ -153,17 +175,14 @@ export const ImpersonateStudentPage: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                boxShadow: '0 2px 6px rgba(234, 88, 12, 0.3)',
+                boxShadow: '0 2px 6px rgba(3, 105, 161, 0.25)',
               }}
             >
               {isSearching ? (
-                <>
-                  <span>⏳</span>
-                  <span>Đang tìm...</span>
-                </>
+                <span>Đang tìm...</span>
               ) : (
                 <>
-                  <span>🔍</span>
+                  <SearchIcon size={16} />
                   <span>Tìm kiếm sinh viên</span>
                 </>
               )}
@@ -228,7 +247,7 @@ export const ImpersonateStudentPage: React.FC = () => {
             style={{
               padding: '20px 24px',
               backgroundColor: '#F0F9FF',
-              borderBottom: '1px solid #FED7AA',
+              borderBottom: '1px solid #BAE6FD',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -242,14 +261,14 @@ export const ImpersonateStudentPage: React.FC = () => {
                   width: '52px',
                   height: '52px',
                   borderRadius: '50%',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: '22px',
                   fontWeight: 700,
-                  boxShadow: '0 2px 6px rgba(234, 88, 12, 0.35)',
+                  boxShadow: '0 2px 6px rgba(3, 105, 161, 0.25)',
                 }}
               >
                 {foundStudent.fullName.trim().charAt(0).toUpperCase()}
@@ -303,50 +322,56 @@ export const ImpersonateStudentPage: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleStartImpersonate}
-              disabled={isStarting}
-              style={{
-                padding: '12px 24px',
-                backgroundColor: '#1D4ED8',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '8px',
-                fontSize: '15px',
-                fontWeight: 700,
-                cursor: isStarting ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 3px 10px rgba(29, 78, 216, 0.35)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                if (!isStarting) e.currentTarget.style.backgroundColor = '#1E40AF';
-              }}
-              onMouseLeave={(e) => {
-                if (!isStarting) e.currentTarget.style.backgroundColor = '#1D4ED8';
-              }}
-            >
-              {isStarting ? (
-                <>
-                  <span>⏳</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={handleStartImpersonate}
+                disabled={isStarting || !isStudentActive}
+                title={!isStudentActive ? `Tài khoản đang ở trạng thái ${foundStudent.accountStatus}` : 'Bắt đầu phiên hỗ trợ'}
+                style={{
+                  padding: '12px 24px',
+                  backgroundColor: isStudentActive ? '#1D4ED8' : '#94A3B8',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  cursor: isStarting || !isStudentActive ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  boxShadow: isStudentActive ? '0 3px 10px rgba(29, 78, 216, 0.35)' : 'none',
+                  transition: 'all 0.15s ease',
+                }}
+                onMouseEnter={(e) => {
+                  if (!isStarting && isStudentActive) e.currentTarget.style.backgroundColor = '#1E40AF';
+                }}
+                onMouseLeave={(e) => {
+                  if (!isStarting && isStudentActive) e.currentTarget.style.backgroundColor = '#1D4ED8';
+                }}
+              >
+                {isStarting ? (
                   <span>Đang khởi tạo phiên...</span>
-                </>
-              ) : (
-                <>
-                  <span>🔑</span>
-                  <span>Đăng nhập hộ sinh viên này</span>
-                </>
+                ) : (
+                  <>
+                    <KeyIcon size={16} />
+                    <span>Đăng nhập hộ sinh viên này</span>
+                  </>
+                )}
+              </button>
+              {!isStudentActive && (
+                <span style={{ fontSize: '12px', fontWeight: 600, color: '#B91C1C' }}>
+                  Tài khoản đang ở trạng thái &ldquo;{foundStudent.accountStatus}&rdquo; — không thể đăng nhập hộ.
+                </span>
               )}
-            </button>
+            </div>
           </div>
 
           {/* Chi tiết thông tin */}
           <div style={{ padding: '24px' }}>
-            <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#334155', margin: '0 0 14px' }}>
-              📋 Thông tin tài khoản & Hồ sơ sinh viên
+            <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#334155', margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FileTextIcon size={16} />
+              <span>Thông tin tài khoản &amp; Hồ sơ sinh viên</span>
             </h3>
             <div
               style={{
@@ -404,8 +429,9 @@ export const ImpersonateStudentPage: React.FC = () => {
             </div>
 
             {/* Thông tin phòng ở hiện tại (nếu có) */}
-            <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#334155', margin: '20px 0 12px' }}>
-              🏠 Trạng thái lưu trú Ký túc xá
+            <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#334155', margin: '20px 0 12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <BuildingIcon size={16} />
+              <span>Trạng thái lưu trú Ký túc xá</span>
             </h3>
             {foundStudent.currentResidency ? (
               <div
@@ -485,7 +511,7 @@ export const ImpersonateStudentPage: React.FC = () => {
                 lineHeight: 1.5,
               }}
             >
-              💡 <strong>Lưu ý nghiệp vụ:</strong> Khi bấm <em>"Đăng nhập hộ sinh viên này"</em>,
+              <strong>Lưu ý nghiệp vụ:</strong> Khi bấm <em>&ldquo;Đăng nhập hộ sinh viên này&rdquo;</em>,
               hệ thống sẽ cấp token ủy quyền với đầy đủ quyền thao tác của sinh viên. Mọi hành động gửi đơn,
               đặt phòng sẽ được lưu lại với danh nghĩa của sinh viên và ghi nhật ký truy vết quản lý.
             </div>

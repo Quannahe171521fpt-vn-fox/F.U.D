@@ -207,7 +207,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 borderRadius: '8px',
                 border: '1px solid #BAE6FD',
                 backgroundColor: '#F0F9FF',
-                color: '#0284C7',
+                color: '#0369A1',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -270,12 +270,12 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             padding: '16px 18px',
           }}
         >
-          <div style={{ fontSize: '12px', color: activeResidency ? (activeResidencyExpired ? '#991B1B' : '#166534') : '#64748B', fontWeight: 600, marginBottom: 4 }}>
-            {activeResidencyExpired ? 'Chỗ ở hiện tại (Hết hạn lưu trú)' : 'Chỗ ở hiện tại (Active)'}
+          <div style={{ fontSize: '12px', color: activeResidency ? (activeResidencyExpired ? '#991B1B' : '#166534') : '#475569', fontWeight: 600, marginBottom: 4 }}>
+            {activeResidencyExpired ? 'Chỗ ở hiện tại (Hết hạn lưu trú)' : 'Chỗ ở hiện tại (Đang lưu trú)'}
           </div>
           {activeResidency ? (
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: activeResidencyExpired ? '#DC2626' : '#15803D' }}>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: activeResidencyExpired ? '#B91C1C' : '#15803D' }}>
                 Phòng {activeResidency.roomNumber} · Giường {activeResidency.bedCode}
               </div>
               <div style={{ fontSize: '12px', color: activeResidencyExpired ? '#991B1B' : '#166534', marginTop: 2 }}>
@@ -483,7 +483,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             onClick={() => loadHistory(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#1DA1F2',
+              backgroundColor: '#0369A1',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -543,7 +543,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
               paginatedHistory.map(item => {
                 const expiredStay = isExpiredActiveStay(item);
                 const stStyle = expiredStay
-                  ? { bg: '#FEE2E2', color: '#DC2626', border: '#FCA5A5' }
+                  ? { bg: '#FEE2E2', color: '#B91C1C', border: '#FCA5A5' }
                   : RESIDENCY_STATUS_STYLES[item.status] || {
                       bg: '#F1F5F9',
                       color: '#475569',
@@ -561,7 +561,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                       <span
                         className="cell-text-1line"
                         title={item.residencyCode}
-                        style={{ fontWeight: 700, color: '#0284C7' }}
+                        style={{ fontWeight: 700, color: '#0369A1' }}
                       >
                         {item.residencyCode}
                       </span>
@@ -593,16 +593,16 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                           borderRadius: '6px',
                           backgroundColor: '#F0F9FF',
                           color: '#0369A1',
-                          border: '1px solid #FED7AA',
+                          border: '1px solid #7DD3FC',
                           fontSize: '11.5px',
                           fontWeight: 600,
                         }}
                       >
                         {item.registrationType === 'Keeping'
-                          ? 'Giữ phòng (Keeping)'
+                          ? 'Giữ phòng'
                           : item.registrationType === 'Transfer'
                             ? 'Chuyển giường'
-                            : 'Đặt mới (Booking)'}
+                            : 'Đặt phòng mới'}
                       </span>
                     </td>
 
@@ -720,7 +720,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                     style={{
                       fontSize: '11px',
                       fontWeight: 700,
-                      color: '#0284C7',
+                      color: '#0369A1',
                       textTransform: 'uppercase',
                       letterSpacing: '0.04em',
                     }}
@@ -791,7 +791,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 <div><strong>Phòng & Tầng:</strong> Phòng {selectedDetail.roomNumber}{selectedDetail.floorLevel ? ` (Tầng ${selectedDetail.floorLevel})` : ''}</div>
                 <div><strong>Loại phòng:</strong> {selectedDetail.roomTypeName} ({selectedDetail.bedCapacity} giường)</div>
                 <div>
-                  <strong>Mã giường & Vị trí:</strong> Giường <span style={{ color: '#0284C7', fontWeight: 700 }}>{selectedDetail.bedCode}</span>
+                  <strong>Mã giường & Vị trí:</strong> Giường <span style={{ color: '#0369A1', fontWeight: 700 }}>{selectedDetail.bedCode}</span>
                   {selectedDetail.positionInRoom ? ` (${POSITION_LABELS[selectedDetail.positionInRoom] || selectedDetail.positionInRoom})` : ''}
                 </div>
               </div>
@@ -872,7 +872,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                   }}
                   style={{
                     padding: '7px 14px',
-                    backgroundColor: '#16A34A',
+                    backgroundColor: '#15803D',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '6px',
@@ -929,7 +929,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                         }}
                       >
                         <div>
-                          <span style={{ fontWeight: 700, color: '#0284C7' }}>{inv.invoiceNumber}</span>
+                          <span style={{ fontWeight: 700, color: '#0369A1' }}>{inv.invoiceNumber}</span>
                           <span style={{ margin: '0 8px', color: '#CBD5E1' }}>|</span>
                           <span style={{ fontWeight: 600, color: '#0F172A' }}>
                             {INVOICE_TYPE_LABELS[inv.invoiceType] || inv.invoiceType}
@@ -965,7 +965,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                               }}
                               style={{
                                 padding: '5px 12px',
-                                backgroundColor: '#1DA1F2',
+                                backgroundColor: '#0369A1',
                                 color: '#FFFFFF',
                                 border: 'none',
                                 borderRadius: '6px',
@@ -1035,8 +1035,8 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                             fontSize: '11px',
                             fontWeight: 700,
                             backgroundColor: '#F0F9FF',
-                            color: '#0284C7',
-                            border: '1px solid #FED7AA',
+                            color: '#0369A1',
+                            border: '1px solid #7DD3FC',
                           }}
                         >
                           {REQUEST_STATUS_VI[tr.status] || tr.status}
@@ -1062,7 +1062,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                             }}
                             style={{
                               padding: '4px 10px',
-                              backgroundColor: '#1DA1F2',
+                              backgroundColor: '#0369A1',
                               color: '#FFFFFF',
                               border: 'none',
                               borderRadius: '6px',
@@ -1161,7 +1161,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                             }}
                             style={{
                               padding: '4px 10px',
-                              backgroundColor: '#1DA1F2',
+                              backgroundColor: '#0369A1',
                               color: '#FFFFFF',
                               border: 'none',
                               borderRadius: '6px',
@@ -1187,7 +1187,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 onClick={() => setSelectedDetail(null)}
                 style={{
                   padding: '8px 20px',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',

@@ -4,10 +4,13 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using FUD.DTOs.Checkin;
+using FUD.Infrastructure.Auth;
 using FUD.Models;
 using FUD.Services.Interfaces;
 using FUD.Services.Interfaces.Checkin;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 
 namespace FUD.Services.Checkin
 {
@@ -15,11 +18,22 @@ namespace FUD.Services.Checkin
     {
         private readonly FudContext _context;
         private readonly IInAppNotificationService? _inAppNotificationService;
+        private readonly IConfiguration? _configuration;
+        private readonly IMemoryCache? _cache;
+        private readonly IPasswordHasher _passwordHasher;
 
-        public CheckinService(FudContext context, IInAppNotificationService? inAppNotificationService = null)
+        public CheckinService(
+            FudContext context,
+            IInAppNotificationService? inAppNotificationService = null,
+            IConfiguration? configuration = null,
+            IMemoryCache? cache = null,
+            IPasswordHasher? passwordHasher = null)
         {
             _context = context;
             _inAppNotificationService = inAppNotificationService;
+            _configuration = configuration;
+            _cache = cache;
+            _passwordHasher = passwordHasher ?? new PasswordHasher();
         }
 
         private class CheckinMetaNote
@@ -398,6 +412,84 @@ namespace FUD.Services.Checkin
             }).ToList();
         }
 
+        public async Task<StudentCheckinConfirmationResponseDto> VerifyStudentCheckinConfirmationAsync(
+            int guardUserId,
+            VerifyStudentCheckinConfirmationDto dto)
+        {
+            if (dto.StudentId <= 0)
+            {
+                throw new ArgumentException("Thông tin sinh viên không hợp lệ.");
+            }
+            if (string.IsNullOrWhiteSpace(dto.Password))
+            {
+                throw new ArgumentException("Vui lòng nhập mật khẩu của sinh viên để xác nhận.");
+            }
+
+            var guardDormId = await ResolveGuardDormIdOrThrowAsync(guardUserId);
+
+            if (dto.ResidencyId.HasValue && dto.ResidencyId.Value > 0)
+            {
+                var residency = await _context.Residencies
+                    .AsNoTracking()
+                    .Include(r => r.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block)
+                    .Include(r => r.Handover)
+                    .FirstOrDefaultAsync(r => r.Id == dto.ResidencyId.Value);
+
+                if (residency != null)
+                {
+                    if (residency.StudentId != dto.StudentId)
+                        throw new ArgumentException("Thông tin sinh viên không khớp với hồ sơ cư trú.");
+                    if (residency.Handover != null)
+                        throw new InvalidOperationException("Sinh viên này đã được lập biên bản bàn giao Check-in trước đó.");
+
+                    var resDormId = residency.Bed?.Room?.Block?.DormId;
+                    if (!resDormId.HasValue || resDormId.Value != guardDormId)
+                        throw new UnauthorizedAccessException("Bạn chỉ được xác nhận Check-in cho phòng thuộc khu KTX mình phụ trách.");
+                }
+            }
+            else if (dto.BookingRequestId.HasValue && dto.BookingRequestId.Value > 0)
+            {
+                var booking = await _context.BookingRequests
+                    .AsNoTracking()
+                    .Include(br => br.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block)
+                    .FirstOrDefaultAsync(br => br.Id == dto.BookingRequestId.Value);
+
+                if (booking == null || booking.StudentId != dto.StudentId)
+                    throw new ArgumentException("Không tìm thấy đơn đặt phòng hợp lệ của sinh viên này.");
+
+                var bookingDormId = booking.Bed?.Room?.Block?.DormId;
+                if (!bookingDormId.HasValue || bookingDormId.Value != guardDormId)
+                    throw new UnauthorizedAccessException("Bạn chỉ được xác nhận Check-in cho phòng thuộc khu KTX mình phụ trách.");
+            }
+
+            var studentUser = await _context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == dto.StudentId);
+
+            InspectionConfirmationTokenHelper.VerifyStudentPasswordOrThrow(
+                dto.Password,
+                studentUser,
+                $"checkin_pwd_fail:{dto.StudentId}:{guardUserId}",
+                _passwordHasher,
+                _cache);
+
+            var (token, expiresAtUtc) = InspectionConfirmationTokenHelper.IssueToken(
+                _configuration,
+                "checkin",
+                dto.StudentId,
+                dto.StudentId,
+                guardUserId);
+
+            return new StudentCheckinConfirmationResponseDto
+            {
+                Verified = true,
+                ConfirmationToken = token,
+                ExpiresAtUtc = expiresAtUtc,
+                StudentName = studentUser!.FullName,
+                StudentCode = studentUser.Code
+            };
+        }
+
         public async Task<CheckinHandoverResponseDto> CompleteCheckinAsync(int guardUserId, CreateCheckinHandoverDto dto)
         {
             if (dto.StudentId <= 0 || dto.RoomId <= 0 || dto.BedId <= 0)
@@ -503,6 +595,16 @@ namespace FUD.Services.Checkin
                 if (!string.IsNullOrEmpty(checkoutBlockReason))
                 {
                     throw new InvalidOperationException(checkoutBlockReason);
+                }
+
+                if (!dto.GuardConfirmed)
+                {
+                    throw new ArgumentException("Vui lòng nhấn xác nhận của Bảo vệ trước khi hoàn tất biên bản Check-in.");
+                }
+
+                if (!InspectionConfirmationTokenHelper.ValidateToken(_configuration, dto.StudentConfirmationToken, "checkin", dto.StudentId, dto.StudentId, guardUserId))
+                {
+                    throw new ArgumentException("Bắt buộc có xác nhận bằng mật khẩu hợp lệ của sinh viên trước khi hoàn tất biên bản Check-in.");
                 }
 
                 var targetRoomId = bed.RoomId;

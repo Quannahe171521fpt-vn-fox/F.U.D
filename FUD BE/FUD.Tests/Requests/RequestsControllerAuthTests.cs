@@ -17,6 +17,7 @@ public class RequestsControllerAuthTests
     [InlineData(nameof(RequestsController.BulkCreateExpiredCheckouts), "Manager,Admin")]
     [InlineData(nameof(RequestsController.Process), "Manager")]
     [InlineData(nameof(RequestsController.GetGuardTransferTasks), "Guard")]
+    [InlineData(nameof(RequestsController.VerifyStudentInspectionConfirmation), "Guard")]
     [InlineData(nameof(RequestsController.SubmitTransferInspection), "Guard")]
     [InlineData(nameof(RequestsController.GetGuardCheckoutTasks), "Guard")]
     [InlineData(nameof(RequestsController.SubmitCheckoutInspection), "Guard")]
@@ -49,7 +50,7 @@ public class RequestsControllerAuthTests
             .Where(m => !m.IsSpecialName && m.GetCustomAttributes<NonActionAttribute>().Any() == false)
             .ToList();
 
-        publicActions.Should().HaveCount(16);
+        publicActions.Should().HaveCount(17);
 
         foreach (var action in publicActions)
         {

@@ -1,12 +1,19 @@
 /* ========================================================
-   FPT University Dormitory (On campus Dormitory) Stylesheet
+   UDM University Dormitory (On campus Dormitory) Stylesheet
    ======================================================== */
 
 :root {
-  --primary-orange: #1da1f2;
-  --primary-orange-hover: #0c85d0;
-  --primary-orange-light: #e8f5fd;
-  --primary-orange-gradient: linear-gradient(135deg, #1da1f2 0%, #0c85d0 100%);
+  --udm-primary: #0369a1;
+  --udm-primary-hover: #075985;
+  --udm-primary-bright: #0284c7;
+  --udm-primary-light: #e0f2fe;
+  --udm-border-accent: #7dd3fc;
+  --udm-focus-ring: rgba(3, 105, 161, 0.22);
+  --udm-shadow-brand: 0 8px 24px rgba(3, 105, 161, 0.2);
+  --primary-orange: var(--udm-primary);
+  --primary-orange-hover: var(--udm-primary-hover);
+  --primary-orange-light: var(--udm-primary-light);
+  --primary-orange-gradient: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
   --text-main: #1f2937;
   --text-muted: #4b5563;
   --text-light: #6b7280;
@@ -16,7 +23,7 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.1);
-  --shadow-orange: 0 8px 24px rgba(217, 112, 38, 0.25);
+  --shadow-orange: var(--udm-shadow-brand);
   --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --container-max: 1200px;
 }
@@ -148,13 +155,13 @@ button {
   padding: 9px 24px;
   border-radius: 9999px;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 6px rgba(217, 112, 38, 0.3);
+  box-shadow: 0 2px 6px rgba(3, 105, 161, 0.25);
 }
 
 .navbar-login-btn:hover {
   background-color: var(--primary-orange-hover);
   transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(217, 112, 38, 0.4);
+  box-shadow: 0 4px 10px rgba(3, 105, 161, 0.35);
 }
 
 .mobile-menu-toggle {
@@ -373,14 +380,14 @@ button {
   justify-content: space-between;
   min-height: 140px;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(217, 112, 38, 0.25);
+  box-shadow: 0 6px 16px rgba(3, 105, 161, 0.22);
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .action-card:hover {
   transform: translateY(-5px);
-  box-shadow: 0 12px 28px rgba(217, 112, 38, 0.4);
+  box-shadow: 0 12px 28px rgba(3, 105, 161, 0.32);
   border-color: rgba(255, 255, 255, 0.3);
 }
 
@@ -473,7 +480,7 @@ button {
 .metric-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--shadow-md);
-  border-color: #fed7aa;
+  border-color: #bae6fd;
 }
 
 .metric-icon-box {
@@ -662,7 +669,7 @@ button {
   font-weight: 700;
   padding: 4px 12px;
   border-radius: 9999px;
-  box-shadow: 0 2px 6px rgba(217, 112, 38, 0.4);
+  box-shadow: 0 2px 6px rgba(3, 105, 161, 0.3);
 }
 
 .room-card-header {
@@ -766,7 +773,7 @@ button {
 .select-room-btn.secondary:hover {
   background-color: var(--primary-orange-light);
   color: var(--primary-orange);
-  border-color: #fdba74;
+  border-color: var(--udm-border-accent);
 }
 
 /* Utility Policy Box */
@@ -1004,7 +1011,7 @@ button {
 .form-textarea:focus {
   outline: none;
   border-color: var(--primary-orange);
-  box-shadow: 0 0 0 3px rgba(217, 112, 38, 0.15);
+  box-shadow: 0 0 0 3px var(--udm-focus-ring);
 }
 
 .field-hint {
@@ -1049,14 +1056,14 @@ button {
   font-size: 16px;
   font-weight: 700;
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(217, 112, 38, 0.35);
+  box-shadow: 0 4px 12px rgba(3, 105, 161, 0.28);
   transition: all 0.2s ease;
 }
 
 .submit-form-btn:hover {
   background-color: var(--primary-orange-hover);
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(217, 112, 38, 0.45);
+  box-shadow: 0 6px 16px rgba(3, 105, 161, 0.36);
 }
 
 .form-alert-error {
@@ -1195,7 +1202,7 @@ button {
   background-color: var(--primary-orange);
   color: #ffffff;
   border-color: var(--primary-orange);
-  box-shadow: 0 2px 6px rgba(217, 112, 38, 0.3);
+  box-shadow: 0 2px 6px rgba(3, 105, 161, 0.25);
 }
 
 .faq-search-box {
@@ -1217,7 +1224,7 @@ button {
 .faq-search-input:focus {
   outline: none;
   border-color: var(--primary-orange);
-  box-shadow: 0 0 0 3px rgba(217, 112, 38, 0.15);
+  box-shadow: 0 0 0 3px var(--udm-focus-ring);
 }
 
 .faq-accordion-list {
@@ -1235,7 +1242,7 @@ button {
 }
 
 .faq-item.open {
-  border-color: #fdba74;
+  border-color: var(--udm-border-accent);
 }
 
 .faq-question-btn {
@@ -1702,7 +1709,7 @@ button {
 .modal-close-btn {
   background: transparent;
   border: none;
-  color: #9ca3af;
+  color: #475569;
   padding: 4px;
   border-radius: 6px;
   transition: all 0.2s ease;
@@ -1778,7 +1785,7 @@ button {
   border-radius: 8px;
   font-size: 15px;
   font-weight: 700;
-  box-shadow: 0 3px 8px rgba(217, 112, 38, 0.3);
+  box-shadow: 0 3px 8px rgba(3, 105, 161, 0.25);
   transition: all 0.2s ease;
 }
 

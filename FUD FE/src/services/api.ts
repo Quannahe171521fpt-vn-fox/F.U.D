@@ -1266,7 +1266,17 @@ export interface TransferInspectionTaskDto {
   meterReadings: BedTransferMeterReadingDto[];
 }
 
+export interface StudentInspectionConfirmationResponseDto {
+  verified: boolean;
+  confirmationToken: string;
+  expiresAtUtc: string;
+  studentName: string;
+  studentCode: string;
+}
+
 export interface SubmitTransferInspectionPayload {
+  guardConfirmed: boolean;
+  studentConfirmationToken?: string;
   currentElectricityReading: number;
   currentWaterReading: number;
   electricityEvidenceImageUrl?: string;
@@ -1436,6 +1446,8 @@ export interface CheckoutInspectionTaskDto {
 
 export interface SubmitCheckoutInspectionPayload {
   belongingsCleared: boolean;
+  guardConfirmed: boolean;
+  studentConfirmationToken?: string;
   witnessConfirmed?: boolean;
   currentElectricityReading: number;
   currentWaterReading: number;
@@ -1683,6 +1695,20 @@ export const requestApi = {
     return Array.isArray(json) ? json : json?.data || [];
   },
 
+  verifyStudentInspectionConfirmation: async (
+    requestId: number,
+    password: string
+  ): Promise<StudentInspectionConfirmationResponseDto> => {
+    const res = await authFetch(`${BASE_URL}/requests/${requestId}/verify-student-confirmation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Xác thực mật khẩu sinh viên thất bại');
+    return json?.data || json;
+  },
+
   submitTransferInspection: async (
     requestId: number,
     payload: SubmitTransferInspectionPayload
@@ -1849,6 +1875,8 @@ export interface CreateCheckinHandoverPayload {
   studentId: number;
   roomId: number;
   bedId: number;
+  guardConfirmed: boolean;
+  studentConfirmationToken?: string;
   studentTitle?: string;
   otherItems?: string;
   items: CheckinItemInput[];
@@ -1921,6 +1949,24 @@ export const checkinApi = {
       throw new Error(json?.message || 'Không thể tải danh sách thiết bị của phòng');
     }
     return json?.data || [];
+  },
+
+  verifyStudentCheckinConfirmation: async (payload: {
+    studentId: number;
+    residencyId?: number;
+    bookingRequestId?: number;
+    password: string;
+  }): Promise<StudentInspectionConfirmationResponseDto> => {
+    const res = await authFetch(`${BASE_URL}/checkin/verify-student-confirmation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok || (json && json.success === false)) {
+      throw new Error(json?.message || 'Xác thực mật khẩu sinh viên thất bại');
+    }
+    return json?.data || json;
   },
 
   completeCheckin: async (payload: CreateCheckinHandoverPayload): Promise<CheckinHandoverDetail> => {

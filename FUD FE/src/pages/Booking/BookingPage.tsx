@@ -463,7 +463,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 }
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#16A34A',
+                  backgroundColor: '#15803D',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -481,7 +481,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={onGoToRequests}
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -526,7 +526,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={() => navigateToStudentPayment({})}
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -550,7 +550,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
     return (
       <div className="booking-page-container">
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 36, textAlign: 'center', maxWidth: 600, margin: '20px auto' }}>
-          <div style={{ width: 64, height: 64, borderRadius: '50%', background: needsPayment ? '#F0F9FF' : '#DCFCE7', color: needsPayment ? '#1DA1F2' : '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, margin: '0 auto 16px' }}>
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: needsPayment ? '#F0F9FF' : '#DCFCE7', color: needsPayment ? '#0369A1' : '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, margin: '0 auto 16px' }}>
             {needsPayment ? '💳' : '✓'}
           </div>
           <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0F172A', margin: '0 0 8px' }}>
@@ -581,8 +581,8 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             )}
             <div>
               <strong>Trạng thái:</strong>{' '}
-              <span style={{ color: '#1DA1F2', fontWeight: 700 }}>
-                {needsPayment ? 'Chờ thanh toán (Pending Payment)' : 'Đang chờ duyệt (Pending)'}
+              <span style={{ color: '#0369A1', fontWeight: 700 }}>
+                {needsPayment ? 'Chờ thanh toán' : 'Đang chờ Ban Quản lý duyệt'}
               </span>
             </div>
           </div>
@@ -602,7 +602,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 }
                 style={{
                   padding: '10px 20px',
-                  background: '#1DA1F2',
+                  background: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: 8,
@@ -639,7 +639,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 onClick={onGoToRequests}
                 style={{
                   padding: '10px 20px',
-                  background: '#1DA1F2',
+                  background: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: 8,
@@ -664,7 +664,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
       <div className="booking-header">
         <h1 className="booking-title"><span>🛏️</span> Đăng ký chỗ ở KTX — {eligibility.nextTermName}</h1>
         <p className="booking-subtitle">
-          Giới tính tài khoản: <strong style={{ color: '#1DA1F2' }}>{eligibility.studentGender === 'Female' ? 'Nữ' : 'Nam'}</strong>
+          Giới tính tài khoản: <strong style={{ color: '#0369A1' }}>{eligibility.studentGender === 'Female' ? 'Nữ' : 'Nam'}</strong>
           {' '}(Hệ thống chỉ hiển thị các Block và Phòng phù hợp theo giới tính của bạn)
         </p>
       </div>
@@ -728,7 +728,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
               {selectedRoomType && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {collapsedSteps[1] && (
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#C2410C', backgroundColor: '#FFF7ED', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FDBA74' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0369A1', backgroundColor: '#E0F2FE', padding: '3px 10px', borderRadius: 9999, border: '1px solid #7DD3FC' }}>
                       {selectedRoomType.roomTypeName}
                     </span>
                   )}
@@ -804,7 +804,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
               {selectedDorm && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {collapsedSteps[2] && (
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#C2410C', backgroundColor: '#FFF7ED', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FDBA74' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0369A1', backgroundColor: '#E0F2FE', padding: '3px 10px', borderRadius: 9999, border: '1px solid #7DD3FC' }}>
                       {selectedDorm.dormName}
                     </span>
                   )}
@@ -865,7 +865,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
               {selectedBlock && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {collapsedSteps[3] && (
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#C2410C', backgroundColor: '#FFF7ED', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FDBA74' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0369A1', backgroundColor: '#E0F2FE', padding: '3px 10px', borderRadius: 9999, border: '1px solid #7DD3FC' }}>
                       {selectedBlock.blockName}
                     </span>
                   )}
@@ -927,8 +927,8 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                       fontSize: 12,
                       fontWeight: 600,
                       cursor: 'pointer',
-                      border: selectedFloor === 'all' ? '1px solid #C2410C' : '1px solid #CBD5E1',
-                      backgroundColor: selectedFloor === 'all' ? '#C2410C' : '#FFFFFF',
+                      border: selectedFloor === 'all' ? '1px solid #0369A1' : '1px solid #CBD5E1',
+                      backgroundColor: selectedFloor === 'all' ? '#0369A1' : '#FFFFFF',
                       color: selectedFloor === 'all' ? '#FFFFFF' : '#334155',
                     }}
                   >
@@ -947,8 +947,8 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                           fontSize: 12,
                           fontWeight: 600,
                           cursor: 'pointer',
-                          border: isActiveFloor ? '1px solid #C2410C' : '1px solid #CBD5E1',
-                          backgroundColor: isActiveFloor ? '#C2410C' : '#FFFFFF',
+                          border: isActiveFloor ? '1px solid #0369A1' : '1px solid #CBD5E1',
+                          backgroundColor: isActiveFloor ? '#0369A1' : '#FFFFFF',
                           color: isActiveFloor ? '#FFFFFF' : '#334155',
                         }}
                       >
@@ -974,7 +974,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                     <span className="booking-pill-sub">
                       {room.roomTypeName || `${room.bedCapacity} giường`} · Tầng {room.floorLevel || 1}
                     </span>
-                    <span style={{ fontSize: 11, color: '#16A34A', fontWeight: 600 }}>
+                    <span style={{ fontSize: 11, color: '#15803D', fontWeight: 600 }}>
                       Còn {room.freeBeds} giường
                       {room.termPrice != null && room.termPrice > 0
                         ? ` · ${room.termPrice.toLocaleString('vi-VN')} đ`
@@ -1018,7 +1018,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
             <div className="booking-price-banner">
               <div>
                 <div className="booking-price-label">ĐƠN GIÁ LƯU TRÚ KỲ {eligibility.nextTermName?.toUpperCase()}</div>
-                <div style={{ fontSize: 12, color: '#7C2D12', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: '#334155', marginTop: 2 }}>
                   Áp dụng cho Giường {selectedBed.bedCode} · Phòng {selectedRoom?.roomNumber}
                 </div>
               </div>
@@ -1036,9 +1036,27 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
             />
-            <label htmlFor="chkRegulations" className="regulations-check-label">
-              Tôi xác nhận đã đọc, hiểu rõ và cam kết chấp hành toàn bộ <strong>Nội quy & Quy chế Ký túc xá Trường Đại học UDM</strong>. Tôi cam đoan thông tin đăng ký là hoàn toàn chính xác.
-            </label>
+            <div className="regulations-check-label" style={{ cursor: 'default' }}>
+              <label htmlFor="chkRegulations" style={{ cursor: 'pointer' }}>
+                Tôi xác nhận đã đọc, hiểu rõ và cam kết chấp hành toàn bộ <strong>Nội quy &amp; Quy chế Ký túc xá Trường Đại học UDM</strong>. Tôi cam đoan thông tin đăng ký là hoàn toàn chính xác.
+              </label>{' '}
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: '#0369A1',
+                  fontWeight: 700,
+                  fontSize: 'inherit',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                Xem nội quy &amp; quy trình đặt phòng
+              </button>
+            </div>
           </div>
 
           {/* NÚT ĐẶT PHÒNG NGAY */}
@@ -1085,12 +1103,12 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
           </div>
           <div className="summary-row">
             <span>Giường chọn:</span>
-            <strong style={{ color: '#1DA1F2' }}>{selectedBed?.bedCode || '—'}</strong>
+            <strong style={{ color: '#0369A1' }}>{selectedBed?.bedCode || '—'}</strong>
           </div>
 
           <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>TỔNG CỘNG:</span>
-            <span style={{ fontSize: 18, fontWeight: 800, color: '#0284C7' }}>
+            <span style={{ fontSize: 13, color: '#475569', fontWeight: 600 }}>TỔNG CỘNG:</span>
+            <span style={{ fontSize: 18, fontWeight: 800, color: '#0369A1' }}>
               {selectedBed?.termPrice ? `${selectedBed.termPrice.toLocaleString('vi-VN')} VNĐ` : '—'}
             </span>
           </div>

@@ -182,11 +182,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
   };
 
   const renderCheckinPrintablePaper = (handover: CheckinHandoverDetail) => {
-    const dt = new Date(handover.createdTime);
-    const day = String(dt.getDate()).padStart(2, '0');
-    const month = String(dt.getMonth() + 1).padStart(2, '0');
-    const year = dt.getFullYear();
-
     return (
       <div className="UDM-handover-paper">
         <div className="UDM-paper-top">
@@ -283,24 +278,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
             </tr>
           </tbody>
         </table>
-
-        <div className="UDM-paper-footer">
-          <div className="UDM-date-line">
-            Hòa Lạc, ngày {day} tháng {month} năm {year}
-          </div>
-          <div className="UDM-signatures-grid">
-            <div>
-              <div>Người nhận bàn giao</div>
-              <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>(Ký và ghi rõ họ tên)</div>
-              <div className="UDM-sig-name">{handover.studentName}</div>
-            </div>
-            <div>
-              <div>Người bàn giao</div>
-              <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>(Ký và ghi rõ họ tên)</div>
-              <div className="UDM-sig-name">{handover.guardName}</div>
-            </div>
-          </div>
-        </div>
       </div>
     );
   };
@@ -345,25 +322,25 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
     const meterReadings = co?.meterReadings || [];
 
     return (
-      <div className="fpt-handover-paper">
-        <div className="fpt-paper-top">
-          <div className="fpt-paper-top-left">
-            <div className="fpt-logo-text">FPT Education</div>
-            <div className="fpt-org-title">TỔ CHỨC GIÁO DỤC FPT</div>
+      <div className="UDM-handover-paper">
+        <div className="UDM-paper-top">
+          <div className="UDM-paper-top-left">
+            <div className="UDM-logo-text">UDM Education</div>
+            <div className="UDM-org-title">TỔ CHỨC GIÁO DỤC UDM</div>
           </div>
-          <div className="fpt-paper-top-right">
-            <div className="fpt-nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-            <div className="fpt-nation-sub">Độc lập - Tự do - Hạnh phúc</div>
+          <div className="UDM-paper-top-right">
+            <div className="UDM-nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+            <div className="UDM-nation-sub">Độc lập - Tự do - Hạnh phúc</div>
           </div>
         </div>
 
-        <div className="fpt-paper-banner">
+        <div className="UDM-paper-banner">
           BIÊN BẢN BÀN GIAO &amp; QUYẾT TOÁN TRẢ PHÒNG · {blockCode} — PHÒNG {roomNumber} (GIƯỜNG{' '}
           {bedCode})
         </div>
 
-        <div className="fpt-paper-parties">
-          <div className="fpt-party-heading">1 - Thông tin đơn &amp; Thời gian trả phòng:</div>
+        <div className="UDM-paper-parties">
+          <div className="UDM-party-heading">1 - Thông tin đơn &amp; Thời gian trả phòng:</div>
           <div>
             Mã đơn trả phòng: <strong>#{req.requestCode}</strong>
             {handoverCode ? (
@@ -396,14 +373,14 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
             </div>
           )}
 
-          <div className="fpt-party-heading" style={{ marginTop: 8 }}>
+          <div className="UDM-party-heading" style={{ marginTop: 8 }}>
             2 – Bên bàn giao trả phòng (Sinh viên):
           </div>
           <div>
             Họ và tên: <strong>{studentName}</strong> · MSSV: <strong>{studentCode}</strong>
           </div>
 
-          <div className="fpt-party-heading" style={{ marginTop: 8 }}>
+          <div className="UDM-party-heading" style={{ marginTop: 8 }}>
             3 – Bên kiểm tra &amp; tiếp nhận bàn giao:
           </div>
           <div>
@@ -416,12 +393,12 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
             <div>Ghi chú kiểm tra: {settlement.inspectionNote}</div>
           )}
 
-          <div className="fpt-party-heading" style={{ marginTop: 8 }}>
+          <div className="UDM-party-heading" style={{ marginTop: 8 }}>
             4 – Hiện trạng tài sản &amp; thiết bị khi trả phòng:
           </div>
         </div>
 
-        <table className="fpt-equip-table">
+        <table className="UDM-equip-table">
           <thead>
             <tr>
               <th style={{ width: 44 }}>TT</th>
@@ -485,8 +462,8 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
         </table>
 
         {/* Quyết toán điện nước & chi phí phát sinh */}
-        <div className="fpt-paper-parties" style={{ marginTop: 14 }}>
-          <div className="fpt-party-heading">5 – Chốt chỉ số điện – nước &amp; Quyết toán chi phí:</div>
+        <div className="UDM-paper-parties" style={{ marginTop: 14 }}>
+          <div className="UDM-party-heading">5 – Chốt chỉ số điện – nước &amp; Quyết toán chi phí:</div>
           {settlement ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
               <div>
@@ -547,24 +524,24 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
           )}
         </div>
 
-        <div className="fpt-paper-footer">
-          <div className="fpt-date-line">
+        <div className="UDM-paper-footer">
+          <div className="UDM-date-line">
             Hòa Lạc, ngày {day} tháng {month} năm {year}
           </div>
-          <div className="fpt-signatures-grid">
+          <div className="UDM-signatures-grid">
             <div>
               <div>Người bàn giao trả phòng</div>
               <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
                 (Ký và ghi rõ họ tên)
               </div>
-              <div className="fpt-sig-name">{studentName}</div>
+              <div className="UDM-sig-name">{studentName}</div>
             </div>
             <div>
               <div>Đại diện kiểm tra &amp; tiếp nhận</div>
               <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
                 (Ký và ghi rõ họ tên)
               </div>
-              <div className="fpt-sig-name">{inspectorName}</div>
+              <div className="UDM-sig-name">{inspectorName}</div>
             </div>
           </div>
         </div>
@@ -585,10 +562,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
     (validCheckoutPage - 1) * RECORDS_PAGE_SIZE,
     validCheckoutPage * RECORDS_PAGE_SIZE
   );
-
-  const isViewingDetail =
-    (activeTab === 'checkin' && Boolean(viewingHandover)) ||
-    (activeTab === 'checkout' && Boolean(viewingCheckoutReq));
 
   return (
     <div style={{ padding: '24px 32px', maxWidth: '1000px', margin: '0 auto' }}>
@@ -634,47 +607,6 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
       </div>
 
       {/* 2 Tabs: Nhận phòng | Trả phòng */}
-      {!isViewingDetail && (
-        <div
-          className="no-print"
-          role="tablist"
-          aria-label="Phân loại biên bản"
-          style={{
-            display: 'flex',
-            gap: '8px',
-            marginBottom: '20px',
-            backgroundColor: '#FFFFFF',
-            padding: '8px',
-            borderRadius: '12px',
-            border: '1px solid #E2E8F0',
-            width: 'fit-content',
-            maxWidth: '100%',
-            flexWrap: 'wrap',
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            id="tab-records-checkin"
-            aria-selected={activeTab === 'checkin'}
-            aria-controls="panel-records-checkin"
-            onClick={() => handleSelectTab('checkin')}
-            style={{
-              padding: '6px 14px',
-              backgroundColor: '#DC2626',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '6px',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            Thử lại
-          </button>
-        </div>
-      )}
-
       {!viewingHandover && !viewingCheckoutReq && (
         <div
           className="no-print"
@@ -699,8 +631,8 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
             style={{
               padding: '9px 18px',
               borderRadius: '8px',
-              border: activeTab === 'checkin' ? '1px solid #C2410C' : '1px solid transparent',
-              backgroundColor: activeTab === 'checkin' ? '#C2410C' : 'transparent',
+              border: activeTab === 'checkin' ? '1px solid #0369A1' : '1px solid transparent',
+              backgroundColor: activeTab === 'checkin' ? '#0369A1' : 'transparent',
               color: activeTab === 'checkin' ? '#FFFFFF' : '#334155',
               fontSize: '13.5px',
               fontWeight: 600,
@@ -735,8 +667,8 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
             style={{
               padding: '9px 18px',
               borderRadius: '8px',
-              border: activeTab === 'checkout' ? '1px solid #C2410C' : '1px solid transparent',
-              backgroundColor: activeTab === 'checkout' ? '#C2410C' : 'transparent',
+              border: activeTab === 'checkout' ? '1px solid #0369A1' : '1px solid transparent',
+              backgroundColor: activeTab === 'checkout' ? '#0369A1' : 'transparent',
               color: activeTab === 'checkout' ? '#FFFFFF' : '#334155',
               fontSize: '13.5px',
               fontWeight: 600,
@@ -861,7 +793,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                 onClick={() => void fetchRecords(true)}
                 style={{
                   padding: '8px 18px',
-                  backgroundColor: '#C2410C',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -1132,7 +1064,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                         onClick={() => setViewingHandover(h)}
                         style={{
                           padding: '8px 18px',
-                          backgroundColor: '#C2410C',
+                          backgroundColor: '#0369A1',
                           color: '#FFFFFF',
                           border: 'none',
                           borderRadius: '8px',
@@ -1259,7 +1191,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                 onClick={() => void fetchRecords(true)}
                 style={{
                   padding: '8px 18px',
-                  backgroundColor: '#C2410C',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
@@ -1311,6 +1243,26 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                   }}
                 >
                   ← Trở về danh sách trả phòng
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 18px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: '#0369A1',
+                    color: '#FFFFFF',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  In / Tải PDF
                 </button>
               </div>
 
@@ -1543,7 +1495,7 @@ export const StudentCheckinRecordsPage: React.FC<StudentCheckinRecordsPageProps>
                         onClick={() => void handleOpenCheckoutDetail(req, false)}
                         style={{
                           padding: '8px 18px',
-                          backgroundColor: '#C2410C',
+                          backgroundColor: '#0369A1',
                           color: '#FFFFFF',
                           border: 'none',
                           borderRadius: '8px',

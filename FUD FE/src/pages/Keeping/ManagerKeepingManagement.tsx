@@ -4,6 +4,7 @@ import { Pagination } from '../../components/Pagination';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { formatDate } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/booking.css';
 import '../../styles/violation.css';
 
@@ -22,9 +23,12 @@ export const ManagerKeepingManagement: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   const [processingId, setProcessingId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkProcessing, setBulkProcessing] = useState<boolean>(false);
   const [rejectModalTarget, setRejectModalTarget] = useState<KeepingRequestManagerDto | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const rejectModalRef = useModalA11y(Boolean(rejectModalTarget), () => setRejectModalTarget(null), !isSubmitting);
 
   const loadRequests = useCallback(async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) {
@@ -120,9 +124,58 @@ export const ManagerKeepingManagement: React.FC = () => {
   });
 
   const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const selectableOnPage = paginated.filter((item) => item.isPaid);
+  const allPageSelected =
+    selectableOnPage.length > 0 && selectableOnPage.every((item) => selectedIds.includes(item.requestId));
+
+  const toggleSelectAllPage = () => {
+    if (allPageSelected) {
+      const pageIdSet = new Set(selectableOnPage.map((i) => i.requestId));
+      setSelectedIds((prev) => prev.filter((id) => !pageIdSet.has(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...selectableOnPage.map((i) => i.requestId)])));
+    }
+  };
+
+  const toggleSelectOne = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkApprove = async () => {
+    if (selectedIds.length === 0) return;
+    const ok = await showConfirm(
+      `Bạn có chắc chắn muốn PHÊ DUYỆT hàng loạt ${selectedIds.length} yêu cầu giữ phòng đã chọn?`,
+      { title: 'Phê duyệt giữ phòng hàng loạt', confirmText: `Duyệt ${selectedIds.length} yêu cầu`, variant: 'success' }
+    );
+    if (!ok) return;
+
+    setBulkProcessing(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    let succeeded = 0;
+    const failedIds: number[] = [];
+    for (const id of selectedIds) {
+      try {
+        await keepingManagerApi.approve(id);
+        succeeded++;
+      } catch {
+        failedIds.push(id);
+      }
+    }
+    setSelectedIds(failedIds);
+    await loadRequests(false);
+    window.dispatchEvent(new Event('UDM:badges-updated'));
+    if (succeeded > 0) {
+      setSuccessMsg(`Đã phê duyệt thành công ${succeeded} yêu cầu giữ phòng.`);
+    }
+    if (failedIds.length > 0) {
+      setErrorMsg(`Có ${failedIds.length} yêu cầu chưa thể duyệt (${failedIds.map((id) => `#${id}`).join(', ')}).`);
+    }
+    setBulkProcessing(false);
+  };
 
   return (
-    <div style={{ padding: '24px 32px' }}>
+    <div className="manager-page-flat">
       {popup}
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
@@ -140,6 +193,7 @@ export const ManagerKeepingManagement: React.FC = () => {
       <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <input
           type="text"
+          aria-label="Tìm yêu cầu giữ phòng theo MSSV, tên sinh viên, phòng hoặc giường"
           placeholder="Tìm theo MSSV, Tên sinh viên, Phòng, Giường..."
           value={searchTerm}
           onChange={(e) => {
@@ -154,22 +208,43 @@ export const ManagerKeepingManagement: React.FC = () => {
             minWidth: 320,
           }}
         />
-        <button
-          type="button"
-          onClick={() => void loadRequests(true)}
-          disabled={loading}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 8,
-            border: '1px solid #CBD5E1',
-            background: '#FFFFFF',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: loading ? 'not-allowed' : 'pointer',
-          }}
-        >
-          {loading ? 'Đang tải...' : '🔄 Làm mới'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              disabled={bulkProcessing}
+              onClick={() => void handleBulkApprove()}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 8,
+                border: 'none',
+                background: '#15803D',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: bulkProcessing ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {bulkProcessing ? 'Đang duyệt...' : `Duyệt đã chọn (${selectedIds.length})`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void loadRequests(true)}
+            disabled={loading}
+            style={{
+              padding: '8px 16px',
+              borderRadius: 8,
+              border: '1px solid #CBD5E1',
+              background: '#FFFFFF',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: loading ? 'not-allowed' : 'pointer',
+            }}
+          >
+            {loading ? 'Đang tải...' : 'Làm mới'}
+          </button>
+        </div>
       </div>
 
       {/* Bảng danh sách */}
@@ -177,26 +252,35 @@ export const ManagerKeepingManagement: React.FC = () => {
         <table className="UDM-table">
           <thead>
             <tr>
-              <th>Mã yêu cầu</th>
-              <th>Sinh viên</th>
-              <th>Chỗ ỉ</th>
-              <th>Học kỳ</th>
-              <th style={{ textAlign: 'right' }}>Phí giữ phòng</th>
-              <th>Hóa đơn</th>
-              <th style={{ textAlign: 'center' }}>Thời điểm</th>
-              <th style={{ textAlign: 'center' }}>Thao tác</th>
+              <th scope="col" style={{ width: 40, textAlign: 'center' }}>
+                <input
+                  type="checkbox"
+                  aria-label="Chọn tất cả yêu cầu đã thanh toán trên trang"
+                  checked={allPageSelected}
+                  disabled={selectableOnPage.length === 0}
+                  onChange={toggleSelectAllPage}
+                />
+              </th>
+              <th scope="col">Mã yêu cầu</th>
+              <th scope="col">Sinh viên</th>
+              <th scope="col">Chỗ ở</th>
+              <th scope="col">Học kỳ</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Phí giữ phòng</th>
+              <th scope="col">Hóa đơn</th>
+              <th scope="col" style={{ textAlign: 'center' }}>Thời điểm</th>
+              <th scope="col" style={{ textAlign: 'center' }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 36, color: '#64748B' }}>
+                <td colSpan={9} style={{ textAlign: 'center', padding: 36, color: '#64748B' }}>
                   Đang tải danh sách yêu cầu giữ phòng...
                 </td>
               </tr>
             ) : paginated.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 42, color: '#64748B' }}>
+                <td colSpan={9} style={{ textAlign: 'center', padding: 42, color: '#64748B' }}>
                   <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A', marginBottom: 4 }}>
                     Không có yêu cầu giữ phòng nào chờ duyệt
                   </div>
@@ -208,6 +292,16 @@ export const ManagerKeepingManagement: React.FC = () => {
             ) : (
               paginated.map((item) => (
                 <tr key={item.requestId}>
+                  <td style={{ textAlign: 'center' }}>
+                    {item.isPaid ? (
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn yêu cầu giữ phòng #${item.requestId}`}
+                        checked={selectedIds.includes(item.requestId)}
+                        onChange={() => toggleSelectOne(item.requestId)}
+                      />
+                    ) : null}
+                  </td>
                   <td style={{ fontWeight: 700, color: '#0F172A' }}>#{item.requestId}</td>
                   <td>
                     <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.studentName}</div>
@@ -217,7 +311,7 @@ export const ManagerKeepingManagement: React.FC = () => {
                   </td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{item.dormName} — {item.blockName}</div>
-                    <div style={{ fontSize: 12, color: '#1DA1F2', fontWeight: 600 }}>
+                    <div style={{ fontSize: 12, color: '#0369A1', fontWeight: 600 }}>
                       Phòng {item.roomNumber} · Giường {item.bedCode}
                     </div>
                   </td>
@@ -323,6 +417,11 @@ export const ManagerKeepingManagement: React.FC = () => {
           onClick={() => !isSubmitting && setRejectModalTarget(null)}
         >
           <div
+            ref={rejectModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Từ chối yêu cầu giữ phòng #${rejectModalTarget.requestId}`}
+            tabIndex={-1}
             style={{
               backgroundColor: '#FFFFFF',
               borderRadius: 14,
@@ -339,9 +438,10 @@ export const ManagerKeepingManagement: React.FC = () => {
               </h3>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 disabled={isSubmitting}
                 onClick={() => setRejectModalTarget(null)}
-                style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: '#94A3B8' }}
+                style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: '#64748B' }}
               >
                 ✕
               </button>
@@ -377,6 +477,7 @@ export const ManagerKeepingManagement: React.FC = () => {
               Lý do từ chối <span style={{ color: '#DC2626' }}>*</span>
             </label>
             <textarea
+              aria-label="Lý do từ chối yêu cầu giữ phòng"
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               rows={4}

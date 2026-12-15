@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import type { NewsItem } from '../../types/management';
 import { Pagination } from '../../components/Pagination';
+import { usePopup } from '../../components/PopupDialog';
+import { useModalA11y } from '../../utils/useModalA11y';
 import { removeVietnameseTones } from '../../utils/textUtils';
 
 interface NewsManagementProps {
   newsList: NewsItem[];
-  onSaveNews: (news: NewsItem) => void;
-  onPublishNews?: (id: number) => void;
-  onUnpublishNews: (id: number) => void;
+  onSaveNews: (news: NewsItem) => Promise<boolean> | void;
+  onPublishNews?: (id: number) => Promise<boolean> | void;
+  onUnpublishNews: (id: number) => Promise<boolean> | void;
 }
 
 export const NewsManagement: React.FC<NewsManagementProps> = ({
@@ -16,6 +18,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
   onPublishNews,
   onUnpublishNews,
 }) => {
+  const { showConfirm, popup } = usePopup();
   // Filters: All ("Tất cả"), Published ("Đã đăng"), Draft ("Đã ẩn / Bản nháp")
   const [filter, setFilter] = useState<'All' | 'Published' | 'Draft'>('All');
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -33,6 +36,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const editorModalRef = useModalA11y(isEditorOpen, () => setIsEditorOpen(false));
 
   // Helper parse dd/MM/yyyy to Date
   const parseVNDate = (str?: string | null): Date | null => {
@@ -115,7 +119,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
     setIsEditorOpen(true);
   };
 
-  const handleSave = (status: 'Published' | 'Draft') => {
+  const handleSave = async (status: 'Published' | 'Draft') => {
     if (!title.trim()) {
       setErrorMessage('Tiêu đề tin tức không được để trống.');
       return;
@@ -141,39 +145,55 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
       publishedDate: status === 'Published' ? (publishedDate || formattedToday) : null,
     };
 
-    onSaveNews(newNewsItem);
-    setErrorMessage(null);
-    showNotification(
-      status === 'Published'
-        ? (editingId ? 'Đã cập nhật và đăng tin thành công.' : 'Tạo mới và đăng tin tức thành công.')
-        : (editingId ? 'Đã cập nhật bản tin (ở chế độ ẩn/nháp).' : 'Đã lưu bản tin ở chế độ ẩn/nháp.')
-    );
-    setIsEditorOpen(false);
+    const ok = await onSaveNews(newNewsItem);
+    if (ok !== false) {
+      setErrorMessage(null);
+      showNotification(
+        status === 'Published'
+          ? (editingId ? 'Đã cập nhật và đăng tin thành công.' : 'Tạo mới và đăng tin tức thành công.')
+          : (editingId ? 'Đã cập nhật bản tin (ở chế độ ẩn/nháp).' : 'Đã lưu bản tin ở chế độ ẩn/nháp.')
+      );
+      setIsEditorOpen(false);
+    }
   };
 
-  const handlePublish = (id: number) => {
-    if (window.confirm('Bạn có muốn xuất bản bản tin này để sinh viên có thể xem được không?')) {
-      if (onPublishNews) {
-        onPublishNews(id);
-      } else {
-        const item = newsList.find((n) => n.id === id);
-        if (item) {
-          onSaveNews({ ...item, status: 'Published' });
-        }
+  const handlePublish = async (id: number) => {
+    const confirmed = await showConfirm(
+      'Bạn có muốn xuất bản bản tin này để sinh viên có thể xem được không?',
+      { title: 'Xuất bản bản tin', confirmText: 'Xuất bản', variant: 'success' }
+    );
+    if (!confirmed) return;
+
+    let ok: boolean | void = true;
+    if (onPublishNews) {
+      ok = await onPublishNews(id);
+    } else {
+      const item = newsList.find((n) => n.id === id);
+      if (item) {
+        ok = await onSaveNews({ ...item, status: 'Published' });
       }
+    }
+    if (ok !== false) {
       showNotification('Đã xuất bản tin tức thành công.');
     }
   };
 
-  const handleUnpublish = (id: number) => {
-    if (window.confirm('Bản tin này sẽ được ẩn và không còn hiển thị cho sinh viên. Bạn có muốn ẩn bản tin?')) {
-      onUnpublishNews(id);
+  const handleUnpublish = async (id: number) => {
+    const confirmed = await showConfirm(
+      'Bản tin này sẽ được ẩn và không còn hiển thị cho sinh viên. Bạn có muốn ẩn bản tin?',
+      { title: 'Ẩn bản tin', confirmText: 'Ẩn bản tin', variant: 'warning' }
+    );
+    if (!confirmed) return;
+
+    const ok = await onUnpublishNews(id);
+    if (ok !== false) {
       showNotification('Đã ẩn bản tin thành công. Tin tức đã được chuyển về bản nháp/ẩn.');
     }
   };
 
   return (
     <div className="management-page-container">
+      {popup}
       {/* Toast Notification */}
       {successMessage && (
         <div className="mgmt-toast success-toast">
@@ -242,6 +262,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
             <div style={{ flex: '1 1 240px', minWidth: '200px' }}>
               <input
                 type="text"
+                aria-label="Tìm bản tin theo tiêu đề hoặc nội dung"
                 placeholder="Tìm tiêu đề, nội dung (có dấu hoặc không dấu)..."
                 value={searchKeyword}
                 onChange={(e) => {
@@ -263,6 +284,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
               <span style={{ fontSize: '12px', color: '#64748B', fontWeight: 600 }}>Từ ngày:</span>
               <input
                 type="date"
+                aria-label="Lọc bản tin từ ngày"
                 value={dateFrom}
                 onChange={(e) => {
                   setDateFrom(e.target.value);
@@ -281,6 +303,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
               <span style={{ fontSize: '12px', color: '#64748B', fontWeight: 600 }}>Đến ngày:</span>
               <input
                 type="date"
+                aria-label="Lọc bản tin đến ngày"
                 value={dateTo}
                 onChange={(e) => {
                   setDateTo(e.target.value);
@@ -319,11 +342,11 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
             <table className="mgmt-table">
               <thead>
                 <tr>
-                  <th style={{ width: '44%' }}>Tiêu đề</th>
-                  <th style={{ width: '14%' }}>Trạng thái</th>
-                  <th style={{ width: '15%' }}>Ngày tạo</th>
-                  <th style={{ width: '15%' }}>Ngày đăng</th>
-                  <th style={{ width: '12%', textAlign: 'right' }}>Thao tác</th>
+                  <th scope="col" style={{ width: '41%' }}>Tiêu đề</th>
+                  <th scope="col" style={{ width: '14%' }}>Trạng thái</th>
+                  <th scope="col" style={{ width: '15%' }}>Ngày tạo</th>
+                  <th scope="col" style={{ width: '15%' }}>Ngày đăng</th>
+                  <th scope="col" style={{ width: '15%', textAlign: 'right' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -354,35 +377,37 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
                       <td className="cell-date">
                         {news.publishedDate ? news.publishedDate : '—'}
                       </td>
-                      <td className="cell-actions">
-                        <button
-                          type="button"
-                          className="action-link edit-link"
-                          onClick={() => openEditEditor(news)}
-                        >
-                          Sửa
-                        </button>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="cell-actions">
+                          <button
+                            type="button"
+                            className="action-link edit-link"
+                            onClick={() => openEditEditor(news)}
+                          >
+                            Sửa
+                          </button>
 
-                        {news.status === 'Published' ? (
-                          <button
-                            type="button"
-                            className="action-link unpublish-link"
-                            onClick={() => handleUnpublish(news.id)}
-                            title="Ẩn tin tức khỏi sinh viên"
-                          >
-                            Ẩn tin
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="action-link publish-link"
-                            onClick={() => handlePublish(news.id)}
-                            style={{ color: '#059669' }}
-                            title="Hiển thị / Xuất bản tin tức"
-                          >
-                            Hiển thị
-                          </button>
-                        )}
+                          {news.status === 'Published' ? (
+                            <button
+                              type="button"
+                              className="action-link unpublish-link"
+                              onClick={() => handleUnpublish(news.id)}
+                              title="Ẩn tin tức khỏi sinh viên"
+                            >
+                              Ẩn tin
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="action-link publish-link"
+                              onClick={() => handlePublish(news.id)}
+                              style={{ color: '#059669' }}
+                              title="Hiển thị / Xuất bản tin tức"
+                            >
+                              Hiển thị
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -406,7 +431,12 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
       {isEditorOpen && (
         <div className="modal-backdrop" onClick={() => setIsEditorOpen(false)}>
           <div
+            ref={editorModalRef}
             className="modal-card modal-editor-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingId ? 'Chỉnh sửa tin tức' : 'Soạn tin tức mới'}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
@@ -416,6 +446,7 @@ export const NewsManagement: React.FC<NewsManagementProps> = ({
               </div>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="modal-close-btn"
                 onClick={() => setIsEditorOpen(false)}
                 title="Đóng popup"

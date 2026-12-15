@@ -115,7 +115,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
             onClick={onGoToSubmit}
             style={{
               padding: '9px 18px',
-              backgroundColor: '#1DA1F2',
+              backgroundColor: '#0369A1',
               color: '#FFFFFF',
               border: 'none',
               borderRadius: '8px',
@@ -297,11 +297,11 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                 type="button"
                 onClick={onMarkViewed}
                 style={{
-                  background: '#FFF7ED',
-                  border: '1px solid #FDBA74',
+                  background: '#E0F2FE',
+                  border: '1px solid #7DD3FC',
                   borderRadius: '6px',
                   padding: '4px 10px',
-                  color: '#C2410C',
+                  color: '#0369A1',
                   fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -364,7 +364,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                           }}
                         >
                           <td>
-                            <span className="cell-text-1line" title={r.requestCode} style={{ fontWeight: 700, color: '#0284C7' }}>
+                            <span className="cell-text-1line" title={r.requestCode} style={{ fontWeight: 700, color: '#0369A1' }}>
                               {r.requestCode}
                             </span>
                           </td>
@@ -416,7 +416,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
           <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
                   Chi tiết đơn yêu cầu
                 </span>
                 <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
@@ -425,8 +425,9 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
               </div>
               <button
                 type="button"
+                aria-label="Đóng chi tiết đơn"
                 onClick={() => setSelectedRequest(null)}
-                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#94A3B8' }}
+                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#475569' }}
               >
                 ✕
               </button>
@@ -573,7 +574,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                               }
                               style={{
                                 padding: '5px 12px',
-                                backgroundColor: '#0284C7',
+                                backgroundColor: '#0369A1',
                                 color: '#FFFFFF',
                                 border: 'none',
                                 borderRadius: '6px',
@@ -621,7 +622,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                                     onClick={() => navigateToStudentPayment({ invoiceId: inv.id })}
                                     style={{
                                       padding: '4px 10px',
-                                      backgroundColor: '#1DA1F2',
+                                      backgroundColor: '#0369A1',
                                       color: '#FFFFFF',
                                       border: 'none',
                                       borderRadius: '6px',
@@ -650,7 +651,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
               const co = selectedRequest.checkout;
               return (
                 <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ backgroundColor: '#F0F9FF', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 12.5, lineHeight: 1.6 }}>
+                  <div style={{ backgroundColor: '#F0F9FF', border: '1px solid #7DD3FC', borderRadius: '8px', padding: '12px', fontSize: 12.5, lineHeight: 1.6 }}>
                     <div style={{ fontWeight: 700, color: '#0369A1', marginBottom: 4 }}>
                       Thông tin Trả phòng KTX (Check-out)
                     </div>
@@ -704,7 +705,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                           <div
                             style={{
                               backgroundColor: '#F0F9FF',
-                              border: '1px solid #FDBA74',
+                              border: '1px solid #7DD3FC',
                               borderRadius: '6px',
                               padding: '8px 10px',
                               marginBottom: '8px',
@@ -736,7 +737,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                               }
                               style={{
                                 padding: '5px 12px',
-                                backgroundColor: '#0284C7',
+                                backgroundColor: '#0369A1',
                                 color: '#FFFFFF',
                                 border: 'none',
                                 borderRadius: '6px',
@@ -784,7 +785,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                                     onClick={() => navigateToStudentPayment({ invoiceId: inv.id })}
                                     style={{
                                       padding: '4px 10px',
-                                      backgroundColor: '#1DA1F2',
+                                      backgroundColor: '#0369A1',
                                       color: '#FFFFFF',
                                       border: 'none',
                                       borderRadius: '6px',

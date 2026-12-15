@@ -123,7 +123,7 @@ export const TransferDatePicker: React.FC<TransferDatePickerProps> = ({
             border: '1px solid #CBD5E1',
             fontSize: '13px',
             backgroundColor: '#FFF',
-            color: value ? '#0F172A' : '#94A3B8',
+            color: value ? '#0F172A' : '#475569',
             cursor: 'pointer',
             boxSizing: 'border-box',
           }}

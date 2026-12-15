@@ -68,7 +68,7 @@
 
 .booking-status-badge.pending {
   background: #FEF3C7;
-  color: #1DA1F2;
+  color: #92400E;
 }
 
 .booking-status-badge.approved {
@@ -136,7 +136,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #1DA1F2;
+  background: #0369A1;
   color: #FFFFFF;
   font-weight: 700;
   font-size: 13px;
@@ -146,7 +146,7 @@
 }
 
 .wizard-step-num.price-badge {
-  background: #0284C7;
+  background: #0369A1;
   font-size: 14px;
 }
 
@@ -170,14 +170,14 @@
 }
 
 .room-type-price-card:hover:not(:disabled) {
-  border-color: #FDBA74;
-  background: #FFFBF5;
+  border-color: #7DD3FC;
+  background: #F0F9FF;
 }
 
 .room-type-price-card.active {
-  border-color: #1DA1F2;
+  border-color: #0369A1;
   background: linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%);
-  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2);
+  box-shadow: 0 0 0 2px rgba(3, 105, 161, 0.22);
 }
 
 .room-type-price-card:disabled {
@@ -187,12 +187,12 @@
 }
 
 .room-type-avail {
-  color: #16A34A;
+  color: #15803D;
   font-weight: 600;
 }
 
 .room-type-avail.soldout {
-  color: #DC2626;
+  color: #B91C1C;
 }
 
 .room-type-price-name {
@@ -203,20 +203,20 @@
 
 .room-type-price-cap {
   font-size: 12px;
-  color: #64748B;
+  color: #475569;
 }
 
 .room-type-price-amount {
   margin-top: 6px;
   font-size: 16px;
   font-weight: 800;
-  color: #0284C7;
+  color: #0369A1;
 }
 
 .room-type-price-amount.unset {
   font-size: 13px;
   font-weight: 600;
-  color: #94A3B8;
+  color: #475569;
 }
 
 .room-type-price-unit {
@@ -252,14 +252,14 @@
 }
 
 .booking-pill-btn:hover:not(:disabled) {
-  border-color: #FDBA74;
+  border-color: #7DD3FC;
   background: #F0F9FF;
 }
 
 .booking-pill-btn.active {
-  border-color: #1DA1F2;
+  border-color: #0369A1;
   background: #F0F9FF;
-  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.15);
+  box-shadow: 0 0 0 2px rgba(3, 105, 161, 0.2);
 }
 
 .booking-pill-btn:disabled {
@@ -300,15 +300,15 @@
 }
 
 .bed-card-item:hover {
-  border-color: #1DA1F2;
+  border-color: #0284C7;
   transform: translateY(-2px);
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08);
 }
 
 .bed-card-item.selected {
-  border-color: #1DA1F2;
+  border-color: #0369A1;
   background: #F0F9FF;
-  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.25);
+  box-shadow: 0 0 0 2px rgba(3, 105, 161, 0.25);
 }
 
 .bed-icon {
@@ -331,7 +331,7 @@
 /* Price Box */
 .booking-price-banner {
   background: linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%);
-  border: 1.5px solid #FDBA74;
+  border: 1.5px solid #7DD3FC;
   border-radius: 12px;
   padding: 16px 20px;
   margin: 20px 0;
@@ -349,7 +349,7 @@
 .booking-price-value {
   font-size: 22px;
   font-weight: 800;
-  color: #0284C7;
+  color: #0369A1;
 }
 
 /* Regulations Box */
@@ -367,7 +367,7 @@
 .regulations-check-container input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: #1DA1F2;
+  accent-color: #0369A1;
   margin-top: 2px;
   cursor: pointer;
 }
@@ -383,7 +383,7 @@
 .btn-booking-submit {
   width: 100%;
   padding: 14px 20px;
-  background: #1DA1F2;
+  background: #0369A1;
   color: #FFFFFF;
   border: none;
   border-radius: 10px;
@@ -398,12 +398,13 @@
 }
 
 .btn-booking-submit:hover:not(:disabled) {
-  background: #0284C7;
-  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);
+  background: #075985;
+  box-shadow: 0 4px 12px rgba(3, 105, 161, 0.3);
 }
 
 .btn-booking-submit:disabled {
   background: #CBD5E1;
+  color: #334155;
   cursor: not-allowed;
   box-shadow: none;
 }

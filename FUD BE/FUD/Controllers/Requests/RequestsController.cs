@@ -167,6 +167,38 @@ namespace FUD.Controllers.Requests
         }
 
         /// <summary>
+        /// Bảo vệ gửi yêu cầu xác thực mật khẩu của sinh viên khi lập biên bản kiểm tra (Trả phòng / Chuyển giường)
+        /// </summary>
+        [HttpPost("{id}/verify-student-confirmation")]
+        [Authorize(Roles = "Guard")]
+        public async Task<IActionResult> VerifyStudentInspectionConfirmation(int id, [FromBody] VerifyStudentInspectionConfirmationDto dto)
+        {
+            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userIdStr) || !int.TryParse(userIdStr, out var guardUserId))
+            {
+                return Unauthorized(new { message = "Không xác định được danh tính người dùng." });
+            }
+
+            try
+            {
+                var result = await _requestService.VerifyStudentInspectionConfirmationAsync(id, guardUserId, dto?.Password ?? string.Empty);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." });
+            }
+        }
+
+        /// <summary>
         /// Bảo vệ gửi biên bản kiểm tra thiết bị phòng cũ & chỉ số điện nước cuối cho đơn chuyển giường
         /// </summary>
         [HttpPost("{id}/transfer-inspection")]

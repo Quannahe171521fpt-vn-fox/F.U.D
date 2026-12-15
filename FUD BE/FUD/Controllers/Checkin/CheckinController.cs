@@ -85,6 +85,42 @@ namespace FUD.Controllers.Checkin
         }
 
         /// <summary>
+        /// Bảo vệ xác thực mật khẩu của sinh viên khi lập biên bản bàn giao Check-in
+        /// </summary>
+        [HttpPost("verify-student-confirmation")]
+        [Authorize(Roles = "Guard")]
+        public async Task<IActionResult> VerifyStudentCheckinConfirmation([FromBody] VerifyStudentCheckinConfirmationDto dto)
+        {
+            try
+            {
+                var guardUserId = GetCurrentUserId();
+                if (!guardUserId.HasValue)
+                {
+                    return Unauthorized(ApiResponse.Fail("Không xác định được danh tính cán bộ bảo vệ từ Token."));
+                }
+
+                var result = await _checkinService.VerifyStudentCheckinConfirmationAsync(guardUserId.Value, dto);
+                return Ok(ApiResponse<StudentCheckinConfirmationResponseDto>.Ok(result, "Xác nhận mật khẩu sinh viên thành công."));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message));
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(ApiResponse.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse.Fail(ex.Message));
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse.Fail("Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau."));
+            }
+        }
+
+        /// <summary>
         /// Bảo vệ hoàn tất lập biên bản bàn giao tài sản Check-in
         /// </summary>
         [HttpPost("complete")]

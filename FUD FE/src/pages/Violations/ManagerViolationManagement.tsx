@@ -4,7 +4,9 @@ import { Pagination } from '../../components/Pagination';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { toSafeHref } from '../../utils/urlUtils';
+import { usePopup } from '../../components/PopupDialog';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/violation.css';
 import '../../styles/checkin.css';
 
@@ -46,6 +48,7 @@ function renderStatusBadge(status: string) {
 }
 
 export const ManagerViolationManagement: React.FC = () => {
+  const { showConfirm, popup } = usePopup();
   const [violations, setViolations] = useState<ViolationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -117,9 +120,14 @@ export const ManagerViolationManagement: React.FC = () => {
     setSelectedViolation(null);
     setActionType(null);
   };
+  const violationModalRef = useModalA11y(Boolean(selectedViolation), handleCloseModal, !submitting);
 
   const handleUnsuspendStudentFromViolation = async (studentId: number) => {
-    if (!window.confirm('Bạn có chắc chắn muốn mở khóa quyền đăng ký book phòng và giữ phòng cho sinh viên này không?')) return;
+    const ok = await showConfirm(
+      'Bạn có chắc chắn muốn mở khóa quyền đăng ký book phòng và giữ phòng cho sinh viên này không?',
+      { title: 'Mở khóa tài khoản sinh viên', confirmText: 'Mở khóa', variant: 'info' }
+    );
+    if (!ok) return;
     setUnsuspending(true);
     try {
       await violationApi.unsuspendStudent(studentId, `Mở khóa qua hồ sơ vi phạm ${selectedViolation?.code}`);
@@ -196,7 +204,8 @@ export const ManagerViolationManagement: React.FC = () => {
   );
 
   return (
-    <div style={{ padding: '24px 32px' }}>
+    <div className="manager-page-flat">
+      {popup}
       {/* Header */}
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
@@ -226,10 +235,11 @@ export const ManagerViolationManagement: React.FC = () => {
         }}
       >
         <div style={{ minWidth: '220px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="viol-filter-status" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Lọc theo Trạng thái hồ sơ
           </label>
           <select
+            id="viol-filter-status"
             value={filterStatus}
             onChange={e => {
               setFilterStatus(e.target.value);
@@ -252,10 +262,11 @@ export const ManagerViolationManagement: React.FC = () => {
         </div>
 
         <div style={{ flex: 1, minWidth: '240px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="viol-filter-search" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Tìm kiếm đa nhiệm (có dấu & không dấu)
           </label>
           <input
+            id="viol-filter-search"
             type="text"
             placeholder="Mã biên bản, MSSV, tên, phòng, loại..."
             value={searchTerm}
@@ -274,10 +285,11 @@ export const ManagerViolationManagement: React.FC = () => {
         </div>
 
         <div style={{ minWidth: '170px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="viol-filter-sort" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Sắp xếp thời gian
           </label>
           <select
+            id="viol-filter-sort"
             value={sortOrder}
             onChange={e => setSortOrder(e.target.value as 'desc' | 'asc')}
             style={{
@@ -301,7 +313,7 @@ export const ManagerViolationManagement: React.FC = () => {
             onClick={() => loadViolations(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#1DA1F2',
+              backgroundColor: '#0369A1',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -330,14 +342,14 @@ export const ManagerViolationManagement: React.FC = () => {
           </colgroup>
           <thead>
             <tr>
-              <th>Mã biên bản</th>
-              <th>Sinh viên</th>
-              <th>Phòng</th>
-              <th>Hành vi vi phạm</th>
-              <th>Thời điểm</th>
-              <th>Mức độ</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
+              <th scope="col">Mã biên bản</th>
+              <th scope="col">Sinh viên</th>
+              <th scope="col">Phòng</th>
+              <th scope="col">Hành vi vi phạm</th>
+              <th scope="col">Thời điểm</th>
+              <th scope="col">Mức độ</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -460,7 +472,7 @@ export const ManagerViolationManagement: React.FC = () => {
                           onClick={() => handleOpenEvaluate(item)}
                           style={{
                             padding: '6px 10px',
-                            backgroundColor: '#1DA1F2',
+                            backgroundColor: '#0369A1',
                             color: '#FFF',
                             border: 'none',
                             borderRadius: '6px',
@@ -494,6 +506,7 @@ export const ManagerViolationManagement: React.FC = () => {
       {/* Modal Xử lý / Chi tiết */}
       {selectedViolation && (
         <div
+          onClick={() => !submitting && handleCloseModal()}
           style={{
             position: 'fixed',
             inset: 0,
@@ -506,6 +519,12 @@ export const ManagerViolationManagement: React.FC = () => {
           }}
         >
           <div
+            ref={violationModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Biên bản ${selectedViolation.code}`}
+            tabIndex={-1}
+            onClick={e => e.stopPropagation()}
             style={{
               backgroundColor: '#FFFFFF',
               borderRadius: '12px',
@@ -613,10 +632,11 @@ export const ManagerViolationManagement: React.FC = () => {
             {actionType === 'evaluate' && selectedViolation.status === 'Recorded' && !selectedViolation.initialLevel && (
               <form onSubmit={handleSubmitEvaluate} style={{ borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
                 <div style={{ marginBottom: 14 }}>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
+                  <label htmlFor="viol-initial-level" style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
                     Định mức hình thức xử lý vi phạm ban đầu <span style={{ color: '#DC2626' }}>*</span>
                   </label>
                   <select
+                    id="viol-initial-level"
                     value={initialLevel}
                     onChange={e => setInitialLevel(e.target.value)}
                     style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', backgroundColor: '#FFF' }}
@@ -630,10 +650,11 @@ export const ManagerViolationManagement: React.FC = () => {
                 </div>
 
                 <div style={{ marginBottom: 16 }}>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
-                    Ghi chú thẩm định & Hướng dẫn sinh viên (nếu có)
+                  <label htmlFor="viol-manager-note" style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
+                    Ghi chú thẩm định &amp; Hướng dẫn sinh viên (nếu có)
                   </label>
                   <textarea
+                    id="viol-manager-note"
                     rows={3}
                     value={managerNote}
                     onChange={e => setManagerNote(e.target.value)}
@@ -656,7 +677,7 @@ export const ManagerViolationManagement: React.FC = () => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    style={{ padding: '8px 18px', background: '#1DA1F2', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                    style={{ padding: '8px 18px', background: '#0369A1', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
                   >
                     {submitting ? 'Đang lưu...' : 'Xác nhận & Ban hành thông báo'}
                   </button>
