@@ -177,7 +177,7 @@ export const StudentEwUsagePage: React.FC = () => {
       {/* ── Loading & Error states ──────────────────────────── */}
       {loading && (
         <div style={{ textAlign: 'center', padding: '60px 0', color: '#64748B' }}>
-          <div style={{ fontSize: '32px', marginBottom: '12px', animation: 'spin 1s linear infinite' }}>⏳</div>
+          <div style={{ fontSize: '32px', marginBottom: '12px', animation: 'spin 1s linear infinite' }}></div>
           <div style={{ fontSize: '15px', fontWeight: 600 }}>Đang tải dữ liệu điện nước của bạn...</div>
         </div>
       )}
@@ -259,7 +259,7 @@ export const StudentEwUsagePage: React.FC = () => {
             color: '#64748B',
           }}
         >
-          <span style={{ fontSize: '48px', display: 'block', marginBottom: '16px' }}>📋</span>
+          <span style={{ fontSize: '48px', display: 'block', marginBottom: '16px' }}></span>
           <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#1E293B', marginBottom: '8px' }}>
             Chưa có dữ liệu điện nước trong kỳ này
           </h3>

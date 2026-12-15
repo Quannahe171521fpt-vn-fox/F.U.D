@@ -2137,7 +2137,7 @@ export const EwManagement: React.FC = () => {
                   />
                   {previewLoading && (
                     <span style={{ fontSize: 13, color: '#1DA1F2', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      ⏳ Đang phân tích file Excel...
+                      Đang phân tích file Excel...
                     </span>
                   )}
                   {preview && (

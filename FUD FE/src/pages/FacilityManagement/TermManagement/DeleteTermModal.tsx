@@ -37,7 +37,7 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
       <div className="term-modal-card delete-modal-card">
         <div className="modal-header-custom danger-header">
           <div className="modal-title-group">
-            <span className="modal-icon-badge danger-badge">🗑️</span>
+            <span className="modal-icon-badge danger-badge"></span>
             <div>
               <h3 className="modal-main-title">Xác nhận xóa học kỳ</h3>
               <p className="modal-sub-title">Thao tác này sẽ xóa học kỳ khỏi cơ sở dữ liệu</p>
@@ -51,14 +51,14 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
         <div className="modal-body-custom">
           {error && (
             <div className="term-error-banner">
-              <span className="error-icon">⚠️</span>
+              <span className="error-icon"></span>
               <span>{error}</span>
             </div>
           )}
 
           {term.hasDependentData ? (
             <div className="delete-blocked-warning">
-              <div className="blocked-icon">🚫</div>
+              <div className="blocked-icon"></div>
               <div className="blocked-info">
                 <h4>Không thể xóa học kỳ này!</h4>
                 <p>
@@ -75,7 +75,7 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
                 Bạn có chắc chắn muốn xóa học kỳ <strong>{term.displayName}</strong> (Thời gian: {term.startDate} đến {term.endDate})?
               </p>
               <div className="delete-warning-note">
-                ⚠️ Thao tác này sẽ xóa toàn bộ các cấu hình giai đoạn đăng ký (Keeping/Booking) và bảng giá nháp liên quan đến học kỳ này. Thao tác không thể hoàn tác.
+                Thao tác này sẽ xóa toàn bộ các cấu hình giai đoạn đăng ký (Keeping/Booking) và bảng giá nháp liên quan đến học kỳ này. Thao tác không thể hoàn tác.
               </div>
             </div>
           )}

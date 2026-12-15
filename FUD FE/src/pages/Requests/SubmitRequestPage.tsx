@@ -471,7 +471,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
 
       {isSuspended && requestType === 'BedTransfer' ? (
         <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #FCA5A5', padding: '32px', width: '100%', maxWidth: '750px', textAlign: 'center', boxSizing: 'border-box' }}>
-          <div style={{ fontSize: '48px', marginBottom: 12 }}>🚫</div>
+          <div style={{ fontSize: '48px', marginBottom: 12 }}></div>
           <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#991B1B', margin: '0 0 8px' }}>
             Chức năng chuyển giường đã bị khóa
           </h2>

@@ -80,7 +80,7 @@ export const ImpersonateStudentPage: React.FC = () => {
       {/* Tiêu đề trang */}
       <div style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-          <span style={{ fontSize: '28px' }}>🛡️</span>
+          <span style={{ fontSize: '28px' }}></span>
           <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
             Đăng nhập thay Sinh viên
           </h1>
@@ -158,12 +158,12 @@ export const ImpersonateStudentPage: React.FC = () => {
             >
               {isSearching ? (
                 <>
-                  <span>⏳</span>
+                  <span></span>
                   <span>Đang tìm...</span>
                 </>
               ) : (
                 <>
-                  <span>🔍</span>
+                  <span></span>
                   <span>Tìm kiếm sinh viên</span>
                 </>
               )}
@@ -186,7 +186,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               gap: '10px',
             }}
           >
-            <span>⚠️</span>
+            <span></span>
             <span>{errorMsg}</span>
           </div>
         )}
@@ -206,7 +206,7 @@ export const ImpersonateStudentPage: React.FC = () => {
               gap: '10px',
             }}
           >
-            <span>✅</span>
+            <span></span>
             <span>{successMsg}</span>
           </div>
         )}
@@ -331,12 +331,12 @@ export const ImpersonateStudentPage: React.FC = () => {
             >
               {isStarting ? (
                 <>
-                  <span>⏳</span>
+                  <span></span>
                   <span>Đang khởi tạo phiên...</span>
                 </>
               ) : (
                 <>
-                  <span>🔑</span>
+                  <span></span>
                   <span>Đăng nhập hộ sinh viên này</span>
                 </>
               )}
@@ -346,7 +346,7 @@ export const ImpersonateStudentPage: React.FC = () => {
           {/* Chi tiết thông tin */}
           <div style={{ padding: '24px' }}>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#334155', margin: '0 0 14px' }}>
-              📋 Thông tin tài khoản & Hồ sơ sinh viên
+              Thông tin tài khoản & Hồ sơ sinh viên
             </h3>
             <div
               style={{
@@ -405,7 +405,7 @@ export const ImpersonateStudentPage: React.FC = () => {
 
             {/* Thông tin phòng ở hiện tại (nếu có) */}
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#334155', margin: '20px 0 12px' }}>
-              🏠 Trạng thái lưu trú Ký túc xá
+              Trạng thái lưu trú Ký túc xá
             </h3>
             {foundStudent.currentResidency ? (
               <div
@@ -485,7 +485,7 @@ export const ImpersonateStudentPage: React.FC = () => {
                 lineHeight: 1.5,
               }}
             >
-              💡 <strong>Lưu ý nghiệp vụ:</strong> Khi bấm <em>"Đăng nhập hộ sinh viên này"</em>,
+              <strong>Lưu ý nghiệp vụ:</strong> Khi bấm <em>"Đăng nhập hộ sinh viên này"</em>,
               hệ thống sẽ cấp token ủy quyền với đầy đủ quyền thao tác của sinh viên. Mọi hành động gửi đơn,
               đặt phòng sẽ được lưu lại với danh nghĩa của sinh viên và ghi nhật ký truy vết quản lý.
             </div>

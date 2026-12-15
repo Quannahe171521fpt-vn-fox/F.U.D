@@ -194,7 +194,7 @@ export const StudentKeepingPage: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              💳 Thanh toán ngay
+              Thanh toán ngay
             </button>
           </div>
         </div>
@@ -244,7 +244,7 @@ export const StudentKeepingPage: React.FC = () => {
                         cursor: 'pointer',
                       }}
                     >
-                      💳 Thanh toán ngay các hóa đơn còn nợ
+                      Thanh toán ngay các hóa đơn còn nợ
                     </button>
                   </div>
                 )}

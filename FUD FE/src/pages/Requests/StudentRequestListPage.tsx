@@ -583,7 +583,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              💳 Thanh toán tất cả ({payableInvoices.length})
+                              Thanh toán tất cả ({payableInvoices.length})
                             </button>
                           )}
                         </div>
@@ -713,7 +713,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                               lineHeight: 1.5,
                             }}
                           >
-                            ⚠️ <strong>Nhắc nhở:</strong> Vui lòng hoàn tất thanh toán hóa đơn trả phòng trước khi sang học kỳ mới — nếu còn nợ chưa thanh toán, bạn sẽ không thể đăng ký <strong>Đặt phòng (Booking)</strong> ở kỳ tiếp theo.
+                            <strong>Nhắc nhở:</strong> Vui lòng hoàn tất thanh toán hóa đơn trả phòng trước khi sang học kỳ mới — nếu còn nợ chưa thanh toán, bạn sẽ không thể đăng ký <strong>Đặt phòng (Booking)</strong> ở kỳ tiếp theo.
                           </div>
                         )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -746,7 +746,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              💳 Thanh toán ({payableInvoices.length})
+                              Thanh toán ({payableInvoices.length})
                             </button>
                           )}
                         </div>

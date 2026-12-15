@@ -168,7 +168,7 @@ export const ManagerKeepingManagement: React.FC = () => {
             cursor: loading ? 'not-allowed' : 'pointer',
           }}
         >
-          {loading ? 'Đang tải...' : '🔄 Làm mới'}
+          {loading ? 'Đang tải...' : 'Làm mới'}
         </button>
       </div>
 
