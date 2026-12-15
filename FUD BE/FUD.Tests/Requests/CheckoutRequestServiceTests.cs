@@ -31,6 +31,8 @@ public class CheckoutRequestServiceTests
         _emailSenderMock.Object,
         _notificationMock.Object);
 
+    private static readonly string FastTestPasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4);
+
     private static DateOnly TodayVn => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
 
     private static (User studentUser, Residency residency, Term term, Bed bed, Room room, Block block, Dorm dorm) BuildActiveStay(
@@ -77,6 +79,7 @@ public class CheckoutRequestServiceTests
             FullName = "Nguyen Van A",
             Email = "a@fpt.edu.vn",
             Gender = "Male",
+            PasswordHash = FastTestPasswordHash,
             AccountStatus = "Active"
         };
 
@@ -374,6 +377,150 @@ public class CheckoutRequestServiceTests
     }
 
     [Fact]
+    public async Task SubmitCheckoutInspectionAsync_WithoutGuardConfirmed_ThrowsInvalidOperationException()
+    {
+        var sut = CreateSut();
+        var (studentUser, residency, term, _, _, _, _) = BuildActiveStay();
+        var req = new Request
+        {
+            Id = 950,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Approved",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 950,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = TodayVn.AddDays(10),
+                AssignedGuardId = 201,
+                Residency = residency
+            }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(950)).ReturnsAsync(req);
+
+        var act = () => sut.SubmitCheckoutInspectionAsync(950, guardUserId: 201, new SubmitCheckoutInspectionDto
+        {
+            BelongingsCleared = true,
+            GuardConfirmed = false,
+            CurrentElectricityReading = 120,
+            CurrentWaterReading = 30
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*xác nhận của Bảo vệ*");
+    }
+
+    [Fact]
+    public async Task SubmitCheckoutInspectionAsync_NormalStayWithoutStudentToken_ThrowsInvalidOperationException()
+    {
+        var sut = CreateSut();
+        var (studentUser, residency, term, _, _, _, _) = BuildActiveStay();
+        var req = new Request
+        {
+            Id = 951,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Approved",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 951,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = TodayVn.AddDays(10),
+                AssignedGuardId = 201,
+                Residency = residency
+            }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(951)).ReturnsAsync(req);
+
+        var act = () => sut.SubmitCheckoutInspectionAsync(951, guardUserId: 201, new SubmitCheckoutInspectionDto
+        {
+            BelongingsCleared = true,
+            GuardConfirmed = true,
+            StudentConfirmationToken = null,
+            CurrentElectricityReading = 120,
+            CurrentWaterReading = 30
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*xác nhận bằng mật khẩu hợp lệ của sinh viên*");
+    }
+
+    [Fact]
+    public async Task SubmitCheckoutInspectionAsync_ExpiredStayWithoutStudentToken_SucceedsWithGuardConfirmed()
+    {
+        var sut = CreateSut();
+        var (studentUser, residency, term, bed, room, _, _) = BuildActiveStay();
+        var req = new Request
+        {
+            Id = 952,
+            StudentId = 10,
+            TermId = term.Id,
+            RequestType = "Checkout",
+            Status = "Approved",
+            Term = term,
+            Student = new Student { UserId = 10, User = studentUser },
+            CheckoutRequest = new CheckoutRequest
+            {
+                RequestId = 952,
+                ResidencyId = residency.Id,
+                ExpectedCheckOutDate = TodayVn,
+                IsExceptionalCase = true,
+                ExceptionNote = "[EXPIRED_STAY] Quá hạn lưu trú",
+                AssignedGuardId = 201,
+                Residency = residency
+            }
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(952)).ReturnsAsync(req);
+        _requestRepoMock.Setup(r => r.GetLatestRoomMeterReadingsAsync(room.Id)).ReturnsAsync(new Dictionary<string, decimal>
+        {
+            ["Electricity"] = 100m,
+            ["Water"] = 20m
+        });
+        _requestRepoMock.Setup(r => r.GetRoomAndBedEquipmentsAsync(room.Id, bed.Id)).ReturnsAsync(new List<Equipment>());
+        _requestRepoMock.Setup(r => r.GetUtilityPricesByTermAsync(term.Id)).ReturnsAsync(new Dictionary<string, decimal>
+        {
+            ["Electricity"] = 3000m,
+            ["Water"] = 15000m
+        });
+        _requestRepoMock.Setup(r => r.GetActiveRoomResidentCountAsync(room.Id, term.Id)).ReturnsAsync(1);
+
+        Handover? capturedHandover = null;
+        _requestRepoMock.Setup(r => r.SubmitCheckoutInspectionAsync(
+                It.IsAny<Request>(),
+                It.IsAny<Handover>(),
+                It.IsAny<List<HandoverItem>>(),
+                It.IsAny<List<MeterReading>>(),
+                It.IsAny<List<(int, string, string?)>>(),
+                It.IsAny<RequestLog>(),
+                It.IsAny<List<Notification>>()))
+            .Callback<Request, Handover, List<HandoverItem>, List<MeterReading>, List<(int, string, string?)>, RequestLog, List<Notification>>(
+                (_, h, _, _, _, _, _) => capturedHandover = h)
+            .Returns(Task.CompletedTask);
+
+        var result = await sut.SubmitCheckoutInspectionAsync(952, guardUserId: 201, new SubmitCheckoutInspectionDto
+        {
+            BelongingsCleared = false,
+            GuardConfirmed = true,
+            StudentConfirmationToken = null,
+            CurrentElectricityReading = 120m,
+            CurrentWaterReading = 24m
+        });
+
+        result.HandoverCompleted.Should().BeTrue();
+        capturedHandover.Should().NotBeNull();
+        capturedHandover!.StudentAcceptedFlag.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task SubmitCheckoutInspectionAsync_ValidInput_CreatesCheckoutHandoverAndMeterReadings()
     {
         var sut = CreateSut();
@@ -433,9 +580,12 @@ public class CheckoutRequestServiceTests
                 })
             .Returns(Task.CompletedTask);
 
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(96, guardUserId: 201, "Student@123");
         var result = await sut.SubmitCheckoutInspectionAsync(96, guardUserId: 201, new SubmitCheckoutInspectionDto
         {
             BelongingsCleared = true,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             CurrentElectricityReading = 120m,
             CurrentWaterReading = 24m,
             Items = new List<TransferInspectionItemInputDto>

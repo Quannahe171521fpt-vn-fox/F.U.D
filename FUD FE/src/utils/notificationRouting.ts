@@ -49,7 +49,6 @@ export type StudentTab =
   | 'announcements'
   | 'request-list'
   | 'submit-request'
-  | 'notices'
   | 'history';
 
 export type NotificationTarget =
@@ -99,7 +98,6 @@ const STUDENT_TABS: readonly string[] = [
   'announcements',
   'request-list',
   'submit-request',
-  'notices',
   'history',
 ];
 
@@ -134,7 +132,7 @@ export function resolveNotificationTarget(
       case 'Request':
         return { role, tabId: 'request-list', actionLabel: 'Xem Danh sách đơn từ' };
       case 'Violation':
-        return { role, tabId: 'notices', actionLabel: 'Xem Thông báo vi phạm' };
+        return { role, tabId: 'history', actionLabel: 'Xem Lịch sử vi phạm' };
       case 'Checkin':
         return { role, tabId: 'checkin-records', actionLabel: 'Xem Biên bản' };
       case 'Utility':

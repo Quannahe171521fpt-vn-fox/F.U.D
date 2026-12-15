@@ -8,6 +8,7 @@ import { BedTransferSettlementPage } from './BedTransferSettlementPage';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { removeVietnameseTones } from '../../utils/textUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/checkin.css';
 import {
   type DBRequestType,
@@ -43,6 +44,7 @@ export const ManagerRequestManagement: React.FC = () => {
   const [guards, setGuards] = useState<GuardLookupDto[]>([]);
   const [loadingGuards, setLoadingGuards] = useState(false);
   const [assignedGuardId, setAssignedGuardId] = useState<string>('');
+  const requestModalRef = useModalA11y(Boolean(selectedRequest), () => setSelectedRequest(null));
   const [transferDateInput, setTransferDateInput] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [showCheckoutRejectBox, setShowCheckoutRejectBox] = useState(false);
@@ -171,11 +173,7 @@ export const ManagerRequestManagement: React.FC = () => {
           : ''
     );
 
-    const initial = '' as string;
-    const allLevels = ['Nhắc nhở', 'Khiển trách', 'Cảnh cáo', 'Đình chỉ nội trú'];
-    const initialIndex = initial ? allLevels.findIndex(l => l.toLowerCase() === initial.toLowerCase() || initial.toLowerCase().includes(l.toLowerCase())) : -1;
-    const lighterLevels = initialIndex > 0 ? allLevels.slice(0, initialIndex) : allLevels.filter(l => !initial || !l.toLowerCase().includes(initial.toLowerCase()));
-    setAdjustedLevel(lighterLevels.length > 0 ? lighterLevels[0] : 'Nhắc nhở');
+    setAdjustedLevel('Nhắc nhở');
     setErrorMsg('');
     setSuccessMsg('');
 
@@ -346,7 +344,7 @@ export const ManagerRequestManagement: React.FC = () => {
   }
 
   return (
-    <div style={{ padding: '24px 32px' }}>
+    <div className="manager-page-flat">
       {/* Tiêu đề */}
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
@@ -377,10 +375,11 @@ export const ManagerRequestManagement: React.FC = () => {
       >
         {/* Lọc loại đơn */}
         <div style={{ minWidth: '220px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="req-filter-type" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Loại đơn yêu cầu
           </label>
           <select
+            id="req-filter-type"
             value={filterType}
             onChange={e => {
               setFilterType(e.target.value);
@@ -404,10 +403,11 @@ export const ManagerRequestManagement: React.FC = () => {
 
         {/* Lọc trạng thái */}
         <div style={{ minWidth: '200px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="req-filter-status" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Trạng thái đơn
           </label>
           <select
+            id="req-filter-status"
             value={filterStatus}
             onChange={e => {
               setFilterStatus(e.target.value);
@@ -431,10 +431,11 @@ export const ManagerRequestManagement: React.FC = () => {
 
         {/* Lọc tình trạng đình chỉ */}
         <div style={{ minWidth: '180px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="req-filter-suspended" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Tài khoản sinh viên
           </label>
           <select
+            id="req-filter-suspended"
             value={filterSuspended}
             onChange={e => {
               setFilterSuspended(e.target.value as any);
@@ -459,10 +460,11 @@ export const ManagerRequestManagement: React.FC = () => {
 
         {/* Sắp xếp thời gian */}
         <div style={{ minWidth: '150px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="req-filter-sort" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Sắp xếp thời gian
           </label>
           <select
+            id="req-filter-sort"
             value={sortOrder}
             onChange={e => setSortOrder(e.target.value as 'desc' | 'asc')}
             style={{
@@ -482,10 +484,11 @@ export const ManagerRequestManagement: React.FC = () => {
 
         {/* Ô tìm kiếm */}
         <div style={{ flex: 1, minWidth: '240px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="req-filter-search" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Tìm theo mã đơn, MSSV, tên, phòng
           </label>
           <input
+            id="req-filter-search"
             type="text"
             placeholder="Nhập thông tin tìm kiếm..."
             value={searchTerm}
@@ -509,7 +512,7 @@ export const ManagerRequestManagement: React.FC = () => {
             onClick={() => loadRequests(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#1DA1F2',
+              backgroundColor: '#0369A1',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -529,21 +532,21 @@ export const ManagerRequestManagement: React.FC = () => {
           <colgroup>
             <col style={{ width: '9%' }} />
             <col style={{ width: '14%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '15%' }} />
-            <col style={{ width: '17%' }} />
-            <col style={{ width: '20%' }} />
             <col style={{ width: '12%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '22%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '14%' }} />
           </colgroup>
           <thead>
             <tr>
-              <th>Mã đơn</th>
-              <th>Sinh viên</th>
-              <th>Phòng</th>
-              <th>Loại yêu cầu</th>
-              <th>Nội dung / Căn cứ</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
+              <th scope="col">Mã đơn</th>
+              <th scope="col">Sinh viên</th>
+              <th scope="col">Phòng</th>
+              <th scope="col">Loại yêu cầu</th>
+              <th scope="col">Nội dung / Căn cứ</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -665,7 +668,7 @@ export const ManagerRequestManagement: React.FC = () => {
                               backgroundColor: isStep2Ready
                                 ? '#047857'
                                 : isPrimary
-                                  ? '#1DA1F2'
+                                  ? '#0369A1'
                                   : isWaitingGuard
                                     ? '#EFF6FF'
                                     : '#F1F5F9',
@@ -717,6 +720,7 @@ export const ManagerRequestManagement: React.FC = () => {
       {/* Modal Xử lý / Phê duyệt đơn */}
       {selectedRequest && (
         <div
+          onClick={handleCloseModal}
           style={{
             position: 'fixed',
             inset: 0,
@@ -729,6 +733,12 @@ export const ManagerRequestManagement: React.FC = () => {
           }}
         >
           <div
+            ref={requestModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Thẩm định đơn ${selectedRequest.requestCode}`}
+            tabIndex={-1}
+            onClick={e => e.stopPropagation()}
             style={{
               backgroundColor: '#FFFFFF',
               borderRadius: '12px',
@@ -829,7 +839,7 @@ export const ManagerRequestManagement: React.FC = () => {
               const isApprovedWaitOrStep2 = selectedRequest.status === 'Approved';
               return (
                 <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ backgroundColor: '#F0F9FF', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 13, lineHeight: 1.6 }}>
+                  <div style={{ backgroundColor: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: '8px', padding: '12px', fontSize: 13, lineHeight: 1.6 }}>
                     <div style={{ fontWeight: 700, color: '#0369A1', marginBottom: 4 }}>
                       Thông tin Trả phòng KTX
                     </div>
@@ -969,10 +979,11 @@ export const ManagerRequestManagement: React.FC = () => {
                       border: '1px solid #FECACA',
                     }}
                   >
-                    <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#991B1B', marginBottom: 6 }}>
+                    <label htmlFor="req-checkout-reject-reason" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#991B1B', marginBottom: 6 }}>
                       Lý do từ chối đơn trả phòng <span style={{ color: '#DC2626' }}>*</span>
                     </label>
                     <textarea
+                      id="req-checkout-reject-reason"
                       rows={3}
                       value={resolutionNote}
                       onChange={(e) => setResolutionNote(e.target.value)}
@@ -1070,7 +1081,28 @@ export const ManagerRequestManagement: React.FC = () => {
                       </label>
                       {loadingGuards ? (
                         <div style={{ fontSize: 12, color: '#64748B' }}>Đang tải thông tin Bảo vệ phụ trách tòa KTX...</div>
-                      ) : guards.length > 0 ? (
+                      ) : guards.length > 1 ? (
+                        <select
+                          aria-label="Chọn Bảo vệ kiểm tra phòng cũ"
+                          value={assignedGuardId}
+                          onChange={(e) => setAssignedGuardId(e.target.value)}
+                          style={{
+                            width: '100%',
+                            padding: '9px 12px',
+                            borderRadius: '6px',
+                            border: '1px solid #CBD5E1',
+                            fontSize: '13px',
+                            backgroundColor: '#FFFFFF',
+                            color: '#0F172A',
+                          }}
+                        >
+                          {guards.map((g) => (
+                            <option key={g.userId} value={String(g.userId)}>
+                              {g.fullName} ({g.guardCode}) — {g.assignedDormName}
+                            </option>
+                          ))}
+                        </select>
+                      ) : guards.length === 1 ? (
                         <div
                           style={{
                             width: '100%',
@@ -1087,7 +1119,7 @@ export const ManagerRequestManagement: React.FC = () => {
                             {guards[0].fullName} ({guards[0].guardCode}) — {guards[0].assignedDormName}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                            Tự động phân công Bảo vệ phụ trách tòa KTX phòng hiện tại của sinh viên (không thay đổi sang tòa khác).
+                            Tự động phân công Bảo vệ phụ trách tòa KTX phòng hiện tại của sinh viên.
                           </div>
                         </div>
                       ) : (
@@ -1132,10 +1164,11 @@ export const ManagerRequestManagement: React.FC = () => {
                   const allLevels = ['Nhắc nhở', 'Khiển trách', 'Cảnh cáo', 'Đình chỉ nội trú'];
                   return (
                     <div style={{ marginBottom: 14 }}>
-                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
+                      <label htmlFor="req-adjusted-level" style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
                         Mức độ xử lý:
                       </label>
                       <select
+                        id="req-adjusted-level"
                         value={adjustedLevel}
                         onChange={e => setAdjustedLevel(e.target.value)}
                         style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', backgroundColor: '#FFF' }}
@@ -1149,12 +1182,13 @@ export const ManagerRequestManagement: React.FC = () => {
                 })()}
 
                 <div style={{ marginBottom: 16 }}>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
+                  <label htmlFor="req-resolution-note" style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
                     {selectedRequest.requestType === 'BedTransfer' && decision === 'Approved'
                       ? 'Ghi chú dặn dò Bảo vệ / Sinh viên (tùy chọn)'
                       : <>Ghi chú / Lý do phản hồi tới sinh viên <span style={{ color: '#DC2626' }}>*</span></>}
                   </label>
                   <textarea
+                    id="req-resolution-note"
                     rows={3}
                     value={resolutionNote}
                     onChange={e => setResolutionNote(e.target.value)}
@@ -1372,7 +1406,7 @@ export const ManagerRequestManagement: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCloseModal}
-                    style={{ padding: '8px 16px', background: '#1DA1F2', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                    style={{ padding: '8px 16px', background: '#0369A1', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
                   >
                     Đóng
                   </button>

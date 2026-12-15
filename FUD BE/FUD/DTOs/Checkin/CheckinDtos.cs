@@ -49,6 +49,23 @@ namespace FUD.DTOs.Checkin
         public string? Note { get; set; }
     }
 
+    public class VerifyStudentCheckinConfirmationDto
+    {
+        public int StudentId { get; set; }
+        public int? ResidencyId { get; set; }
+        public int? BookingRequestId { get; set; }
+        public string Password { get; set; } = string.Empty;
+    }
+
+    public class StudentCheckinConfirmationResponseDto
+    {
+        public bool Verified { get; set; }
+        public string ConfirmationToken { get; set; } = string.Empty;
+        public DateTime ExpiresAtUtc { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string StudentCode { get; set; } = string.Empty;
+    }
+
     public class CreateCheckinHandoverDto
     {
         public int? BookingRequestId { get; set; }
@@ -56,6 +73,8 @@ namespace FUD.DTOs.Checkin
         public int StudentId { get; set; }
         public int RoomId { get; set; }
         public int BedId { get; set; }
+        public bool GuardConfirmed { get; set; }
+        public string? StudentConfirmationToken { get; set; }
         public string? StudentTitle { get; set; }
         public string? OtherItems { get; set; }
         public List<CheckinItemInputDto> Items { get; set; } = new();

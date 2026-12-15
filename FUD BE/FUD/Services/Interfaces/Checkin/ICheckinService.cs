@@ -8,6 +8,7 @@ namespace FUD.Services.Interfaces.Checkin
     {
         Task<List<PendingCheckinStudentDto>> GetPendingStudentsAsync(int? blockId = null, int? roomId = null, string? search = null, int? guardUserId = null);
         Task<List<RoomEquipmentCheckinDto>> GetRoomEquipmentsAsync(int roomId, int? bedId = null, int? guardUserId = null);
+        Task<StudentCheckinConfirmationResponseDto> VerifyStudentCheckinConfirmationAsync(int guardUserId, VerifyStudentCheckinConfirmationDto dto);
         Task<CheckinHandoverResponseDto> CompleteCheckinAsync(int guardUserId, CreateCheckinHandoverDto dto);
         Task<CheckinHandoverResponseDto> TroubleshootByManagerAsync(int managerUserId, int handoverId, ManagerTroubleshootCheckinDto? dto = null);
         Task<CheckinHandoverResponseDto> GuardConfirmCheckinAsync(int guardUserId, int handoverId);

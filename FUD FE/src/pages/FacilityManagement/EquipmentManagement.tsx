@@ -2,15 +2,17 @@ import React, { useState, useId } from 'react';
 import type { EquipmentRecord, EquipmentCatalogItem } from '../../types/management';
 import { AVAILABLE_LOCATIONS } from '../../data/managementData';
 import { Pagination } from '../../components/Pagination';
+import { usePopup } from '../../components/PopupDialog';
+import { useModalA11y } from '../../utils/useModalA11y';
 
 interface EquipmentManagementProps {
   equipmentList: EquipmentRecord[];
   catalogList: EquipmentCatalogItem[];
   locationList?: string[];
   onSaveEquipment: (record: EquipmentRecord) => Promise<boolean> | void;
-  onDeleteEquipment: (id: number) => void;
+  onDeleteEquipment: (id: number) => Promise<boolean> | void;
   onSaveCatalogItem: (item: EquipmentCatalogItem) => Promise<boolean> | void;
-  onDeleteCatalogItem: (id: number) => void;
+  onDeleteCatalogItem: (id: number) => Promise<boolean> | void;
 }
 
 export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
@@ -22,6 +24,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   onSaveCatalogItem,
   onDeleteCatalogItem,
 }) => {
+  const { showAlert, showConfirm, popup } = usePopup();
   // Tabs: 'records' (Thiết bị theo Asset Code) vs 'catalog' (Danh mục thiết bị)
   const [activeTab, setActiveTab] = useState<'records' | 'catalog'>('records');
 
@@ -34,13 +37,16 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 6;
+  const [catalogPage, setCatalogPage] = useState(1);
+  const catalogPageSize = 8;
 
   // Equipment Form Editor State
   const [isEquipFormOpen, setIsEquipFormOpen] = useState(false);
   const [editingEquipId, setEditingEquipId] = useState<number | null>(null);
   const [assetCode, setAssetCode] = useState('');
   const [equipName, setEquipName] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string>('');
+  const [editingRoomId, setEditingRoomId] = useState<number | undefined>(undefined);
   const [selectedLocation, setSelectedLocation] = useState('');
   const [equipCondition, setEquipCondition] = useState<'Good' | 'Under repair' | 'Broken'>('Good');
 
@@ -57,6 +63,10 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   const [inlineAssetError, setInlineAssetError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const moveModalRef = useModalA11y(Boolean(movingEquip), () => setMovingEquip(null));
+  const equipFormModalRef = useModalA11y(isEquipFormOpen, () => setIsEquipFormOpen(false));
+  const catalogModalRef = useModalA11y(isCatalogModalOpen, () => setIsCatalogModalOpen(false));
 
   const searchInputId = useId();
   const conditionFilterId = useId();
@@ -120,6 +130,13 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     validCurrentPage * pageSize
   );
 
+  const catalogTotalPages = Math.max(1, Math.ceil(catalogList.length / catalogPageSize));
+  const validCatalogPage = Math.min(catalogPage, catalogTotalPages);
+  const paginatedCatalog = catalogList.slice(
+    (validCatalogPage - 1) * catalogPageSize,
+    validCatalogPage * catalogPageSize
+  );
+
   const handleSearchChange = (query: string) => {
     setSearchQuery(query);
     setCurrentPage(1);
@@ -143,9 +160,11 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   // Open Add Equipment Form
   const openAddEquipmentForm = () => {
     setEditingEquipId(null);
+    setEditingRoomId(undefined);
     setAssetCode(`TB-${String(Math.floor(100000 + Math.random() * 900000))}`);
-    setEquipName('');
-    setSelectedCategory(catalogList[0]?.name || 'Quạt treo tường');
+    const firstCatalog = catalogList[0];
+    setSelectedCatalogId(firstCatalog ? String(firstCatalog.id) : '');
+    setEquipName(firstCatalog?.name || '');
     setSelectedLocation(locationList?.[0] || AVAILABLE_LOCATIONS[0] || 'Phòng 101 - 101L');
     setEquipCondition('Good');
     setInlineAssetError(null);
@@ -156,9 +175,14 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   // Open Edit Equipment Form
   const openEditEquipmentForm = (item: EquipmentRecord) => {
     setEditingEquipId(item.id);
+    setEditingRoomId(item.roomId);
     setAssetCode(item.assetCode);
     setEquipName(item.name);
-    setSelectedCategory(item.name);
+    const matchedCat =
+      (item.catalogId ? catalogList.find((c) => c.id === item.catalogId) : undefined) ||
+      catalogList.find((c) => c.name === item.name) ||
+      catalogList.find((c) => c.category === item.category);
+    setSelectedCatalogId(matchedCat ? String(matchedCat.id) : (item.catalogId ? String(item.catalogId) : ''));
     setSelectedLocation(item.location);
     setEquipCondition(item.condition);
     setInlineAssetError(null);
@@ -201,7 +225,12 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       return;
     }
 
-    const matchedCatalog = catalogList.find((c) => c.name === selectedCategory);
+    const catalogIdNum = Number(selectedCatalogId);
+    const matchedCatalog = catalogList.find((c) => c.id === catalogIdNum);
+    if (!matchedCatalog && !catalogIdNum) {
+      setGeneralError('Vui lòng chọn danh mục loại thiết bị hợp lệ.');
+      return;
+    }
     const categoryName = matchedCatalog ? matchedCatalog.category : 'Thiết bị khác';
 
     const updatedRecord: EquipmentRecord = {
@@ -211,6 +240,8 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       category: categoryName,
       location: selectedLocation,
       condition: equipCondition,
+      catalogId: matchedCatalog?.id ?? catalogIdNum,
+      roomId: editingRoomId,
       hasOpenTicket: editingEquipId
         ? (equipmentList.find((e) => e.id === editingEquipId)?.hasOpenTicket || false)
         : false,
@@ -227,17 +258,25 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     }
   };
 
-  // Handle Hide/Show Equipment toggle (Ẩn / Hiển thị)
-  const handleHideEquipment = (item: EquipmentRecord) => {
-    onDeleteEquipment(item.id);
-    const isHiding = !item.isHidden;
-    showNotification(
-      isHiding
-        ? `Đã ẩn thiết bị [${item.assetCode}] khỏi danh sách.`
-        : `Đã hiển thị lại thiết bị [${item.assetCode}].`
+  // Handle Liquidate / Hide Equipment (requires explicit confirmation)
+  const handleHideEquipment = async (item: EquipmentRecord) => {
+    const confirmed = await showConfirm(
+      `Bạn có chắc chắn muốn THANH LÝ / ẨN thiết bị [${item.assetCode}] — ${item.name} tại ${item.location}? Thao tác này sẽ ghi nhận thanh lý tài sản trên hệ thống.`,
+      {
+        title: 'Xác nhận thanh lý thiết bị',
+        confirmText: 'Xác nhận thanh lý / ẩn',
+        cancelText: 'Hủy',
+        variant: 'danger',
+      }
     );
-    if (editingEquipId === item.id) {
-      setIsEquipFormOpen(false);
+    if (!confirmed) return;
+
+    const ok = await onDeleteEquipment(item.id);
+    if (ok !== false) {
+      showNotification(`Đã thanh lý / ẩn thiết bị [${item.assetCode}] khỏi danh sách.`);
+      if (editingEquipId === item.id) {
+        setIsEquipFormOpen(false);
+      }
     }
   };
 
@@ -247,10 +286,10 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     setNewMoveLocation(item.location);
   };
 
-  const handleConfirmMove = () => {
+  const handleConfirmMove = async () => {
     if (!movingEquip) return;
     if (newMoveLocation === movingEquip.location) {
-      alert('Vị trí mới phải khác với vị trí hiện tại.');
+      void showAlert('Vị trí mới phải khác với vị trí hiện tại.', { title: 'Chưa thay đổi vị trí' });
       return;
     }
 
@@ -258,16 +297,18 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       ...movingEquip,
       location: newMoveLocation,
     };
-    onSaveEquipment(updated);
-    showNotification(`Đã chuyển thiết bị [${movingEquip.assetCode}] sang ${newMoveLocation}.`);
-    setMovingEquip(null);
+    const ok = await onSaveEquipment(updated);
+    if (ok !== false) {
+      showNotification(`Đã chuyển thiết bị [${movingEquip.assetCode}] sang ${newMoveLocation}.`);
+      setMovingEquip(null);
+    }
   };
 
   // Catalog Actions
   const handleCreateCatalogItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!catalogName.trim() || !catalogCategory.trim()) {
-      alert('Vui lòng nhập đầy đủ nhóm danh mục và tên loại thiết bị.');
+      void showAlert('Vui lòng nhập đầy đủ nhóm danh mục và tên loại thiết bị.', { title: 'Thiếu thông tin' });
       return;
     }
 
@@ -286,21 +327,31 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     }
   };
 
-  const handleDeleteCatalog = (item: EquipmentCatalogItem) => {
+  const handleDeleteCatalog = async (item: EquipmentCatalogItem) => {
     const isUsed = equipmentList.some((e) => e.name.toLowerCase() === item.name.toLowerCase());
     if (isUsed || item.inUseCount > 0) {
-      alert(`Không thể xóa "${item.name}" vì đang có thiết bị thực tế thuộc loại này trong ký túc xá.`);
+      void showAlert(`Không thể xóa "${item.name}" vì đang có thiết bị thực tế thuộc loại này trong ký túc xá.`, {
+        title: 'Danh mục đang được sử dụng',
+      });
       return;
     }
 
-    if (window.confirm(`Bạn có chắc muốn xóa loại "${item.name}" khỏi danh mục?`)) {
-      onDeleteCatalogItem(item.id);
+    const ok = await showConfirm(`Bạn có chắc muốn xóa loại "${item.name}" khỏi danh mục?`, {
+      title: 'Xóa danh mục thiết bị',
+      confirmText: 'Xóa danh mục',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    const deleted = await onDeleteCatalogItem(item.id);
+    if (deleted !== false) {
       showNotification(`Đã xóa "${item.name}" khỏi danh mục.`);
     }
   };
 
   return (
     <div className="management-page-container">
+      {popup}
       {/* Toast Notification */}
       {successMessage && (
         <div className="mgmt-toast success-toast">
@@ -370,6 +421,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                 <input
                   id={searchInputId}
                   type="text"
+                  aria-label="Tìm kiếm theo mã tài sản hoặc tên thiết bị"
                   placeholder="Tìm kiếm theo mã tài sản hoặc tên..."
                   value={searchQuery}
                   onChange={(e) => handleSearchChange(e.target.value)}
@@ -459,12 +511,12 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
               <table className="mgmt-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '16%' }}>Mã thiết bị</th>
-                    <th style={{ width: '24%' }}>Tên thiết bị</th>
-                    <th style={{ width: '15%' }}>Phân loại</th>
-                    <th style={{ width: '17%' }}>Vị trí</th>
-                    <th style={{ width: '13%' }}>Tình trạng</th>
-                    <th style={{ width: '15%', textAlign: 'right' }}>Thao tác</th>
+                    <th scope="col" style={{ width: '14%' }}>Mã thiết bị</th>
+                    <th scope="col" style={{ width: '22%' }}>Tên thiết bị</th>
+                    <th scope="col" style={{ width: '14%' }}>Phân loại</th>
+                    <th scope="col" style={{ width: '18%' }}>Vị trí</th>
+                    <th scope="col" style={{ width: '13%' }}>Tình trạng</th>
+                    <th scope="col" style={{ width: '19%', textAlign: 'right' }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -513,36 +565,38 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                             {isBroken && <span className="status-badge badge-broken">Hỏng</span>}
                             {equip.isHidden && <span className="status-badge badge-hidden">Đã ẩn</span>}
                           </td>
-                          <td className="cell-actions">
-                            {!equip.isHidden && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="action-link edit-link"
-                                  onClick={() => openEditEquipmentForm(equip)}
-                                  title="Chỉnh sửa thông tin"
-                                >
-                                  Sửa
-                                </button>
-                                <button
-                                  type="button"
-                                  className="action-link move-link"
-                                  onClick={() => handleOpenMoveModal(equip)}
-                                  title="Chuyển sang phòng khác"
-                                >
-                                  Chuyển
-                                </button>
-                              </>
-                            )}
-                            <button
-                              type="button"
-                              className={`action-link unpublish-link ${equip.hasOpenTicket ? 'disabled-link' : ''}`}
-                              onClick={() => handleHideEquipment(equip)}
-                              title={equip.hasOpenTicket ? 'Đang có phiếu sự cố, không thể thay đổi' : equip.isHidden ? 'Hiện lại thiết bị' : 'Ẩn thiết bị'}
-                              disabled={equip.hasOpenTicket}
-                            >
-                              {equip.isHidden ? 'Hiển thị' : 'Ẩn'}
-                            </button>
+                          <td style={{ textAlign: 'right' }}>
+                            <div className="cell-actions">
+                              {!equip.isHidden && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="action-link edit-link"
+                                    onClick={() => openEditEquipmentForm(equip)}
+                                    title="Chỉnh sửa thông tin"
+                                  >
+                                    Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="action-link move-link"
+                                    onClick={() => handleOpenMoveModal(equip)}
+                                    title="Chuyển sang phòng khác"
+                                  >
+                                    Chuyển
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                className={`action-link unpublish-link ${equip.hasOpenTicket ? 'disabled-link' : ''}`}
+                                onClick={() => void handleHideEquipment(equip)}
+                                title={equip.hasOpenTicket ? 'Đang có phiếu sự cố, không thể thanh lý' : equip.isHidden ? 'Khôi phục thiết bị' : 'Thanh lý / Ẩn thiết bị'}
+                                disabled={equip.hasOpenTicket}
+                              >
+                                {equip.isHidden ? 'Hiển thị' : 'Thanh lý / Ẩn'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -578,46 +632,73 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
             <table className="mgmt-table">
               <thead>
                 <tr>
-                  <th style={{ width: '12%' }}>Mã định danh</th>
-                  <th style={{ width: '28%' }}>Phân loại</th>
-                  <th style={{ width: '35%' }}>Tên thiết bị chuẩn</th>
-                  <th style={{ width: '15%' }}>Số lượng đang dùng</th>
-                  <th style={{ width: '10%', textAlign: 'right' }}>Thao tác</th>
+                  <th scope="col" style={{ width: '12%' }}>Mã định danh</th>
+                  <th scope="col" style={{ width: '26%' }}>Phân loại</th>
+                  <th scope="col" style={{ width: '33%' }}>Tên thiết bị chuẩn</th>
+                  <th scope="col" style={{ width: '15%' }}>Số lượng đang dùng</th>
+                  <th scope="col" style={{ width: '14%', textAlign: 'right' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {catalogList.map((cat) => (
-                  <tr key={cat.id}>
-                    <td>#{cat.id}</td>
-                    <td>
-                      <span className="category-pill">{cat.category}</span>
-                    </td>
-                    <td className="font-semibold">{cat.name}</td>
-                    <td>
-                      <span className="in-use-badge">{cat.inUseCount} thiết bị</span>
-                    </td>
-                    <td className="cell-actions">
-                      <button
-                        type="button"
-                        className="action-link delete-link"
-                        onClick={() => handleDeleteCatalog(cat)}
-                        title="Xóa loại khỏi danh mục"
-                      >
-                        Xóa
-                      </button>
+                {paginatedCatalog.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-table-cell">
+                      Chưa có danh mục thiết bị nào.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  paginatedCatalog.map((cat) => (
+                    <tr key={cat.id}>
+                      <td>#{cat.id}</td>
+                      <td>
+                        <span className="category-pill">{cat.category}</span>
+                      </td>
+                      <td className="font-semibold">{cat.name}</td>
+                      <td>
+                        <span className="in-use-badge">{cat.inUseCount} thiết bị</span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="cell-actions">
+                          <button
+                            type="button"
+                            className="action-link delete-link"
+                            onClick={() => handleDeleteCatalog(cat)}
+                            title="Xóa loại khỏi danh mục"
+                          >
+                            Xóa
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
+          {catalogList.length > 0 && (
+            <Pagination
+              currentPage={validCatalogPage}
+              totalItems={catalogList.length}
+              pageSize={catalogPageSize}
+              onPageChange={setCatalogPage}
+              itemName="danh mục"
+            />
+          )}
         </div>
       )}
 
       {/* Alternative Flow A1: Move Equipment Modal */}
       {movingEquip && (
         <div className="modal-backdrop" onClick={() => setMovingEquip(null)}>
-          <div className="modal-card modal-compact" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={moveModalRef}
+            className="modal-card modal-compact"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Điều chuyển vị trí thiết bị"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div className="modal-title-wrap">
                 <h3 className="modal-title">Điều chuyển vị trí thiết bị</h3>
@@ -627,6 +708,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
               </div>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="modal-close-btn"
                 onClick={() => setMovingEquip(null)}
               >
@@ -682,7 +764,15 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       {/* POPUP MODAL: Add / Edit Equipment (Thay vì để form bên cạnh) */}
       {isEquipFormOpen && (
         <div className="modal-backdrop" onClick={() => setIsEquipFormOpen(false)}>
-          <div className="modal-card modal-editor-dialog" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={equipFormModalRef}
+            className="modal-card modal-editor-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingEquipId ? 'Sửa thông tin thiết bị' : 'Thêm thiết bị mới'}
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div className="modal-title-wrap">
                 <span className="mgmt-subheading">
@@ -694,6 +784,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
               </div>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="modal-close-btn"
                 onClick={() => setIsEquipFormOpen(false)}
                 title="Đóng popup"
@@ -743,15 +834,20 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                 <select
                   id="equip-catalog-select"
                   className="mgmt-select"
-                  value={selectedCategory}
+                  value={selectedCatalogId}
                   onChange={(e) => {
-                    setSelectedCategory(e.target.value);
-                    setEquipName(e.target.value);
+                    const nextId = e.target.value;
+                    setSelectedCatalogId(nextId);
+                    const foundCat = catalogList.find((c) => String(c.id) === nextId);
+                    if (foundCat && !editingEquipId) {
+                      setEquipName(foundCat.name);
+                    }
                   }}
                   required
                 >
+                  <option value="">-- Chọn danh mục loại thiết bị --</option>
                   {catalogList.map((cat) => (
-                    <option key={cat.id} value={cat.name}>
+                    <option key={cat.id} value={String(cat.id)}>
                       {cat.name} ({cat.category})
                     </option>
                   ))}
@@ -840,7 +936,15 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       {/* Catalog Item Modal */}
       {isCatalogModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsCatalogModalOpen(false)}>
-          <div className="modal-card modal-compact" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={catalogModalRef}
+            className="modal-card modal-compact"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Thêm vào Danh mục thiết bị"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div className="modal-title-wrap">
                 <h3 className="modal-title">Thêm vào Danh mục thiết bị</h3>
@@ -848,6 +952,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
               </div>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="modal-close-btn"
                 onClick={() => setIsCatalogModalOpen(false)}
               >

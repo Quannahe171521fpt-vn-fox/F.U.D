@@ -6,6 +6,7 @@ import {
   type RoomDto,
 } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/facilities.css';
 
 interface BedFormData {
@@ -46,6 +47,9 @@ export const BedManagement: React.FC = () => {
   const [statusModalTarget, setStatusModalTarget] = useState<BedDto | null>(null);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  const formModalRef = useModalA11y(showModal, () => setShowModal(false), !isSaving);
+  const statusModalRef = useModalA11y(Boolean(statusModalTarget), () => setStatusModalTarget(null), !isChangingStatus);
 
   // Load rooms lookup for dropdown
   const loadRoomsLookup = useCallback(async (): Promise<RoomDto[]> => {
@@ -240,13 +244,15 @@ export const BedManagement: React.FC = () => {
     switch (bed.status) {
       case 'Free':
         return (
-          <span
+          <button
+            type="button"
             className="badge-bed-free badge-status-clickable"
             onClick={() => openStatusModal(bed)}
             title="Nhấn để chuyển sang Bảo trì"
+            style={{ border: 'none', font: 'inherit' }}
           >
             Trống
-          </span>
+          </button>
         );
       case 'Occupied':
         return (
@@ -268,13 +274,15 @@ export const BedManagement: React.FC = () => {
         );
       case 'Maintenance':
         return (
-          <span
+          <button
+            type="button"
             className="badge-bed-maintenance badge-status-clickable"
             onClick={() => openStatusModal(bed)}
             title="Nhấn để mở lại hoạt động (Trống)"
+            style={{ border: 'none', font: 'inherit' }}
           >
             Bảo trì
-          </span>
+          </button>
         );
       default:
         return <span className="badge-code">{bed.status}</span>;
@@ -287,7 +295,7 @@ export const BedManagement: React.FC = () => {
       <div className="facilities-header">
         <div className="facilities-title-group">
           <span className="facilities-sub">Hệ thống KTX UDM</span>
-          <h1 className="facilities-title">Quản lý Giường (Bed)</h1>
+          <h1 className="facilities-title">Quản lý Giường</h1>
         </div>
         <div>
           <button type="button" className="btn-UDM-primary" onClick={openCreate}>
@@ -302,7 +310,7 @@ export const BedManagement: React.FC = () => {
       {error && (
         <div className="facilities-alert-error">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)}>✕</button>
+          <button type="button" aria-label="Đóng thông báo lỗi" onClick={() => setError(null)}>✕</button>
         </div>
       )}
 
@@ -318,6 +326,7 @@ export const BedManagement: React.FC = () => {
         {/* Filters */}
         <div className="facilities-filter-row">
           <input
+            aria-label="Tìm theo mã giường"
             className="facilities-search-input"
             placeholder="Tìm theo mã giường (vd: 101L-B1)..."
             value={searchBedCode}
@@ -328,6 +337,7 @@ export const BedManagement: React.FC = () => {
           />
 
           <select
+            aria-label="Lọc theo phòng"
             className="facilities-select"
             value={filterRoomId}
             onChange={(e) => {
@@ -345,6 +355,7 @@ export const BedManagement: React.FC = () => {
           </select>
 
           <select
+            aria-label="Lọc theo trạng thái giường"
             className="facilities-select"
             value={filterStatus}
             onChange={(e) => {
@@ -382,12 +393,12 @@ export const BedManagement: React.FC = () => {
             <table className="facilities-table">
               <thead>
                 <tr>
-                  <th style={{ width: '16%' }}>Mã giường</th>
-                  <th style={{ width: '16%' }}>Thuộc phòng</th>
-                  <th style={{ width: '18%' }}>Thuộc Block</th>
-                  <th style={{ width: '20%' }}>Vị trí trong phòng</th>
-                  <th style={{ width: '16%', textAlign: 'center' }}>Trạng thái</th>
-                  <th style={{ width: '14%', textAlign: 'center' }}>Thao tác</th>
+                  <th scope="col" style={{ width: '16%' }}>Mã giường</th>
+                  <th scope="col" style={{ width: '16%' }}>Thuộc phòng</th>
+                  <th scope="col" style={{ width: '18%' }}>Thuộc Block</th>
+                  <th scope="col" style={{ width: '20%' }}>Vị trí trong phòng</th>
+                  <th scope="col" style={{ width: '16%', textAlign: 'center' }}>Trạng thái</th>
+                  <th scope="col" style={{ width: '14%', textAlign: 'center' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -459,13 +470,14 @@ export const BedManagement: React.FC = () => {
           className="facilities-modal-backdrop"
           onClick={() => !isSaving && setShowModal(false)}
         >
-          <div className="facilities-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="facilities-modal-card" role="dialog" aria-modal="true" aria-label={editingBed ? `Chỉnh sửa giường ${editingBed.bedCode}` : 'Thêm Giường Mới'} tabIndex={-1} ref={formModalRef} onClick={(e) => e.stopPropagation()}>
             <div className="facilities-modal-header">
               <h3 className="facilities-modal-title">
                 {editingBed ? `Chỉnh sửa giường ${editingBed.bedCode}` : 'Thêm Giường Mới'}
               </h3>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="facilities-modal-close"
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
@@ -484,10 +496,11 @@ export const BedManagement: React.FC = () => {
               {/* Chỉ cho chọn phòng khi thêm mới */}
               {!editingBed && (
                 <div className="facilities-form-group">
-                  <label className="facilities-form-label">
+                  <label htmlFor="bed-room-select" className="facilities-form-label">
                     Chọn Phòng <span className="required">*</span>
                   </label>
                   <select
+                    id="bed-room-select"
                     className="facilities-form-input"
                     value={formData.roomId}
                     onChange={(e) => {
@@ -532,8 +545,9 @@ export const BedManagement: React.FC = () => {
 
               {editingBed && (
                 <div className="facilities-form-group">
-                  <label className="facilities-form-label">Phòng hiện tại</label>
+                  <label htmlFor="bed-room-readonly" className="facilities-form-label">Phòng hiện tại</label>
                   <input
+                    id="bed-room-readonly"
                     type="text"
                     className="facilities-form-input"
                     value={`${editingBed.roomNumber} (${editingBed.blockName})`}
@@ -543,10 +557,11 @@ export const BedManagement: React.FC = () => {
               )}
 
               <div className="facilities-form-group">
-                <label className="facilities-form-label">
+                <label htmlFor="bed-code-input" className="facilities-form-label">
                   Mã giường <span className="required">*</span>
                 </label>
                 <input
+                  id="bed-code-input"
                   type="text"
                   className="facilities-form-input"
                   placeholder="Ví dụ: 101L-B1, 202R-B2..."
@@ -561,8 +576,9 @@ export const BedManagement: React.FC = () => {
               </div>
 
               <div className="facilities-form-group">
-                <label className="facilities-form-label">Vị trí trong phòng (tùy chọn)</label>
+                <label htmlFor="bed-position-input" className="facilities-form-label">Vị trí trong phòng (tùy chọn)</label>
                 <input
+                  id="bed-position-input"
                   type="text"
                   className="facilities-form-input"
                   placeholder="Ví dụ: Tầng trên gần cửa sổ, Tầng dưới cửa ra vào..."
@@ -620,6 +636,11 @@ export const BedManagement: React.FC = () => {
         >
           <div
             className="facilities-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận đổi trạng thái giường"
+            tabIndex={-1}
+            ref={statusModalRef}
             style={{ maxWidth: '440px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -627,6 +648,7 @@ export const BedManagement: React.FC = () => {
               <h3 className="facilities-modal-title">Xác nhận đổi trạng thái giường</h3>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại"
                 className="facilities-modal-close"
                 onClick={() => setStatusModalTarget(null)}
                 disabled={isChangingStatus}

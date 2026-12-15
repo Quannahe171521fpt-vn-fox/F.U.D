@@ -30,6 +30,7 @@ public class CheckinAuthorizationTests
     [Theory]
     [InlineData(nameof(CheckinController.GetPendingStudents), "Guard,Manager,Admin")]
     [InlineData(nameof(CheckinController.GetRoomEquipments), "Guard,Manager,Admin")]
+    [InlineData(nameof(CheckinController.VerifyStudentCheckinConfirmation), "Guard")]
     [InlineData(nameof(CheckinController.CompleteCheckin), "Guard")]
     [InlineData(nameof(CheckinController.GetHistory), "Guard,Manager,Admin")]
     [InlineData(nameof(CheckinController.GetMyCheckins), "Student")]
@@ -59,7 +60,7 @@ public class CheckinAuthorizationTests
             .Where(m => !m.IsSpecialName && m.GetCustomAttribute<NonActionAttribute>() == null)
             .ToList();
 
-        publicActions.Should().HaveCount(9);
+        publicActions.Should().HaveCount(10);
 
         foreach (var action in publicActions)
         {
@@ -141,7 +142,7 @@ public class CheckinAuthorizationTests
         context.Beds.Add(new Bed { Id = 1000, RoomId = 100, BedCode = "A101-1", Status = "Occupied" });
         context.Terms.Add(new Term { Id = 1, Name = "Fall 2026", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4), AccountStatus = "Active" },
             new User { Id = 50, Code = "GD001", FullName = "Guard A", Email = "g@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
         context.Guards.Add(new Guard { UserId = 50, DormId = 1 });
@@ -234,7 +235,7 @@ public class CheckinAuthorizationTests
         context.Beds.Add(new Bed { Id = 1000, RoomId = 100, BedCode = "A101-1", Status = "Reserved" });
         context.Terms.Add(new Term { Id = 1, Name = "Fall 2026", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4), AccountStatus = "Active" },
             new User { Id = 50, Code = "GD001", FullName = "Guard A", Email = "g@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
         context.Guards.Add(new Guard { UserId = 50, DormId = 1 });
@@ -289,7 +290,7 @@ public class CheckinAuthorizationTests
             new Term { Id = 1, Name = "Fall 2026", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) },
             new Term { Id = 2, Name = "Spring 2027", AcademicYear = "2026-2027", StartDate = new DateOnly(2027, 1, 1), EndDate = new DateOnly(2027, 4, 30) });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4), AccountStatus = "Active" },
             new User { Id = 51, Code = "GD002", FullName = "Guard B", Email = "gb@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
         context.Guards.Add(new Guard { UserId = 51, DormId = 2 });
@@ -299,12 +300,20 @@ public class CheckinAuthorizationTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 51, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 501,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 200,
             BedId = 2000,
-            ResidencyId = 501
+            ResidencyId = 501,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken
         };
 
         // Act
@@ -329,7 +338,7 @@ public class CheckinAuthorizationTests
             new Term { Id = 1, Name = "Fall 2026", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) },
             new Term { Id = 2, Name = "Spring 2027", AcademicYear = "2026-2027", StartDate = new DateOnly(2027, 1, 1), EndDate = new DateOnly(2027, 4, 30) });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4), AccountStatus = "Active" },
             new User { Id = 50, Code = "GD001", FullName = "Guard A", Email = "ga@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
         context.Guards.Add(new Guard { UserId = 50, DormId = 1 });
@@ -339,12 +348,20 @@ public class CheckinAuthorizationTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 501,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 100,
             BedId = 1000,
-            ResidencyId = 501
+            ResidencyId = 501,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken
         };
 
         // Act
@@ -376,7 +393,7 @@ public class CheckinAuthorizationTests
             new Bed { Id = 2000, RoomId = 200, BedCode = "B202-1", Status = "Occupied" });
         context.Terms.Add(new Term { Id = 1, Name = "Fall 2026", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4), AccountStatus = "Active" },
             new User { Id = 50, Code = "GD001", FullName = "Guard A", Email = "ga@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
             new User { Id = 51, Code = "GD002", FullName = "Guard B", Email = "gb@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
@@ -419,12 +436,20 @@ public class CheckinAuthorizationTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 51, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 501,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 200,
             BedId = 2000,
-            ResidencyId = 501
+            ResidencyId = 501,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken
         };
 
         // Act
@@ -448,7 +473,7 @@ public class CheckinAuthorizationTests
         context.Beds.Add(new Bed { Id = 1000, RoomId = 100, BedCode = "A101-1", Status = "Reserved" });
         context.Terms.Add(new Term { Id = 1, Name = "Fall 2026", AcademicYear = "2026-2027", StartDate = new DateOnly(2026, 9, 1), EndDate = new DateOnly(2026, 12, 31) });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Student A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4), AccountStatus = "Active" },
             new User { Id = 50, Code = "GD001", FullName = "Guard A", Email = "ga@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
         context.Guards.Add(new Guard { UserId = 50, DormId = 1 });

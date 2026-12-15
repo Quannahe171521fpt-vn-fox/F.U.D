@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { blockApi, dormApi, type BlockDto, type DormItem } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/facilities.css';
 
 interface BlockFormData {
@@ -52,6 +53,10 @@ export const BlockManagement: React.FC = () => {
   const [statusModalTarget, setStatusModalTarget] = useState<BlockDto | null>(null);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  const formModalRef = useModalA11y(showModal, () => setShowModal(false), !isSaving);
+  const statusModalRef = useModalA11y(Boolean(statusModalTarget), () => setStatusModalTarget(null), !isChangingStatus);
+  const genderModalRef = useModalA11y(Boolean(genderModalTarget), () => setGenderModalTarget(null), !isChangingGender);
 
   // Load dorm lookup
   useEffect(() => {
@@ -234,7 +239,7 @@ export const BlockManagement: React.FC = () => {
       {error && (
         <div className="facilities-alert-error">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)}>✕</button>
+          <button type="button" aria-label="Đóng thông báo lỗi" onClick={() => setError(null)}>✕</button>
         </div>
       )}
 
@@ -248,18 +253,21 @@ export const BlockManagement: React.FC = () => {
         {/* Filters */}
         <div className="facilities-filter-row">
           <input
+            aria-label="Tìm theo tên hoặc mã block"
             className="facilities-search-input"
             placeholder="Tìm theo tên hoặc mã block..."
             value={searchBlockName}
             onChange={e => { setSearchBlockName(e.target.value); setPage(1); }}
           />
           <input
+            aria-label="Tìm theo tên ký túc xá"
             className="facilities-search-input"
             placeholder="Tìm theo tên ký túc xá..."
             value={searchDormName}
             onChange={e => { setSearchDormName(e.target.value); setPage(1); }}
           />
           <select
+            aria-label="Lọc theo giới tính phân bổ"
             className="facilities-select"
             value={filterGender}
             onChange={e => { setFilterGender(e.target.value); setPage(1); }}
@@ -269,6 +277,7 @@ export const BlockManagement: React.FC = () => {
             <option value="Female">Block Nữ</option>
           </select>
           <select
+            aria-label="Lọc theo trạng thái block"
             className="facilities-select"
             value={filterStatus}
             onChange={e => { setFilterStatus(e.target.value); setPage(1); }}
@@ -297,14 +306,14 @@ export const BlockManagement: React.FC = () => {
             <table className="facilities-table">
               <thead>
                 <tr>
-                  <th style={{ width: '12%' }}>Mã block</th>
-                  <th style={{ width: '22%' }}>Tên block</th>
-                  <th style={{ width: '20%' }}>Thuộc KTX</th>
-                  <th style={{ width: '10%', textAlign: 'center' }}>Số tầng</th>
-                  <th style={{ width: '12%', textAlign: 'center' }}>Giới tính</th>
-                  <th style={{ width: '10%', textAlign: 'center' }}>Số phòng</th>
-                  <th style={{ width: '14%', textAlign: 'center' }}>Trạng thái</th>
-                  <th style={{ width: '16%', textAlign: 'center' }}>Thao tác</th>
+                  <th scope="col" style={{ width: '9%' }}>Mã block</th>
+                  <th scope="col" style={{ width: '18%' }}>Tên block</th>
+                  <th scope="col" style={{ width: '16%' }}>Thuộc KTX</th>
+                  <th scope="col" style={{ width: '8%', textAlign: 'center' }}>Số tầng</th>
+                  <th scope="col" style={{ width: '9%', textAlign: 'center' }}>Giới tính</th>
+                  <th scope="col" style={{ width: '9%', textAlign: 'center' }}>Số phòng</th>
+                  <th scope="col" style={{ width: '11%', textAlign: 'center' }}>Trạng thái</th>
+                  <th scope="col" style={{ width: '20%', textAlign: 'center' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -325,13 +334,15 @@ export const BlockManagement: React.FC = () => {
                       <span className="badge-capacity">{block.totalRooms} phòng</span>
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <span
+                      <button
+                        type="button"
                         className={block.status === 'Active' ? 'badge-active' : 'badge-maintenance'}
                         onClick={() => openStatusModal(block)}
                         title="Nhấn để đổi trạng thái"
+                        style={{ border: 'none', font: 'inherit', cursor: 'pointer' }}
                       >
                         {block.status === 'Active' ? 'Hoạt động' : 'Bảo trì'}
-                      </span>
+                      </button>
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <div className="facilities-actions" style={{ justifyContent: 'center' }}>
@@ -371,10 +382,10 @@ export const BlockManagement: React.FC = () => {
       {/* ── Create / Edit Modal ────────────────────────────── */}
       {showModal && (
         <div className="facilities-modal-backdrop" onClick={() => !isSaving && setShowModal(false)}>
-          <div className="facilities-modal-card" onClick={e => e.stopPropagation()}>
+          <div className="facilities-modal-card" role="dialog" aria-modal="true" aria-label={editingBlock ? 'Chỉnh sửa Block' : 'Thêm Block Mới'} tabIndex={-1} ref={formModalRef} onClick={e => e.stopPropagation()}>
             <div className="facilities-modal-header">
               <h3 className="facilities-modal-title">{editingBlock ? 'Chỉnh sửa Block' : 'Thêm Block Mới'}</h3>
-              <button type="button" className="facilities-modal-close" onClick={() => setShowModal(false)} disabled={isSaving}>✕</button>
+              <button type="button" aria-label="Đóng hộp thoại" className="facilities-modal-close" onClick={() => setShowModal(false)} disabled={isSaving}>✕</button>
             </div>
             <div className="facilities-modal-body">
               {formError && <div className="facilities-form-error">{formError}</div>}
@@ -382,8 +393,9 @@ export const BlockManagement: React.FC = () => {
               {!editingBlock && (
                 <>
                   <div className="facilities-form-group">
-                    <label className="facilities-form-label">Thuộc Ký Túc Xá <span className="required">*</span></label>
+                    <label htmlFor="block-dorm-select" className="facilities-form-label">Thuộc Ký Túc Xá <span className="required">*</span></label>
                     <select
+                      id="block-dorm-select"
                       className="facilities-form-input"
                       value={formData.dormId}
                       onChange={e => setFormData(f => ({ ...f, dormId: Number(e.target.value) }))}
@@ -397,8 +409,9 @@ export const BlockManagement: React.FC = () => {
                   </div>
 
                   <div className="facilities-form-group">
-                    <label className="facilities-form-label">Mã block <span className="required">*</span></label>
+                    <label htmlFor="block-code-input" className="facilities-form-label">Mã block <span className="required">*</span></label>
                     <input
+                      id="block-code-input"
                       className="facilities-form-input"
                       placeholder="Ví dụ: 101, 102"
                       value={formData.code}
@@ -408,8 +421,9 @@ export const BlockManagement: React.FC = () => {
                   </div>
 
                   <div className="facilities-form-group">
-                    <label className="facilities-form-label">Giới tính phân bổ <span className="required">*</span></label>
+                    <label htmlFor="block-gender-select" className="facilities-form-label">Giới tính phân bổ <span className="required">*</span></label>
                     <select
+                      id="block-gender-select"
                       className="facilities-form-input"
                       value={formData.genderType}
                       onChange={e => setFormData(f => ({ ...f, genderType: e.target.value }))}
@@ -423,15 +437,16 @@ export const BlockManagement: React.FC = () => {
 
               {editingBlock && (
                 <div className="facilities-form-group">
-                  <label className="facilities-form-label">Mã block</label>
-                  <input className="facilities-form-input" value={editingBlock.code} disabled />
+                  <label htmlFor="block-code-readonly" className="facilities-form-label">Mã block</label>
+                  <input id="block-code-readonly" className="facilities-form-input" value={editingBlock.code} disabled />
                   <span className="facilities-form-hint">Mã block cố định không thể thay đổi</span>
                 </div>
               )}
 
               <div className="facilities-form-group">
-                <label className="facilities-form-label">Tên block <span className="required">*</span></label>
+                <label htmlFor="block-name-input" className="facilities-form-label">Tên block <span className="required">*</span></label>
                 <input
+                  id="block-name-input"
                   className="facilities-form-input"
                   placeholder="Ví dụ: Block 101 (Nam)"
                   value={formData.name}
@@ -440,8 +455,9 @@ export const BlockManagement: React.FC = () => {
               </div>
 
               <div className="facilities-form-group">
-                <label className="facilities-form-label">Số tầng</label>
+                <label htmlFor="block-floors-input" className="facilities-form-label">Số tầng</label>
                 <input
+                  id="block-floors-input"
                   type="number"
                   min={1}
                   max={100}
@@ -467,10 +483,10 @@ export const BlockManagement: React.FC = () => {
       {/* ── Toggle Status Modal ────────────────────────────── */}
       {statusModalTarget && (
         <div className="facilities-modal-backdrop" onClick={() => !isChangingStatus && setStatusModalTarget(null)}>
-          <div className="facilities-modal-card" onClick={e => e.stopPropagation()}>
+          <div className="facilities-modal-card" role="dialog" aria-modal="true" aria-label="Đổi trạng thái block" tabIndex={-1} ref={statusModalRef} onClick={e => e.stopPropagation()}>
             <div className="facilities-modal-header">
               <h3 className="facilities-modal-title">Đổi trạng thái block</h3>
-              <button type="button" className="facilities-modal-close" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>✕</button>
+              <button type="button" aria-label="Đóng hộp thoại" className="facilities-modal-close" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>✕</button>
             </div>
             <div className="facilities-modal-body">
               {statusError && <div className="facilities-form-error">{statusError}</div>}
@@ -506,16 +522,17 @@ export const BlockManagement: React.FC = () => {
       {/* ── Change Gender Modal ────────────────────────────── */}
       {genderModalTarget && (
         <div className="facilities-modal-backdrop" onClick={() => !isChangingGender && setGenderModalTarget(null)}>
-          <div className="facilities-modal-card" onClick={e => e.stopPropagation()}>
+          <div className="facilities-modal-card" role="dialog" aria-modal="true" aria-label="Đổi giới tính block" tabIndex={-1} ref={genderModalRef} onClick={e => e.stopPropagation()}>
             <div className="facilities-modal-header">
               <h3 className="facilities-modal-title">Đổi giới tính block</h3>
-              <button type="button" className="facilities-modal-close" onClick={() => setGenderModalTarget(null)} disabled={isChangingGender}>✕</button>
+              <button type="button" aria-label="Đóng hộp thoại" className="facilities-modal-close" onClick={() => setGenderModalTarget(null)} disabled={isChangingGender}>✕</button>
             </div>
             <div className="facilities-modal-body">
               {genderError && <div className="facilities-form-error">{genderError}</div>}
               <p style={{ margin: 0 }}>Chọn giới tính mới cho block <strong>{genderModalTarget.name}</strong>:</p>
               <div className="facilities-form-group" style={{ marginTop: '12px' }}>
                 <select
+                  aria-label="Chọn giới tính mới cho block"
                   className="facilities-form-input"
                   value={newGender}
                   onChange={e => setNewGender(e.target.value as 'Male' | 'Female')}

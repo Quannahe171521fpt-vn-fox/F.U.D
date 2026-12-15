@@ -80,15 +80,22 @@
   color: #334155;
   font-weight: 600;
   text-align: left;
-  padding: 10px 14px;
+  padding: 11px 14px;
   border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .checkin-pending-table td {
-  padding: 10px 14px;
+  padding: 11px 14px;
   background-color: #ffffff;
   border-bottom: 1px solid #f1f5f9;
   color: #1e293b;
+  vertical-align: middle;
+}
+
+.checkin-pending-table td button {
+  white-space: nowrap;
 }
 
 .checkin-pending-table tr:hover td {
@@ -114,7 +121,8 @@
   color: #047857;
 }
 
-/* ── Paper Form Layout (Biên bản bàn giao tài sản FPT) ── */
+/* ── Paper Form Layout (Biên bản bàn giao tài sản UDM) ── */
+.UDM-handover-paper,
 .fpt-handover-paper {
   background: #ffffff;
   border: 1px solid #cbd5e1;
@@ -125,6 +133,7 @@
   font-family: "Times New Roman", Times, serif;
 }
 
+.UDM-paper-top,
 .fpt-paper-top {
   display: grid;
   grid-template-columns: 42% 58%;
@@ -132,6 +141,7 @@
   border-bottom: none;
 }
 
+.UDM-paper-top-left,
 .fpt-paper-top-left {
   padding: 10px 12px;
   text-align: center;
@@ -142,39 +152,45 @@
   align-items: center;
 }
 
+.UDM-logo-text,
 .fpt-logo-text {
   font-family: Arial, sans-serif;
   font-weight: 800;
   font-size: 16px;
   letter-spacing: 0.5px;
-  color: #1DA1F2;
+  color: #0369A1;
   margin-bottom: 2px;
 }
 
+.UDM-org-title,
 .fpt-org-title {
   font-weight: 700;
   font-size: 13px;
-  color: #1DA1F2;
+  color: #0369A1;
   text-transform: uppercase;
 }
 
+.UDM-paper-top-right,
 .fpt-paper-top-right {
   padding: 10px 12px;
   text-align: center;
 }
 
+.UDM-nation-title,
 .fpt-nation-title {
   font-weight: 700;
   font-size: 14px;
   text-transform: uppercase;
 }
 
+.UDM-nation-sub,
 .fpt-nation-sub {
   font-size: 13.5px;
   font-weight: 600;
   margin-top: 2px;
 }
 
+.UDM-paper-banner,
 .fpt-paper-banner {
   border: 1px solid #1e293b;
   border-bottom: none;
@@ -185,6 +201,7 @@
   text-transform: uppercase;
 }
 
+.UDM-paper-parties,
 .fpt-paper-parties {
   border: 1px solid #1e293b;
   border-bottom: none;
@@ -193,10 +210,12 @@
   line-height: 1.65;
 }
 
+.UDM-party-heading,
 .fpt-party-heading {
   font-weight: 700;
 }
 
+.UDM-party-line,
 .fpt-party-line {
   display: flex;
   align-items: center;
@@ -215,28 +234,36 @@
   background: #f8fafc;
 }
 
-.fpt-inline-input:focus {
-  border-bottom-color: #059669;
-  background: #ecfdf5;
+.fpt-inline-input:focus,
+.fpt-inline-input:focus-visible {
+  border-bottom-color: #0369A1;
+  background: #f0f9ff;
+  outline: 2px solid rgba(3, 105, 161, 0.25);
+  outline-offset: 1px;
 }
 
+.UDM-equip-table,
 .fpt-equip-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
+.UDM-equip-table th,
+.UDM-equip-table td,
 .fpt-equip-table th,
 .fpt-equip-table td {
-  border: 1px solid #1e293b;
-  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  padding: 8px 10px;
   vertical-align: middle;
 }
 
+.UDM-equip-table th,
 .fpt-equip-table th {
   font-weight: 700;
   text-align: center;
   background: #f8fafc;
+  color: #334155;
 }
 
 .fpt-equip-select {
@@ -257,12 +284,14 @@
   padding: 4px 8px;
 }
 
+.UDM-paper-footer,
 .fpt-paper-footer {
   border: 1px solid #1e293b;
   border-top: none;
   padding: 14px 20px 64px 20px;
 }
 
+.UDM-date-line,
 .fpt-date-line {
   text-align: right;
   font-style: italic;
@@ -270,6 +299,7 @@
   margin-bottom: 12px;
 }
 
+.UDM-signatures-grid,
 .fpt-signatures-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -278,6 +308,7 @@
   font-size: 14px;
 }
 
+.UDM-sig-name,
 .fpt-sig-name {
   margin-top: 56px;
   font-weight: 600;
@@ -448,15 +479,19 @@
     padding: 14px 16px;
   }
 
+  .UDM-handover-paper,
   .fpt-handover-paper {
     padding: 14px 12px;
   }
 
+  .UDM-paper-top,
+  .UDM-signatures-grid,
   .fpt-paper-top,
   .fpt-signatures-grid {
     grid-template-columns: 1fr;
   }
 
+  .UDM-paper-top-left,
   .fpt-paper-top-left {
     border-right: none;
     border-bottom: 1px solid #1e293b;
@@ -502,11 +537,14 @@
     padding: 0;
   }
 
+  .UDM-handover-paper,
+  .UDM-handover-paper *,
   .fpt-handover-paper,
   .fpt-handover-paper * {
     visibility: visible;
   }
 
+  .UDM-handover-paper,
   .fpt-handover-paper {
     position: absolute;
     left: 0;

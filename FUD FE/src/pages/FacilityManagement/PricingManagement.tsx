@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import type { TermLookupItem, PricingItem } from '../../types/management';
 import { pricingApi } from '../../services/api';
+import { AlertTriangleIcon, BoltIcon, CheckIcon, CloseIcon, TagIcon } from '../../components/Icons';
+import { useModalA11y } from '../../utils/useModalA11y';
 
 // Nhóm items theo roomTypeId
 interface RoomTypeGroup {
@@ -32,6 +34,8 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
   // Utility prices (điện/nước)
   const [elecPrice, setElecPrice] = useState<number | string>('');
   const [waterPrice, setWaterPrice] = useState<number | string>('');
+  const [initialElecPrice, setInitialElecPrice] = useState<number | string>('');
+  const [initialWaterPrice, setInitialWaterPrice] = useState<number | string>('');
   const [utilityError, setUtilityError] = useState<string | null>(null);
   const [savingUtility, setSavingUtility] = useState(false);
 
@@ -48,6 +52,11 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
   const [showWarningModal, setShowWarningModal] = useState<boolean>(false);
   const [showDiscardModal, setShowDiscardModal] = useState<boolean>(false);
   const [pendingTermChange, setPendingTermChange] = useState<number | null>(null);
+  const warningModalRef = useModalA11y(showWarningModal, () => setShowWarningModal(false), !saving);
+  const discardModalRef = useModalA11y(showDiscardModal, () => {
+    setShowDiscardModal(false);
+    setPendingTermChange(null);
+  });
 
   // ĐỒNG BỘ ĐIỀU HƯỚNG:
   // Khi Manager bấm "Cấu hình giá ->" từ màn hình Quản lý học kỳ (TermManagement),
@@ -108,8 +117,12 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
 
       // Load utility prices
       const utilityList: { meterType: string; unitPrice: number }[] = data.utilityPrices || [];
-      setElecPrice(utilityList.find(u => u.meterType === 'Electricity')?.unitPrice ?? '');
-      setWaterPrice(utilityList.find(u => u.meterType === 'Water')?.unitPrice ?? '');
+      const loadedElec = utilityList.find(u => u.meterType === 'Electricity')?.unitPrice ?? '';
+      const loadedWater = utilityList.find(u => u.meterType === 'Water')?.unitPrice ?? '';
+      setElecPrice(loadedElec);
+      setWaterPrice(loadedWater);
+      setInitialElecPrice(loadedElec);
+      setInitialWaterPrice(loadedWater);
     } catch (err: any) {
       console.warn('Lỗi khi tải bảng giá:', err);
       setPageError(err.message || 'Lỗi khi tải bảng giá');
@@ -153,12 +166,16 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
   const roomTypeGroups = groupByRoomType(priceItems);
   const isEditableTerm = termStatus === 'Upcoming';
 
-  // Check whether form has unsaved modifications
+  // Check whether form has unsaved modifications (both room prices and utility rates)
   const hasUnsavedChanges = (): boolean => {
-    return roomTypeGroups.some((g) => {
+    const roomsChanged = roomTypeGroups.some((g) => {
       const currentVal = Number(editedPrices[g.roomTypeId]);
       return currentVal !== g.currentPrice;
     });
+    const utilitiesChanged =
+      String(elecPrice) !== String(initialElecPrice) ||
+      String(waterPrice) !== String(initialWaterPrice);
+    return roomsChanged || utilitiesChanged;
   };
 
   // Validate inputs
@@ -315,14 +332,16 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '1.2rem' }}>✓</span>
+            <CheckIcon size={18} color="#065f46" />
             <span style={{ fontWeight: 600 }}>{successToast}</span>
           </div>
           <button
+            type="button"
+            aria-label="Đóng thông báo"
             onClick={() => setSuccessToast(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#065f46', fontWeight: 700 }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#065f46', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}
           >
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
       )}
@@ -343,14 +362,16 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '1.2rem' }}></span>
+            <AlertTriangleIcon size={18} />
             <span style={{ fontWeight: 500 }}>{pageError}</span>
           </div>
           <button
+            type="button"
+            aria-label="Đóng thông báo lỗi"
             onClick={() => setPageError(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#991b1b', fontWeight: 700 }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#991b1b', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}
           >
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
       )}
@@ -437,7 +458,7 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
             transition: 'all 0.15s ease',
           }}
         >
-          <span></span> Thiết lập giá phòng
+          <TagIcon size={16} /> Thiết lập giá phòng
         </button>
         <button
           type="button"
@@ -457,7 +478,7 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
             transition: 'all 0.15s ease',
           }}
         >
-          <span></span> Thiết lập giá điện / nước
+          <BoltIcon size={16} /> Thiết lập giá điện / nước
         </button>
       </div>
 
@@ -496,19 +517,19 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-                      <th style={{ padding: '0.85rem 1.25rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
+                      <th scope="col" style={{ padding: '0.85rem 1.25rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
                         Loại phòng
                       </th>
-                      <th style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
+                      <th scope="col" style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
                         Sức chứa
                       </th>
-                      <th style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
+                      <th scope="col" style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
                         Giá học kỳ trước
                       </th>
-                      <th style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569', width: '280px' }}>
+                      <th scope="col" style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569', width: '280px' }}>
                         Giá học kỳ này (VNĐ) <span style={{ color: '#ef4444' }}>*</span>
                       </th>
-                      <th style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
+                      <th scope="col" style={{ padding: '0.85rem 1rem', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
                         Đơn vị
                       </th>
                     </tr>
@@ -541,6 +562,7 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
                                   type="number"
                                   min="1"
                                   step="100000"
+                                  aria-label={`Đơn giá cho ${group.roomTypeName}`}
                                   value={editedPrices[group.roomTypeId] ?? ''}
                                   onChange={(e) => handlePriceChange(group.roomTypeId, e.target.value)}
                                   placeholder="Nhập đơn giá..."
@@ -684,9 +706,10 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
               { label: 'Giá nước (đ/m³)', key: 'Water', value: waterPrice, setter: setWaterPrice },
             ].map(({ label, key, value, setter }) => (
               <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', minWidth: '220px' }}>
-                <label style={{ fontSize: '0.875rem', fontWeight: 600, color: '#374151' }}>{label} <span style={{ color: '#ef4444' }}>*</span></label>
+                <label htmlFor={`utility-price-${key}`} style={{ fontSize: '0.875rem', fontWeight: 600, color: '#374151' }}>{label} <span style={{ color: '#ef4444' }}>*</span></label>
                 {isEditableTerm ? (
                   <input
+                    id={`utility-price-${key}`}
                     type="number" min="1" step="100"
                     value={value}
                     onChange={e => setter(e.target.value === '' ? '' : Number(e.target.value))}
@@ -713,6 +736,8 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
                   try {
                     setSavingUtility(true);
                     await pricingApi.saveUtilityPrices({ termId: selectedTermId, items: [{ meterType: 'Electricity', unitPrice: e }, { meterType: 'Water', unitPrice: w }] });
+                    setInitialElecPrice(e);
+                    setInitialWaterPrice(w);
                     setSuccessToast('Đã lưu giá điện/nước!');
                     setTimeout(() => setSuccessToast(null), 3000);
                   } catch (err: any) { setUtilityError(err.message || 'Lỗi khi lưu'); }
@@ -730,6 +755,7 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
       {/* ── Warning Dialog: Registration already started ── */}
       {showWarningModal && (
         <div
+          onClick={() => !saving && setShowWarningModal(false)}
           style={{
             position: 'fixed',
             inset: 0,
@@ -742,6 +768,12 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
           }}
         >
           <div
+            ref={warningModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Đã bắt đầu đăng ký"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
             style={{
               background: '#ffffff',
               borderRadius: '12px',
@@ -758,7 +790,7 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
                   height: '40px',
                   borderRadius: '50%',
                   background: '#fef3c7',
-                  color: '#1DA1F2',
+                  color: '#92400E',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -804,7 +836,7 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
                   padding: '0.6rem 1.25rem',
                   borderRadius: '6px',
                   border: 'none',
-                  background: '#1DA1F2',
+                  background: '#0369A1',
                   color: '#ffffff',
                   fontWeight: 600,
                   fontSize: '0.9rem',
@@ -821,6 +853,10 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
       {/* ── Discard Changes Confirmation Dialog ── */}
       {showDiscardModal && (
         <div
+          onClick={() => {
+            setShowDiscardModal(false);
+            setPendingTermChange(null);
+          }}
           style={{
             position: 'fixed',
             inset: 0,
@@ -833,6 +869,12 @@ export const PricingManagement: React.FC<PricingManagementProps> = ({ targetTerm
           }}
         >
           <div
+            ref={discardModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hủy các thay đổi chưa lưu"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
             style={{
               background: '#ffffff',
               borderRadius: '12px',

@@ -21,9 +21,9 @@ const VERIFIED_RULES: { title: string; detail: string }[] = [
       'Khi tài khoản còn hóa đơn quá hạn hoặc công nợ kỳ trước chưa thanh toán, hệ thống sẽ tạm khóa quyền đặt phòng mới, giữ phòng và gửi đơn yêu cầu mới cho tới khi hoàn tất công nợ.',
   },
   {
-    title: 'Khiếu nại biên bản vi phạm (trong 24 giờ)',
+    title: 'Biên bản vi phạm & Kiến nghị liên quan',
     detail:
-      'Sinh viên có quyền gửi đơn khiếu nại đối với biên bản vi phạm đang ở trạng thái Đã ghi nhận trong vòng 24 giờ kể từ thời điểm lập biên bản (trừ trường hợp tài khoản đã bị đình chỉ nội trú).',
+      'Sinh viên theo dõi đầy đủ biên bản vi phạm và trạng thái xử lý tại mục Lịch sử vi phạm. Trường hợp cần giải trình hoặc gửi kiến nghị, vui lòng chọn loại đơn Yêu cầu & Kiến nghị khác hoặc liên hệ trực tiếp Văn phòng Ban Quản lý KTX (trừ trường hợp tài khoản đang bị đình chỉ nội trú).',
   },
   {
     title: 'Đơn trả phòng sớm (Check-out)',
@@ -79,6 +79,7 @@ const DormRulesAndHelpDialog: React.FC<{
       return;
     }
     let cancelled = false;
+    setLoadingFaqs(true);
     dormInfoApi
       .getFaqs()
       .then((data) => {
@@ -92,6 +93,11 @@ const DormRulesAndHelpDialog: React.FC<{
       .catch((err: unknown) => {
         if (cancelled) return;
         setFaqError(err instanceof Error ? err.message : 'Không thể tải danh sách câu hỏi thường gặp.');
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingFaqs(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -148,7 +154,7 @@ const DormRulesAndHelpDialog: React.FC<{
               id="dorm-help-modal-title"
               style={{ margin: 0, fontSize: '19px', fontWeight: 700, color: '#0F172A' }}
             >
-              Trợ giúp &amp; Nội quy KTX Đại học FPT
+              Trợ giúp &amp; Nội quy KTX Đại học UDM
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#475569' }}>
               Quy định vận hành nội trú, giải đáp thắc mắc và kênh hỗ trợ Ban Quản lý
@@ -162,8 +168,8 @@ const DormRulesAndHelpDialog: React.FC<{
               background: '#F1F5F9',
               border: '1px solid #CBD5E1',
               borderRadius: '8px',
-              width: 34,
-              height: 34,
+              width: 44,
+              height: 44,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -194,8 +200,8 @@ const DormRulesAndHelpDialog: React.FC<{
             style={{
               padding: '8px 14px',
               borderRadius: '8px',
-              border: activeTab === 'rules' ? '1px solid #C2410C' : '1px solid #CBD5E1',
-              backgroundColor: activeTab === 'rules' ? '#C2410C' : '#FFFFFF',
+              border: activeTab === 'rules' ? '1px solid #0369A1' : '1px solid #CBD5E1',
+              backgroundColor: activeTab === 'rules' ? '#0369A1' : '#FFFFFF',
               color: activeTab === 'rules' ? '#FFFFFF' : '#334155',
               fontSize: '13px',
               fontWeight: 600,
@@ -210,8 +216,8 @@ const DormRulesAndHelpDialog: React.FC<{
             style={{
               padding: '8px 14px',
               borderRadius: '8px',
-              border: activeTab === 'faq' ? '1px solid #C2410C' : '1px solid #CBD5E1',
-              backgroundColor: activeTab === 'faq' ? '#C2410C' : '#FFFFFF',
+              border: activeTab === 'faq' ? '1px solid #0369A1' : '1px solid #CBD5E1',
+              backgroundColor: activeTab === 'faq' ? '#0369A1' : '#FFFFFF',
               color: activeTab === 'faq' ? '#FFFFFF' : '#334155',
               fontSize: '13px',
               fontWeight: 600,
@@ -249,16 +255,16 @@ const DormRulesAndHelpDialog: React.FC<{
                 style={{
                   marginTop: 4,
                   padding: '14px 16px',
-                  backgroundColor: '#FFF7ED',
-                  border: '1px solid #FDBA74',
+                  backgroundColor: '#F0F9FF',
+                  border: '1px solid #7DD3FC',
                   borderRadius: '10px',
                   fontSize: '13px',
-                  color: '#9A3412',
+                  color: '#0369A1',
                   lineHeight: 1.6,
                 }}
               >
                 <strong>Liên hệ Văn phòng Ban Quản lý KTX:</strong> Hotline{' '}
-                <strong>(024) 7300 1866</strong> · Email <strong>ktx.fpt@fe.edu.vn</strong>
+                <strong>(024) 7300 1866</strong> · Email <strong>ktx@udm.edu.vn</strong>
               </div>
             </div>
           ) : loadingFaqs ? (
@@ -338,7 +344,7 @@ const DormRulesAndHelpDialog: React.FC<{
                       }}
                     >
                       <span>{faq.question}</span>
-                      <span style={{ color: '#C2410C', fontWeight: 700, flexShrink: 0 }}>
+                      <span style={{ color: '#0369A1', fontWeight: 700, flexShrink: 0 }}>
                         {expanded ? '−' : '+'}
                       </span>
                     </button>

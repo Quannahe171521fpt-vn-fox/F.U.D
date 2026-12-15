@@ -24,7 +24,7 @@ const INVOICE_TYPE_TABS: { id: FilterTab; label: string }[] = [
 ];
 
 export const INVOICE_TYPE_META: Record<string, { label: string; bg: string; color: string; border: string }> = {
-  RoomFee: { label: 'Tiền phòng nội trú', bg: '#F0F9FF', color: '#0284C7', border: '#FED7AA' },
+  RoomFee: { label: 'Tiền phòng nội trú', bg: '#F0F9FF', color: '#0369A1', border: '#7DD3FC' },
   Utility: { label: 'Tiền điện / nước', bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' },
   BedTransfer: { label: 'Phí chuyển giường', bg: '#F0FDF4', color: '#15803D', border: '#BBF7D0' },
   Compensation: { label: 'Bồi thường / Trả phòng', bg: '#FEF2F2', color: '#B91C1C', border: '#FECACA' },
@@ -768,7 +768,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             }}
           >
             <div>
-              <div style={{ color: '#64748B', fontSize: '12px' }}>Số biên lai (Receipt No.)</div>
+              <div style={{ color: '#475569', fontSize: '12px' }}>Số biên lai</div>
               <div style={{ fontWeight: 800, color: '#15803D', fontSize: '15px' }}>
                 {paymentReceipt.receiptNumber}
               </div>
@@ -787,7 +787,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             </div>
             <div>
               <div style={{ color: '#64748B', fontSize: '12px' }}>Tổng số tiền đã thanh toán</div>
-              <div style={{ fontWeight: 800, color: '#0284C7', fontSize: '16px' }}>
+              <div style={{ fontWeight: 800, color: '#0369A1', fontSize: '16px' }}>
                 {formatVnd(paymentReceipt.totalAmount)}
               </div>
             </div>
@@ -843,7 +843,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                     };
                     return (
                       <tr key={inv.invoiceId}>
-                        <td style={{ fontWeight: 700, color: '#0284C7' }}>{inv.invoiceNumber}</td>
+                        <td style={{ fontWeight: 700, color: '#0369A1' }}>{inv.invoiceNumber}</td>
                         <td>
                           <span
                             style={{
@@ -902,7 +902,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               }}
               style={{
                 padding: '10px 20px',
-                backgroundColor: '#16A34A',
+                backgroundColor: '#15803D',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '8px',
@@ -912,7 +912,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                boxShadow: '0 4px 10px rgba(22, 163, 74, 0.25)',
+                boxShadow: '0 4px 10px rgba(21, 128, 61, 0.25)',
               }}
             >
               Xem lịch sử giao dịch
@@ -925,7 +925,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               }}
               style={{
                 padding: '10px 20px',
-                backgroundColor: '#1DA1F2',
+                backgroundColor: '#0369A1',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '8px',
@@ -1033,8 +1033,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 padding: '6px 14px',
                 borderRadius: '9999px',
                 backgroundColor: isExpired ? '#FEE2E2' : remainingSeconds <= 180 ? '#FEF3C7' : '#F0F9FF',
-                color: isExpired ? '#B91C1C' : remainingSeconds <= 180 ? '#B45309' : '#0284C7',
-                border: `1px solid ${isExpired ? '#FCA5A5' : '#FDBA74'}`,
+                color: isExpired ? '#B91C1C' : remainingSeconds <= 180 ? '#92400E' : '#0369A1',
+                border: `1px solid ${isExpired ? '#FCA5A5' : remainingSeconds <= 180 ? '#F59E0B' : '#7DD3FC'}`,
                 fontSize: '13px',
                 fontWeight: 700,
                 marginBottom: 12,
@@ -1119,7 +1119,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: '#64748B' }}>Số tiền thanh toán:</span>
-                <strong style={{ fontSize: '16px', color: '#0284C7' }}>
+                <strong style={{ fontSize: '16px', color: '#0369A1' }}>
                   {formatVnd(activeTx.totalAmount)}
                 </strong>
               </div>
@@ -1169,7 +1169,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                   width: '100%',
                   padding: '10px 18px',
                   backgroundColor: '#FEF2F2',
-                  color: '#DC2626',
+                  color: '#B91C1C',
                   border: '1px solid #FCA5A5',
                   borderRadius: '8px',
                   fontSize: '13px',
@@ -1224,7 +1224,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <strong style={{ color: '#0284C7' }}>{inv.invoiceNumber}</strong>
+                        <strong style={{ color: '#0369A1' }}>{inv.invoiceNumber}</strong>
                         <span
                           style={{
                             padding: '2px 8px',
@@ -1402,7 +1402,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               onClick={() => setShowHistory(false)}
               style={{
                 padding: '8px 18px',
-                backgroundColor: '#1DA1F2',
+                backgroundColor: '#0369A1',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '8px',
@@ -1490,8 +1490,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                   style={{
                     padding: '7px 12px',
                     borderRadius: '8px',
-                    border: isActive ? '1px solid #1DA1F2' : '1px solid transparent',
-                    backgroundColor: isActive ? '#1DA1F2' : '#F8FAFC',
+                    border: isActive ? '1px solid #0369A1' : '1px solid transparent',
+                    backgroundColor: isActive ? '#0369A1' : '#F8FAFC',
                     color: isActive ? '#FFFFFF' : '#334155',
                     fontSize: '12.5px',
                     fontWeight: 600,
@@ -1568,7 +1568,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                       <div style={{ fontSize: '11.5px', color: '#64748B', fontFamily: 'monospace' }}>
                         {item.gatewayReference}
                       </div>
-                      <div style={{ fontSize: '11px', color: '#94A3B8' }}>
+                      <div style={{ fontSize: '11px', color: '#475569' }}>
                         Cổng: {item.method || 'VietQR · SePay'}
                       </div>
                     </td>
@@ -1584,7 +1584,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                           };
                           return (
                             <div key={inv.invoiceId} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <strong style={{ color: '#0284C7', fontSize: '12.5px' }}>{inv.invoiceNumber}</strong>
+                              <strong style={{ color: '#0369A1', fontSize: '12.5px' }}>{inv.invoiceNumber}</strong>
                               <span
                                 style={{
                                   padding: '2px 7px',
@@ -1711,8 +1711,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             style={{
               padding: '8px 16px',
               backgroundColor: '#F0F9FF',
-              color: '#0284C7',
-              border: '1px solid #FDBA74',
+              color: '#0369A1',
+              border: '1px solid #7DD3FC',
               borderRadius: '8px',
               fontWeight: 700,
               fontSize: '13px',
@@ -1728,7 +1728,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 style={{
                   padding: '1px 7px',
                   borderRadius: '9999px',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   fontSize: '11px',
                   fontWeight: 700,
@@ -1780,7 +1780,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         <div
           style={{
             backgroundColor: '#F0F9FF',
-            border: '1px solid #FDBA74',
+            border: '1px solid #7DD3FC',
             color: '#0369A1',
             borderRadius: '10px',
             padding: '12px 16px',
@@ -1905,7 +1905,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             style={{
               fontSize: '22px',
               fontWeight: 800,
-              color: overdueCount > 0 ? '#DC2626' : '#16A34A',
+              color: overdueCount > 0 ? '#B91C1C' : '#15803D',
               marginTop: 4,
             }}
           >
@@ -1920,14 +1920,14 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
           style={{
             backgroundColor: '#F0F9FF',
             borderRadius: '12px',
-            border: '1px solid #FDBA74',
+            border: '1px solid #7DD3FC',
             padding: '16px 20px',
           }}
         >
           <div style={{ fontSize: '12px', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
             Đang chọn thanh toán ({selectedInvoices.length})
           </div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: '#0284C7', marginTop: 4 }}>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: '#0369A1', marginTop: 4 }}>
             {formatVnd(selectedTotalAmount)}
           </div>
           <div style={{ fontSize: '12px', color: '#0369A1', marginTop: 2 }}>
@@ -1960,8 +1960,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               style={{
                 padding: '8px 14px',
                 borderRadius: '8px',
-                border: isActive ? '1px solid #1DA1F2' : '1px solid transparent',
-                backgroundColor: isActive ? '#1DA1F2' : '#F8FAFC',
+                border: isActive ? '1px solid #0369A1' : '1px solid transparent',
+                backgroundColor: isActive ? '#0369A1' : '#F8FAFC',
                 color: isActive ? '#FFFFFF' : '#334155',
                 fontSize: '13px',
                 fontWeight: 600,
@@ -2111,7 +2111,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
 
                     {/* Mã hóa đơn & Nguồn */}
                     <td>
-                      <div style={{ fontWeight: 700, color: '#0284C7', fontSize: '13px' }}>
+                      <div style={{ fontWeight: 700, color: '#0369A1', fontSize: '13px' }}>
                         {inv.invoiceNumber}
                       </div>
                       {inv.sourceType && (
@@ -2120,7 +2120,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                           {inv.sourceId ? ` #${inv.sourceId}` : ''}
                         </div>
                       )}
-                      <div style={{ fontSize: '11px', color: '#94A3B8' }}>
+                      <div style={{ fontSize: '11px', color: '#475569' }}>
                         Phát hành: {formatDate(inv.issuedTime)}
                       </div>
                     </td>
@@ -2136,8 +2136,8 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                           fontWeight: 700,
                           backgroundColor:
                             inv.sourceType === 'Checkout' ? '#F0F9FF' : typeMeta.bg,
-                          color: inv.sourceType === 'Checkout' ? '#0284C7' : typeMeta.color,
-                          border: `1px solid ${inv.sourceType === 'Checkout' ? '#FDBA74' : typeMeta.border
+                          color: inv.sourceType === 'Checkout' ? '#0369A1' : typeMeta.color,
+                          border: `1px solid ${inv.sourceType === 'Checkout' ? '#7DD3FC' : typeMeta.border
                             }`,
                         }}
                       >
@@ -2266,7 +2266,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                             style={{
                               padding: '3px 8px',
                               backgroundColor: '#FEF2F2',
-                              color: '#DC2626',
+                              color: '#B91C1C',
                               border: '1px solid #FCA5A5',
                               borderRadius: '5px',
                               fontSize: '11px',
@@ -2293,21 +2293,21 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
         style={{
           backgroundColor: '#FFFFFF',
           borderRadius: '12px',
-          border: '1.5px solid #FED7AA',
+          border: '1.5px solid #7DD3FC',
           padding: '16px 22px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 16,
-          boxShadow: '0 4px 12px rgba(234, 88, 12, 0.08)',
+          boxShadow: '0 4px 12px rgba(3, 105, 161, 0.08)',
         }}
       >
         <div>
           <div style={{ fontSize: '13px', color: '#475569' }}>
             Đã chọn <strong>{selectedInvoices.length}</strong> hóa đơn cần thanh toán
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0284C7', marginTop: 2 }}>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0369A1', marginTop: 2 }}>
             Tổng cộng: {formatVnd(selectedTotalAmount)}
           </div>
         </div>
@@ -2337,15 +2337,15 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             onClick={() => setShowConfirmModal(true)}
             style={{
               padding: '11px 24px',
-              backgroundColor: selectedInvoices.length === 0 ? '#CBD5E1' : '#1DA1F2',
-              color: '#FFFFFF',
+              backgroundColor: selectedInvoices.length === 0 ? '#CBD5E1' : '#0369A1',
+              color: selectedInvoices.length === 0 ? '#334155' : '#FFFFFF',
               border: 'none',
               borderRadius: '8px',
               fontWeight: 700,
               fontSize: '14px',
               cursor: selectedInvoices.length === 0 ? 'not-allowed' : 'pointer',
               boxShadow:
-                selectedInvoices.length === 0 ? 'none' : '0 4px 10px rgba(234, 88, 12, 0.3)',
+                selectedInvoices.length === 0 ? 'none' : '0 4px 10px rgba(3, 105, 161, 0.25)',
             }}
           >
             Thanh toán ({selectedInvoices.length})
@@ -2386,7 +2386,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
                   Xác nhận giao dịch VietQR
                 </span>
                 <h3 id="confirm-qr-modal-title" style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
@@ -2440,7 +2440,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, color: '#0284C7' }}>
+                      <div style={{ fontWeight: 700, color: '#0369A1' }}>
                         {inv.invoiceNumber}{' '}
                         <span style={{ fontWeight: 600, color: '#0F172A' }}>— {typeMeta.label}</span>
                       </div>
@@ -2466,7 +2466,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 alignItems: 'center',
                 padding: '12px 16px',
                 backgroundColor: '#F0F9FF',
-                border: '1px solid #FDBA74',
+                border: '1px solid #7DD3FC',
                 borderRadius: '10px',
                 marginBottom: 16,
               }}
@@ -2474,7 +2474,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               <span style={{ fontSize: '14px', fontWeight: 700, color: '#0369A1' }}>
                 Tổng số tiền thanh toán ({selectedInvoices.length} hóa đơn):
               </span>
-              <span style={{ fontSize: '18px', fontWeight: 800, color: '#0284C7' }}>
+              <span style={{ fontSize: '18px', fontWeight: 800, color: '#0369A1' }}>
                 {formatVnd(selectedTotalAmount)}
               </span>
             </div>
@@ -2508,7 +2508,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                 onClick={handleCreateQrTransaction}
                 style={{
                   padding: '9px 20px',
-                  backgroundColor: '#1DA1F2',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',

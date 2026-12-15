@@ -14,6 +14,7 @@ import { removeVietnameseTones } from '../../utils/textUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import { MeterPhotoScanner } from '../../components/MeterPhotoScanner';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
+import { InspectionConfirmationPanel } from '../../components/InspectionConfirmationPanel';
 import { Pagination } from '../../components/Pagination';
 import '../../styles/checkin.css';
 import '../../styles/violation.css';
@@ -105,7 +106,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
   const [note, setNote] = useState('');
   const [belongingsCleared, setBelongingsCleared] = useState(false);
-  const [witnessConfirmed, setWitnessConfirmed] = useState(false);
+  const [guardConfirmed, setGuardConfirmed] = useState(false);
+  const [studentConfirmationToken, setStudentConfirmationToken] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -204,13 +206,16 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
     setElecEvidenceUrl('');
     setWaterEvidenceUrl('');
     setConfirmCloseModal(false);
+    setGuardConfirmed(false);
+    setStudentConfirmationToken('');
   };
 
   const isInspectionDirty =
     Boolean(selectedTask && !selectedTask.handoverCompleted) &&
     (note.trim() !== '' ||
       belongingsCleared ||
-      witnessConfirmed ||
+      guardConfirmed ||
+      Boolean(studentConfirmationToken) ||
       Boolean(elecEvidenceUrl) ||
       Boolean(waterEvidenceUrl) ||
       currElectricity !== String(selectedTask?.previousElectricityReading ?? 0) ||
@@ -260,7 +265,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
     setSuccessMsg('');
     setNote('');
     setBelongingsCleared(false);
-    setWitnessConfirmed(false);
+    setGuardConfirmed(false);
+    setStudentConfirmationToken('');
     setCurrElectricity(String(task.previousElectricityReading ?? 0));
     setCurrWater(String(task.previousWaterReading ?? 0));
     setElecEvidenceUrl('');
@@ -314,6 +320,17 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
     );
   };
 
+  const isExpiredStay = Boolean(selectedTask?.isExpiredStayCheckout);
+  const needsBelongingsCheck = selectedTask?.taskType === 'Checkout' && !isExpiredStay;
+  const isStudentConfirmRequired = !isExpiredStay;
+  const canSubmitInspection =
+    Boolean(selectedTask) &&
+    !submitting &&
+    !loadingEquip &&
+    guardConfirmed &&
+    (!isStudentConfirmRequired || Boolean(studentConfirmationToken)) &&
+    (!needsBelongingsCheck || belongingsCleared);
+
   const handleSubmitInspection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTask) return;
@@ -337,8 +354,12 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       setModalError('Bắt buộc xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân trước khi nộp biên bản trả phòng.');
       return;
     }
-    if (!selectedTask.isExpiredStayCheckout && !witnessConfirmed) {
-      setModalError('Vui lòng xác nhận biên bản đã có sự chứng kiến của 3 bên (Sinh viên - Bảo vệ - Bạn cùng phòng).');
+    if (!guardConfirmed) {
+      setModalError('Vui lòng nhấn nút xác nhận của Bảo vệ trước khi hoàn tất kiểm tra.');
+      return;
+    }
+    if (!selectedTask.isExpiredStayCheckout && !studentConfirmationToken) {
+      setModalError('Vui lòng để Sinh viên nhập đúng mật khẩu để xác nhận trước khi hoàn tất kiểm tra.');
       return;
     }
 
@@ -356,7 +377,10 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
       if (selectedTask.taskType === 'Checkout') {
         const updated = await requestApi.submitCheckoutInspection(selectedTask.requestId, {
           belongingsCleared: selectedTask.isExpiredStayCheckout ? Boolean(belongingsCleared) : true,
-          witnessConfirmed: selectedTask.isExpiredStayCheckout ? Boolean(witnessConfirmed) : true,
+          guardConfirmed,
+          studentConfirmationToken: selectedTask.isExpiredStayCheckout
+            ? undefined
+            : studentConfirmationToken,
           currentElectricityReading: elecVal,
           currentWaterReading: waterVal,
           electricityEvidenceImageUrl: elecEvidenceUrl || undefined,
@@ -369,6 +393,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
         );
       } else {
         const updated = await requestApi.submitTransferInspection(selectedTask.requestId, {
+          guardConfirmed,
+          studentConfirmationToken,
           currentElectricityReading: elecVal,
           currentWaterReading: waterVal,
           electricityEvidenceImageUrl: elecEvidenceUrl || undefined,
@@ -450,7 +476,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
           </h1>
           <p>
             {mode === 'pending'
-              ? 'Kiểm tra thiết bị phòng/giường cũ, chốt chỉ số điện nước cuối với sự chứng kiến 3 bên (Sinh viên, Bảo vệ, Bạn cùng phòng) trước khi Quản lý xuất hóa đơn.'
+              ? 'Kiểm tra thiết bị phòng/giường cũ, chốt chỉ số điện nước cuối với sự xác nhận của Sinh viên và Bảo vệ trước khi Quản lý xuất hóa đơn.'
               : 'Tra cứu các biên bản kiểm tra thiết bị và chốt chỉ số điện nước trả phòng / chuyển giường đã lập.'}
           </p>
         </div>
@@ -808,7 +834,7 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                       <div style={{ fontWeight: 700 }}>{selectedTask.handover.handoverCode}</div>
                     </div>
                     <div>
-                      <div style={{ color: '#64748B' }}>Xác nhận 3 bên</div>
+                      <div style={{ color: '#64748B' }}>Xác nhận bàn giao</div>
                       <div style={{ fontWeight: 700, color: '#047857' }}>
                         {selectedTask.handover.studentAcceptedFlag
                           ? 'Đã đồng thuận tại chỗ'
@@ -1144,8 +1170,27 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                       )}
                     </div>
                     {selectedTask.isExpiredStayCheckout ? (
-                      <div style={{ fontSize: 12.5, color: '#0369A1', background: '#F0F9FF', border: '1px solid #FDBA74', borderRadius: 6, padding: '8px 10px' }}>
-                        <strong>Đơn Checkout do hết hạn lưu trú (Ban Quản lý khởi tạo):</strong> Bảo vệ không cần tích xác nhận sinh viên có mặt / dọn đồ để chốt sổ và gửi biên bản.
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ fontSize: 12.5, color: '#0369A1', background: '#F0F9FF', border: '1px solid #FDBA74', borderRadius: 6, padding: '8px 10px' }}>
+                          <strong>Đơn Checkout do hết hạn lưu trú (Ban Quản lý khởi tạo):</strong> Không bắt buộc Sinh viên xác nhận và không cần tích dọn đồ; chỉ cần Bảo vệ nhấn xác nhận để chốt sổ và gửi biên bản.
+                        </div>
+                        <InspectionConfirmationPanel
+                          studentName={selectedTask.studentName}
+                          studentCode={selectedTask.studentCode}
+                          guardConfirmed={guardConfirmed}
+                          onToggleGuardConfirmed={() => setGuardConfirmed((prev) => !prev)}
+                          studentConfirmationToken={studentConfirmationToken}
+                          onVerifyStudentPassword={async (pwd) => {
+                            const res = await requestApi.verifyStudentInspectionConfirmation(selectedTask.requestId, pwd);
+                            return res.confirmationToken;
+                          }}
+                          onStudentVerified={(token) => {
+                            setStudentConfirmationToken(token);
+                            setModalError('');
+                          }}
+                          studentRequired={false}
+                          resetKey={selectedTask.requestId}
+                        />
                       </div>
                     ) : (
                       <>
@@ -1159,16 +1204,23 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                             Xác nhận sinh viên đã dọn sạch toàn bộ đồ đạc cá nhân khỏi phòng/giường (Bắt buộc).
                           </label>
                         )}
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#065F46', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={witnessConfirmed}
-                            onChange={(e) => setWitnessConfirmed(e.target.checked)}
-                          />
-                          {selectedTask.taskType === 'Checkout'
-                            ? 'Xác nhận đã kiểm tra thực tế có sự chứng kiến của 3 bên (Sinh viên trả phòng, Bảo vệ, Bạn cùng phòng).'
-                            : 'Xác nhận đã kiểm tra thực tế có sự chứng kiến của 3 bên (Sinh viên chuyển giường, Bảo vệ, Bạn cùng phòng).'}
-                        </label>
+                        <InspectionConfirmationPanel
+                          studentName={selectedTask.studentName}
+                          studentCode={selectedTask.studentCode}
+                          guardConfirmed={guardConfirmed}
+                          onToggleGuardConfirmed={() => setGuardConfirmed((prev) => !prev)}
+                          studentConfirmationToken={studentConfirmationToken}
+                          onVerifyStudentPassword={async (pwd) => {
+                            const res = await requestApi.verifyStudentInspectionConfirmation(selectedTask.requestId, pwd);
+                            return res.confirmationToken;
+                          }}
+                          onStudentVerified={(token) => {
+                            setStudentConfirmationToken(token);
+                            setModalError('');
+                          }}
+                          studentRequired={true}
+                          resetKey={selectedTask.requestId}
+                        />
                       </>
                     )}
                   </div>
@@ -1241,15 +1293,22 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting || loadingEquip}
+                    disabled={!canSubmitInspection}
+                    title={
+                      !canSubmitInspection
+                        ? 'Cần hoàn tất đầy đủ các bước xác nhận trước khi gửi biên bản'
+                        : undefined
+                    }
                     style={{
                       padding: '9px 18px',
                       borderRadius: 8,
                       border: 'none',
-                      background: '#047857',
-                      color: '#FFFFFF',
+                      background: canSubmitInspection ? '#047857' : '#334155',
+                      color: canSubmitInspection ? '#FFFFFF' : '#CBD5E1',
+                      opacity: canSubmitInspection ? 1 : 0.65,
                       fontWeight: 700,
-                      cursor: submitting || loadingEquip ? 'not-allowed' : 'pointer',
+                      cursor: canSubmitInspection ? 'pointer' : 'not-allowed',
+                      transition: 'background-color 0.15s ease, opacity 0.15s ease',
                     }}
                   >
                     {submitting ? 'Đang lưu biên bản...' : 'Hoàn tất Kiểm tra & Gửi Quản lý'}

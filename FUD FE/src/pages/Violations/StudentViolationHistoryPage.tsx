@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { violationApi, type ViolationItem, type RequestItemDto } from '../../services/api';
+import { violationApi, type ViolationItem } from '../../services/api';
 import { Pagination } from '../../components/Pagination';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { formatDateTime, formatDate } from '../../utils/dateUtils';
@@ -36,32 +36,17 @@ export const StudentViolationHistoryPage: React.FC = () => {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedRecord, setSelectedRecord] = useState<ViolationItem | null>(null);
-  const [linkedRequest, setLinkedRequest] = useState<RequestItemDto | null>(null);
-  const [loadingRequest, setLoadingRequest] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!selectedRecord) {
-      setLinkedRequest(null);
-      return;
-    }
-
-    let cancelled = false;
-    const fetchLinkedRequest = async () => {
-      setLoadingRequest(true);
-      try {
-        setLinkedRequest(null);
-      } catch {
-        if (!cancelled) setLinkedRequest(null);
-      } finally {
-        if (!cancelled) setLoadingRequest(false);
+    if (!selectedRecord) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedRecord(null);
       }
     };
-
-    void fetchLinkedRequest();
-    return () => {
-      cancelled = true;
-    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedRecord]);
 
   const loadHistory = async (showLoadingIndicator = true) => {
@@ -371,7 +356,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
                 borderRadius: '6px',
                 border: '1px solid #CBD5E1',
                 backgroundColor: '#F8FAFC',
-                color: '#64748B',
+                color: '#475569',
                 fontSize: '12px',
                 cursor: 'pointer',
                 fontWeight: 600,
@@ -385,7 +370,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
             onClick={() => loadHistory(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#1DA1F2',
+              backgroundColor: '#0369A1',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -442,7 +427,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
                   <tr key={item.id}>
                     {/* Mã biên bản (1 dòng, hover xem full) */}
                     <td>
-                      <span className="cell-text-1line" title={item.code} style={{ fontWeight: 700, color: '#0284C7' }}>
+                      <span className="cell-text-1line" title={item.code} style={{ fontWeight: 700, color: '#0369A1' }}>
                         {item.code}
                       </span>
                     </td>
@@ -478,7 +463,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
                         title={item.finalLevel || 'Chưa kết luận'}
                         style={{
                           fontWeight: 600,
-                          color: item.finalLevel ? '#DC2626' : '#94A3B8',
+                          color: item.finalLevel ? '#DC2626' : '#475569',
                         }}
                       >
                         {item.finalLevel || '—'}
@@ -533,7 +518,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
       {/* Phân trang */}
       <Pagination
         currentPage={currentPage}
-        totalItems={history.length}
+        totalItems={filteredHistory.length}
         pageSize={PAGE_SIZE}
         onPageChange={page => setCurrentPage(page)}
         itemName="biên bản"
@@ -542,6 +527,10 @@ export const StudentViolationHistoryPage: React.FC = () => {
       {/* Modal chi tiết biên bản */}
       {selectedRecord && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="violation-detail-modal-title"
+          onClick={() => setSelectedRecord(null)}
           style={{
             position: 'fixed',
             inset: 0,
@@ -554,6 +543,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
           }}
         >
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{
               backgroundColor: '#FFFFFF',
               borderRadius: '12px',
@@ -567,19 +557,33 @@ export const StudentViolationHistoryPage: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0284C7', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
                   Chi tiết hồ sơ vi phạm
                 </span>
-                <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
+                <h3 id="violation-detail-modal-title" style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
                   Biên bản {selectedRecord.code}
                 </h3>
               </div>
               <button
                 type="button"
+                aria-label="Đóng chi tiết vi phạm"
                 onClick={() => setSelectedRecord(null)}
-                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#000000ff' }}
+                style={{
+                  background: '#F1F5F9',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: '8px',
+                  width: 36,
+                  height: 36,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '16px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  color: '#334155',
+                }}
               >
-                Đóng
+                ✕
               </button>
             </div>
 
@@ -639,48 +643,6 @@ export const StudentViolationHistoryPage: React.FC = () => {
               </div>
             )}
 
-            {loadingRequest ? (
-              <div style={{ fontSize: '12px', color: '#64748B', marginBottom: 14 }}>
-                Đang tải thông tin đơn xử lý / khiếu nại...
-              </div>
-            ) : linkedRequest ? (
-              <div style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '12px', marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <strong style={{ color: '#1E40AF', fontSize: '12px' }}>
-                    Đơn yêu cầu xử lý ({linkedRequest.requestCode})
-                  </strong>
-                  <span style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: '9999px',
-                    backgroundColor: linkedRequest.status === 'Approved' ? '#DCFCE7' : linkedRequest.status === 'Rejected' ? '#FEE2E2' : '#FEF3C7',
-                    color: linkedRequest.status === 'Approved' ? '#166534' : linkedRequest.status === 'Rejected' ? '#991B1B' : '#92400E',
-                  }}>
-                    {linkedRequest.status === 'Approved' ? 'Đã chấp thuận' : linkedRequest.status === 'Rejected' ? 'Đã từ chối' : 'Đang chờ xử lý'}
-                  </span>
-                </div>
-                <div style={{ fontSize: '13px', color: '#1E3A8A', marginBottom: 6 }}>
-                  <strong>Nội dung:</strong>{' '}
-                  <span style={{ whiteSpace: 'pre-line' }}>
-                    {linkedRequest.reason || 'Không có nội dung'}
-                  </span>
-                </div>
-                {linkedRequest.rejectReason && (
-                  <div style={{ fontSize: '13px', color: '#1E3A8A', marginBottom: 6 }}>
-                    <strong>Kết quả xử lý:</strong>{' '}
-                    <span style={{ whiteSpace: 'pre-line' }}>
-                      {linkedRequest.rejectReason}
-                    </span>
-                  </div>
-                )}
-                <div style={{ fontSize: '11px', color: '#3B82F6' }}>
-                  Ngày gửi: {formatDateTime(linkedRequest.createdTime)}
-                  {linkedRequest.processedTime ? ` · Xử lý lúc: ${formatDateTime(linkedRequest.processedTime)}` : ''}
-                </div>
-              </div>
-            ) : null}
-
             {selectedRecord.managerNote && (
               <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: '8px', padding: '12px', marginBottom: 14 }}>
                 <strong style={{ color: '#166534', fontSize: '12px' }}>Phản hồi & Kết luận từ Ban Quản lý:</strong>
@@ -699,7 +661,7 @@ export const StudentViolationHistoryPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedRecord(null)}
-                style={{ padding: '8px 16px', background: '#1DA1F2', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', background: '#0369A1', color: '#FFF', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Đóng
               </button>
