@@ -80,7 +80,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
   const [equipmentList, setEquipmentList] = useState<EquipmentRecord[]>([]);
   const [catalogList, setCatalogList] = useState<EquipmentCatalogItem[]>([]);
   const [locationList, setLocationList] = useState<string[]>([]);
-  const [locationOptions, setLocationOptions] = useState<{ roomId: number; bedId?: number | null; label: string }[]>([]);
+  const [locationOptions, setLocationOptions] = useState<{ roomId: number; bedId?: number | null; label: string; dormName?: string; blockCode?: string; isOccupied?: boolean }[]>([]);
   const [equipmentLoaded, setEquipmentLoaded] = useState(false);
   const [equipmentError, setEquipmentError] = useState<string | null>(null);
 
@@ -124,13 +124,13 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
       const reqs = reqsRes.value;
       const unhandledReqs = Array.isArray(reqs)
         ? reqs.filter((r) => {
-            if (r.status === 'Pending') return true;
-            if (r.status === 'Approved') {
-              if (r.requestType === 'BedTransfer' && r.bedTransfer?.handover) return true;
-              if (r.requestType === 'Checkout' && r.checkout?.handover) return true;
-            }
-            return false;
-          })
+          if (r.status === 'Pending') return true;
+          if (r.status === 'Approved') {
+            if (r.requestType === 'BedTransfer' && r.bedTransfer?.handover) return true;
+            if (r.requestType === 'Checkout' && r.checkout?.handover) return true;
+          }
+          return false;
+        })
         : [];
       setPendingRequestsCount(unhandledReqs.length);
     }
@@ -160,12 +160,12 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
       const checkins = checkinsRes.value;
       const pendingCheckins = Array.isArray(checkins)
         ? checkins.filter(
-            (h) =>
-              h.workflowStage === 'PendingManagerTroubleshooting' ||
-              h.status === 'Draft' ||
-              h.workflowStage === 'PendingManagerCheckRecord' ||
-              (h.status === 'Completed' && !h.managerReviewedTime)
-          )
+          (h) =>
+            h.workflowStage === 'PendingManagerTroubleshooting' ||
+            h.status === 'Draft' ||
+            h.workflowStage === 'PendingManagerCheckRecord' ||
+            (h.status === 'Completed' && !h.managerReviewedTime)
+        )
         : [];
       setPendingCheckinsCount(pendingCheckins.length);
     }
@@ -397,14 +397,44 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
     }
   };
 
+  const handleTransferEquipment = async (id: number, targetLocation: string, targetDorm?: string): Promise<boolean> => {
+    try {
+      const isBedTarget = targetLocation.startsWith('Giường ');
+      const matchedLoc =
+        locationOptions.find(
+          (l) =>
+            l.label === targetLocation &&
+            (isBedTarget ? l.bedId != null : l.bedId == null) &&
+            (!targetDorm || targetDorm === 'All' || l.dormName === targetDorm)
+        ) ||
+        locationOptions.find(
+          (l) => l.label === targetLocation && (isBedTarget ? l.bedId != null : l.bedId == null)
+        );
+      if (!matchedLoc) {
+        void showAlert('Không xác định được phòng/giường đích hợp lệ.', { title: 'Thiếu thông tin vị trí' });
+        return false;
+      }
+      await equipmentApi.transfer(id, {
+        targetRoomId: matchedLoc.roomId,
+        targetBedId: matchedLoc.bedId ?? null,
+      });
+      await loadEquipmentData();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể chuyển thiết bị';
+      void showAlert(msg, { title: 'Không thể chuyển thiết bị' });
+      return false;
+    }
+  };
+
   const handleDeleteEquipment = async (id: number): Promise<boolean> => {
     try {
       await equipmentApi.liquidate(id);
       await loadEquipmentData();
       return true;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi khi thanh lý thiết bị';
-      void showAlert(msg, { title: 'Không thể thanh lý / ẩn thiết bị' });
+      const msg = err instanceof Error ? err.message : 'Lỗi khi ẩn thiết bị';
+      void showAlert(msg, { title: 'Không thể ẩn thiết bị' });
       console.error(err);
       return false;
     }
@@ -555,7 +585,7 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
           name: 'Quản lý Thiết bị',
           icon: <WrenchIcon size={16} />,
           counter: equipmentLoaded ? `${equipmentList.length} tài sản` : 'Quản lý tài sản & danh mục',
-          pill: brokenCount > 0 ? { count: brokenCount, label: 'lỗi', color: '#B91C1C', textColor: '#FFFFFF' } : undefined,
+          pill: brokenCount > 0 ? { count: brokenCount, label: 'cần sửa', color: '#B91C1C', textColor: '#FFFFFF' } : undefined,
         },
         {
           id: 'ew',
@@ -664,8 +694,29 @@ export const ManagerPortal: React.FC<ManagerPortalProps> = ({
                 equipmentList={equipmentList}
                 catalogList={catalogList}
                 locationList={locationList}
+                locationOptions={locationOptions}
+                occupiedLocations={locationOptions
+                  .filter((l) => l.isOccupied)
+                  .map((l) => `${l.dormName || 'Khác'}::${l.label}`)}
+                locationDormMap={Object.fromEntries(
+                  locationOptions
+                    .filter((l) => l.dormName)
+                    .map((l) => [l.label, l.dormName as string])
+                )}
+                dormLocationsMap={locationOptions.reduce<Record<string, string[]>>((acc, l) => {
+                  const dorm = l.dormName || 'Khác';
+                  if (!acc[dorm]) acc[dorm] = [];
+                  if (!acc[dorm].includes(l.label)) acc[dorm].push(l.label);
+                  return acc;
+                }, {})}
+                roomDormMap={Object.fromEntries(
+                  locationOptions
+                    .filter((l) => l.dormName)
+                    .map((l) => [l.roomId, l.dormName as string])
+                )}
                 onSaveEquipment={handleSaveEquipment}
-                onDeleteEquipment={handleDeleteEquipment}
+                onTransferEquipment={handleTransferEquipment}
+                onHideEquipment={handleDeleteEquipment}
                 onSaveCatalogItem={handleSaveCatalogItem}
                 onDeleteCatalogItem={handleDeleteCatalogItem}
               />

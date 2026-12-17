@@ -70,7 +70,6 @@ namespace FUD.Services.Payments
             var dueSoonInvoices = await context.Invoices
                 .AsNoTracking()
                 .Where(i => i.Status == InvoiceStatuses.Unpaid
-                            && i.DeletedAt == null
                             && i.DueDate >= today
                             && i.DueDate <= limitDate)
                 .ToListAsync(cancellationToken);

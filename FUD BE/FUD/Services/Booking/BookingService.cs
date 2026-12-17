@@ -483,7 +483,6 @@ public class BookingService : IBookingService
     private static BookingRequestResponseDto MapToBookingResponse(BookingRequest b)
     {
         var invoice = b.Invoices?
-            .Where(i => i.DeletedAt == null)
             .OrderByDescending(i => i.Id)
             .FirstOrDefault();
 

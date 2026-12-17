@@ -11,8 +11,6 @@ namespace FUD.Repositories.Interfaces.Facilities
         Task<News> AddAsync(News news);
         Task UpdateAsync(News news);
         Task DeleteAsync(int id);
-        Task AddAttachmentAsync(NewsAttachment attachment);
-        Task RemoveAttachmentsByNewsIdAsync(int newsId);
     }
 }
 

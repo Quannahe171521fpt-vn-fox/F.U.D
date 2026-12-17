@@ -60,7 +60,6 @@ public class BookingRepository : IBookingRepository
         return await _context.Invoices
             .AsNoTracking()
             .Where(i => i.StudentId == studentId
-                     && i.DeletedAt == null
                      && (i.Status == "Unpaid" || i.Status == "Overdue" || i.Status == "Processing")
                      && !(i.InvoiceType == "RoomFee" && i.TermId == targetTermId))
             .OrderByDescending(i => i.Status == "Overdue")

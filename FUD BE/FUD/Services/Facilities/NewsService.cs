@@ -121,20 +121,6 @@ namespace FUD.Services.Facilities
 
             var created = await _repo.AddAsync(news);
 
-            // Add attachments
-            if (validatedAttachments.Count > 0)
-            {
-                foreach (var (safeUrl, ext) in validatedAttachments)
-                {
-                    await _repo.AddAttachmentAsync(new NewsAttachment
-                    {
-                        NewsId = created.Id,
-                        FileUrl = safeUrl,
-                        FileType = ext
-                    });
-                }
-            }
-
             // Notification to students if published
             if (isPublish)
             {
@@ -187,24 +173,6 @@ namespace FUD.Services.Facilities
             }
 
             // Replace attachments if provided
-            if (dto.AttachmentUrls != null)
-            {
-                var validatedAttachments = dto.AttachmentUrls
-                    .Select(ValidateAndNormalizeAttachmentUrl)
-                    .ToList();
-
-                await _repo.RemoveAttachmentsByNewsIdAsync(id);
-                foreach (var (safeUrl, ext) in validatedAttachments)
-                {
-                    await _repo.AddAttachmentAsync(new NewsAttachment
-                    {
-                        NewsId = id,
-                        FileUrl = safeUrl,
-                        FileType = ext
-                    });
-                }
-            }
-
             var newVal = $"Title: {news.Title}, Status: {news.Status}";
             await LogAuditAsync(userId ?? news.AuthorId, "UPDATE", "News", id.ToString(), oldVal, newVal);
 
@@ -320,14 +288,7 @@ namespace FUD.Services.Facilities
                 Category = n.Category,
                 Status = n.Status,
                 PublishedTime = n.PublishedTime,
-                Attachments = n.NewsAttachments?.Select(a => new NewsAttachmentDto
-                {
-                    Id = a.Id,
-                    FileUrl = a.FileUrl,
-                    FileType = a.FileType ?? Path.GetExtension(a.FileUrl).TrimStart('.'),
-                    FileName = Path.GetFileName(a.FileUrl),
-                    FileSize = "1.0 MB"
-                }).ToList() ?? new List<NewsAttachmentDto>()
+                Attachments = new List<NewsAttachmentDto>()
             };
         }
     }

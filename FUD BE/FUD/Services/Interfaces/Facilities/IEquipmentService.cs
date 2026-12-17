@@ -20,5 +20,6 @@ namespace FUD.Services.Interfaces.Facilities
 
         // Locations
         Task<IEnumerable<LocationOptionDto>> GetLocationsAsync();
+        Task<EquipmentDto> TransferAsync(int id, TransferEquipmentDto dto, int? userId = null);
     }
 }
