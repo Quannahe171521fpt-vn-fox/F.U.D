@@ -377,7 +377,6 @@ namespace FUD.Services.Keeping
             foreach (var booking in bookings)
             {
                 var invoice = booking.Invoices?
-                    .Where(i => i.DeletedAt == null)
                     .OrderByDescending(i => i.Id)
                     .FirstOrDefault();
 
@@ -706,7 +705,6 @@ namespace FUD.Services.Keeping
                 : null;
 
             var invoice = request.Invoices?
-                .Where(i => i.DeletedAt == null)
                 .OrderByDescending(i => i.Id)
                 .FirstOrDefault();
 

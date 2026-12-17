@@ -9,8 +9,21 @@ interface EquipmentManagementProps {
   equipmentList: EquipmentRecord[];
   catalogList: EquipmentCatalogItem[];
   locationList?: string[];
+  locationOptions?: {
+    roomId: number;
+    bedId?: number | null;
+    label: string;
+    dormName?: string;
+    blockCode?: string;
+    isOccupied?: boolean;
+  }[];
+  occupiedLocations?: string[];
+  locationDormMap?: Record<string, string>;
+  dormLocationsMap?: Record<string, string[]>;
+  roomDormMap?: Record<number, string>;
   onSaveEquipment: (record: EquipmentRecord) => Promise<boolean> | void;
-  onDeleteEquipment: (id: number) => Promise<boolean> | void;
+  onTransferEquipment?: (id: number, targetLocation: string, targetDorm?: string) => Promise<boolean> | void;
+  onHideEquipment: (id: number) => Promise<boolean> | void;
   onSaveCatalogItem: (item: EquipmentCatalogItem) => Promise<boolean> | void;
   onDeleteCatalogItem: (id: number) => Promise<boolean> | void;
 }
@@ -19,8 +32,14 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   equipmentList,
   catalogList,
   locationList,
+  locationOptions,
+  occupiedLocations,
+  locationDormMap,
+  dormLocationsMap,
+  roomDormMap,
   onSaveEquipment,
-  onDeleteEquipment,
+  onTransferEquipment,
+  onHideEquipment,
   onSaveCatalogItem,
   onDeleteCatalogItem,
 }) => {
@@ -32,6 +51,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [conditionFilter, setConditionFilter] = useState<'All' | 'Good' | 'Under repair' | 'Broken'>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [dormFilter, setDormFilter] = useState<string>('All');
   const [locationFilter, setLocationFilter] = useState<string>('All');
 
   // Pagination State
@@ -52,6 +72,9 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
 
   // Move Equipment Quick Modal State
   const [movingEquip, setMovingEquip] = useState<EquipmentRecord | null>(null);
+  const [moveDormFilter, setMoveDormFilter] = useState<string>('All');
+  const [moveBlockFilter, setMoveBlockFilter] = useState<string>('All');
+  const [moveRoomFilter, setMoveRoomFilter] = useState<string>('');
   const [newMoveLocation, setNewMoveLocation] = useState('');
 
   // Catalog Form Modal State
@@ -71,6 +94,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   const searchInputId = useId();
   const conditionFilterId = useId();
   const categoryFilterId = useId();
+  const dormFilterId = useId();
   const locationFilterId = useId();
 
   const showNotification = (msg: string) => {
@@ -93,7 +117,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   const availableLocations = React.useMemo(() => {
     // Dùng locationList từ API (đã dedupe theo phòng), fallback sang AVAILABLE_LOCATIONS
     if (locationList && locationList.length > 0) {
-      return [...locationList].sort();
+      return Array.from(new Set(locationList)).sort();
     }
     // Nếu không có API data, lấy từ AVAILABLE_LOCATIONS + location thiết bị hiện có
     const set = new Set<string>(AVAILABLE_LOCATIONS);
@@ -102,6 +126,17 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     });
     return Array.from(set).sort();
   }, [equipmentList, locationList]);
+
+  const getDormFromLocation = (loc: string, roomId?: number) => {
+    if (roomId !== undefined && roomDormMap && roomDormMap[roomId]) {
+      return roomDormMap[roomId];
+    }
+    if (locationDormMap && locationDormMap[loc]) {
+      return locationDormMap[loc];
+    }
+    const idx = loc.indexOf(' - ');
+    return idx > 0 ? loc.slice(0, idx).trim() : 'Khác';
+  };
 
   // Filtered Equipment Records
   const filteredEquipment = equipmentList.filter((item) => {
@@ -119,7 +154,10 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     const matchesLocation =
       locationFilter === 'All' || item.location === locationFilter;
 
-    return matchesSearch && matchesCondition && matchesCategory && matchesLocation;
+    const matchesDorm =
+      dormFilter === 'All' || getDormFromLocation(item.location, item.roomId) === dormFilter;
+
+    return matchesSearch && matchesCondition && matchesCategory && matchesDorm && matchesLocation;
   });
 
   // Calculate pagination for equipment records
@@ -165,7 +203,11 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
     const firstCatalog = catalogList[0];
     setSelectedCatalogId(firstCatalog ? String(firstCatalog.id) : '');
     setEquipName(firstCatalog?.name || '');
-    setSelectedLocation(locationList?.[0] || AVAILABLE_LOCATIONS[0] || 'Phòng 101 - 101L');
+    setSelectedLocation(
+      locationFilter !== 'All'
+        ? locationFilter
+        : (locationList?.[0] || AVAILABLE_LOCATIONS[0] || 'Phòng 101 - 101L')
+    );
     setEquipCondition('Good');
     setInlineAssetError(null);
     setGeneralError(null);
@@ -215,16 +257,6 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       return;
     }
 
-    if (!equipName.trim()) {
-      setGeneralError('Vui lòng nhập tên thiết bị.');
-      return;
-    }
-
-    if (equipName.trim().length > 100) {
-      setGeneralError('Tên thiết bị không được vượt quá 100 ký tự.');
-      return;
-    }
-
     const catalogIdNum = Number(selectedCatalogId);
     const matchedCatalog = catalogList.find((c) => c.id === catalogIdNum);
     if (!matchedCatalog && !catalogIdNum) {
@@ -232,11 +264,12 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
       return;
     }
     const categoryName = matchedCatalog ? matchedCatalog.category : 'Thiết bị khác';
+    const resolvedName = matchedCatalog ? matchedCatalog.name : equipName.trim();
 
     const updatedRecord: EquipmentRecord = {
       id: editingEquipId || Date.now(),
       assetCode: trimmedCode,
-      name: equipName.trim(),
+      name: resolvedName,
       category: categoryName,
       location: selectedLocation,
       condition: equipCondition,
@@ -261,45 +294,78 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   // Handle Liquidate / Hide Equipment (requires explicit confirmation)
   const handleHideEquipment = async (item: EquipmentRecord) => {
     const confirmed = await showConfirm(
-      `Bạn có chắc chắn muốn THANH LÝ / ẨN thiết bị [${item.assetCode}] — ${item.name} tại ${item.location}? Thao tác này sẽ ghi nhận thanh lý tài sản trên hệ thống.`,
+      `Bạn có chắc chắn muốn ẨN thiết bị [${item.assetCode}] — ${item.name} tại ${item.location}? Thao tác này sẽ ghi nhận ẩn tài sản trên hệ thống.`,
       {
-        title: 'Xác nhận thanh lý thiết bị',
-        confirmText: 'Xác nhận thanh lý / ẩn',
+        title: 'Xác nhận ẩn thiết bị',
+        confirmText: 'Xác nhận ẩn',
         cancelText: 'Hủy',
         variant: 'danger',
       }
     );
     if (!confirmed) return;
 
-    const ok = await onDeleteEquipment(item.id);
+    const ok = await onHideEquipment(item.id);
     if (ok !== false) {
-      showNotification(`Đã thanh lý / ẩn thiết bị [${item.assetCode}] khỏi danh sách.`);
+      showNotification(`Đã ẩn thiết bị [${item.assetCode}] khỏi danh sách.`);
       if (editingEquipId === item.id) {
         setIsEquipFormOpen(false);
       }
     }
   };
 
+  const allLocations = locationList && locationList.length > 0 ? locationList : AVAILABLE_LOCATIONS;
+  const moveDormOptions = dormLocationsMap
+    ? Object.keys(dormLocationsMap).sort()
+    : Array.from(new Set(allLocations.map((loc) => getDormFromLocation(loc)))).sort();
+
+  const locationsInMoveDorm =
+    moveDormFilter === 'All'
+      ? allLocations
+      : dormLocationsMap?.[moveDormFilter] ??
+        allLocations.filter((loc) => getDormFromLocation(loc) === moveDormFilter);
+
+  const filteredMoveLocations = Array.from(
+    new Set(
+      locationsInMoveDorm.filter((loc) => {
+        if (!movingEquip || loc === movingEquip.location) return true;
+        const isMovingBedEquip = movingEquip.location.startsWith('Giường ');
+        const isTargetBed = loc.startsWith('Giường ');
+        if (isMovingBedEquip !== isTargetBed) return false;
+        const targetDormKey = `${moveDormFilter}::${loc}`;
+        if (occupiedLocations && (occupiedLocations.includes(targetDormKey) || occupiedLocations.includes(loc))) return false;
+        return true;
+      })
+    )
+  );
+
   // Handle Move Equipment
   const handleOpenMoveModal = (item: EquipmentRecord) => {
     setMovingEquip(item);
+    const dorm = getDormFromLocation(item.location, item.roomId);
+    setMoveDormFilter(dorm);
+    const matchedOpt = locationOptions?.find(
+      (o) => o.roomId === item.roomId && (item.location.startsWith('Giường ') ? o.label === item.location : o.bedId == null)
+    );
+    setMoveBlockFilter(matchedOpt?.blockCode || 'All');
+    const roomOpt = locationOptions?.find((o) => o.roomId === item.roomId && o.bedId == null);
+    setMoveRoomFilter(roomOpt?.label || '');
     setNewMoveLocation(item.location);
   };
 
   const handleConfirmMove = async () => {
     if (!movingEquip) return;
-    if (newMoveLocation === movingEquip.location) {
+    const currentDorm = getDormFromLocation(movingEquip.location, movingEquip.roomId);
+    if (newMoveLocation === movingEquip.location && moveDormFilter === currentDorm) {
       void showAlert('Vị trí mới phải khác với vị trí hiện tại.', { title: 'Chưa thay đổi vị trí' });
       return;
     }
 
-    const updated: EquipmentRecord = {
-      ...movingEquip,
-      location: newMoveLocation,
-    };
-    const ok = await onSaveEquipment(updated);
+    const ok = onTransferEquipment
+      ? await onTransferEquipment(movingEquip.id, newMoveLocation, moveDormFilter)
+      : await onSaveEquipment({ ...movingEquip, location: newMoveLocation });
     if (ok !== false) {
       showNotification(`Đã chuyển thiết bị [${movingEquip.assetCode}] sang ${newMoveLocation}.`);
+      setLocationFilter(newMoveLocation);
       setMovingEquip(null);
     }
   };
@@ -457,6 +523,27 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
               </div>
 
               <div className="filter-dropdown-wrap">
+                <label htmlFor={dormFilterId} className="dropdown-label">Dorm:</label>
+                <select
+                  id={dormFilterId}
+                  value={dormFilter}
+                  onChange={(e) => {
+                    setDormFilter(e.target.value);
+                    setLocationFilter('All');
+                    setCurrentPage(1);
+                  }}
+                  className="mgmt-select"
+                >
+                  <option value="All">Tất cả Dorm</option>
+                  {moveDormOptions.map((dorm) => (
+                    <option key={dorm} value={dorm}>
+                      {dorm}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="filter-dropdown-wrap">
                 <label htmlFor={locationFilterId} className="dropdown-label">Vị trí:</label>
                 <select
                   id={locationFilterId}
@@ -465,7 +552,15 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                   className="mgmt-select"
                 >
                   <option value="All">Tất cả vị trí</option>
-                  {availableLocations.map((loc) => (
+                  {(dormFilter === 'All'
+                    ? availableLocations
+                    : Array.from(
+                        new Set(
+                          dormLocationsMap?.[dormFilter] ??
+                            availableLocations.filter((loc) => getDormFromLocation(loc) === dormFilter)
+                        )
+                      ).sort()
+                  ).map((loc) => (
                     <option key={loc} value={loc}>
                       {loc}
                     </option>
@@ -488,7 +583,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                 </select>
               </div>
 
-              {(searchQuery || categoryFilter !== 'All' || locationFilter !== 'All' || conditionFilter !== 'All') && (
+              {(searchQuery || categoryFilter !== 'All' || dormFilter !== 'All' || locationFilter !== 'All' || conditionFilter !== 'All') && (
                 <button
                   type="button"
                   className="btn-secondary"
@@ -496,6 +591,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                   onClick={() => {
                     setSearchQuery('');
                     setCategoryFilter('All');
+                    setDormFilter('All');
                     setLocationFilter('All');
                     setConditionFilter('All');
                     setCurrentPage(1);
@@ -557,7 +653,9 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                             <span className="category-pill">{equip.category}</span>
                           </td>
                           <td className="cell-location">
-                            <span>{equip.location}</span>
+                            <span>
+                              {getDormFromLocation(equip.location, equip.roomId)} — {equip.location}
+                            </span>
                           </td>
                           <td>
                             {isGood && <span className="status-badge badge-good">Tốt</span>}
@@ -591,10 +689,10 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                                 type="button"
                                 className={`action-link unpublish-link ${equip.hasOpenTicket ? 'disabled-link' : ''}`}
                                 onClick={() => void handleHideEquipment(equip)}
-                                title={equip.hasOpenTicket ? 'Đang có phiếu sự cố, không thể thanh lý' : equip.isHidden ? 'Khôi phục thiết bị' : 'Thanh lý / Ẩn thiết bị'}
+                                title={equip.hasOpenTicket ? 'Đang có phiếu sự cố, không thể ẩn' : equip.isHidden ? 'Khôi phục thiết bị' : 'Ẩn thiết bị'}
                                 disabled={equip.hasOpenTicket}
                               >
-                                {equip.isHidden ? 'Hiển thị' : 'Thanh lý / Ẩn'}
+                                {equip.isHidden ? 'Hiển thị' : 'Ẩn'}
                               </button>
                             </div>
                           </td>
@@ -719,26 +817,149 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
             <div className="modal-form-content">
               <div className="info-box-current">
                 <span className="info-label">Vị trí hiện tại:</span>
-                <span className="info-val font-semibold">{movingEquip.location}</span>
+                <span className="info-val font-semibold">
+                  {getDormFromLocation(movingEquip.location, movingEquip.roomId)} — {movingEquip.location}
+                </span>
               </div>
 
               <div className="form-group" style={{ marginTop: '16px' }}>
-                <label htmlFor="move-target-location" className="input-label required-label">
-                  Vị trí mới (Phòng tiếp nhận):
+                <label htmlFor="move-target-dorm" className="input-label required-label">
+                  1. Chọn Dorm:
                 </label>
                 <select
-                  id="move-target-location"
+                  id="move-target-dorm"
                   className="mgmt-select"
-                  value={newMoveLocation}
-                  onChange={(e) => setNewMoveLocation(e.target.value)}
+                  value={moveDormFilter}
+                  onChange={(e) => {
+                    const dorm = e.target.value;
+                    setMoveDormFilter(dorm);
+                    setMoveBlockFilter('All');
+                    setMoveRoomFilter('');
+                    const matching =
+                      dorm === 'All'
+                        ? allLocations
+                        : dormLocationsMap?.[dorm] ?? allLocations.filter((loc) => getDormFromLocation(loc) === dorm);
+                    if (matching.length > 0) {
+                      setNewMoveLocation(matching[0]);
+                    }
+                  }}
                 >
-                  {(locationList && locationList.length > 0 ? locationList : AVAILABLE_LOCATIONS).map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc} {loc === movingEquip.location ? '(Hiện tại)' : ''}
+                  <option value="All">Tất cả Dorm</option>
+                  {moveDormOptions.map((dorm) => (
+                    <option key={dorm} value={dorm}>
+                      {dorm}
                     </option>
                   ))}
                 </select>
               </div>
+
+              {locationOptions && locationOptions.length > 0 && (
+                <>
+                  <div className="form-group" style={{ marginTop: '12px' }}>
+                    <label htmlFor="move-target-block" className="input-label required-label">
+                      2. Chọn Block:
+                    </label>
+                    <select
+                      id="move-target-block"
+                      className="mgmt-select"
+                      value={moveBlockFilter}
+                      onChange={(e) => {
+                        setMoveBlockFilter(e.target.value);
+                        setMoveRoomFilter('');
+                      }}
+                    >
+                      <option value="All">Tất cả Block</option>
+                      {Array.from(
+                        new Set(
+                          locationOptions
+                            .filter((o) => moveDormFilter === 'All' || o.dormName === moveDormFilter)
+                            .map((o) => o.blockCode || 'Khác')
+                        )
+                      )
+                        .sort()
+                        .map((blk) => (
+                          <option key={blk} value={blk}>
+                            Block {blk}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group" style={{ marginTop: '12px' }}>
+                    <label htmlFor="move-target-room" className="input-label required-label">
+                      3. Chọn Phòng:
+                    </label>
+                    <select
+                      id="move-target-room"
+                      className="mgmt-select"
+                      value={moveRoomFilter}
+                      onChange={(e) => {
+                        const roomLbl = e.target.value;
+                        setMoveRoomFilter(roomLbl);
+                        if (!movingEquip.location.startsWith('Giường ')) {
+                          setNewMoveLocation(roomLbl);
+                        } else {
+                          const firstBed = filteredMoveLocations.find((l) => l.endsWith(` - ${roomLbl}`));
+                          if (firstBed) setNewMoveLocation(firstBed);
+                        }
+                      }}
+                    >
+                      <option value="">-- Chọn phòng --</option>
+                      {Array.from(
+                        new Set(
+                          locationOptions
+                            .filter(
+                              (o) =>
+                                o.bedId == null &&
+                                (moveDormFilter === 'All' || o.dormName === moveDormFilter) &&
+                                (moveBlockFilter === 'All' || (o.blockCode || 'Khác') === moveBlockFilter)
+                            )
+                            .map((o) => o.label)
+                        )
+                      )
+                        .filter((roomLbl) =>
+                          movingEquip.location.startsWith('Giường ')
+                            ? filteredMoveLocations.some((l) => l.endsWith(` - ${roomLbl}`))
+                            : filteredMoveLocations.includes(roomLbl)
+                        )
+                        .map((roomLbl) => (
+                          <option key={roomLbl} value={roomLbl}>
+                            {roomLbl}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {(!locationOptions ||
+                locationOptions.length === 0 ||
+                movingEquip.location.startsWith('Giường ')) && (
+                <div className="form-group" style={{ marginTop: '12px' }}>
+                  <label htmlFor="move-target-location" className="input-label required-label">
+                    {movingEquip.location.startsWith('Giường ') ? '4. Chọn Giường:' : 'Vị trí mới (Phòng tiếp nhận):'}
+                  </label>
+                  <select
+                    id="move-target-location"
+                    className="mgmt-select"
+                    value={newMoveLocation}
+                    onChange={(e) => setNewMoveLocation(e.target.value)}
+                  >
+                    {(moveRoomFilter && movingEquip.location.startsWith('Giường ')
+                      ? filteredMoveLocations.filter((loc) => loc.endsWith(` - ${moveRoomFilter}`))
+                      : filteredMoveLocations
+                    ).map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}{' '}
+                        {loc === movingEquip.location &&
+                        moveDormFilter === getDormFromLocation(movingEquip.location, movingEquip.roomId)
+                          ? '(Hiện tại)'
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="editor-actions-row" style={{ marginTop: '20px' }}>
                 <button
@@ -815,6 +1036,12 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                   className={`mgmt-input ${inlineAssetError ? 'input-error' : ''}`}
                   placeholder="Ví dụ: TB-000120"
                   value={assetCode}
+                  disabled={Boolean(editingEquipId)}
+                  style={
+                    editingEquipId
+                      ? { opacity: 0.6, cursor: 'not-allowed', backgroundColor: '#f1f5f9' }
+                      : undefined
+                  }
                   onChange={(e) => {
                     setAssetCode(e.target.value);
                     if (inlineAssetError) setInlineAssetError(null);
@@ -839,7 +1066,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                     const nextId = e.target.value;
                     setSelectedCatalogId(nextId);
                     const foundCat = catalogList.find((c) => String(c.id) === nextId);
-                    if (foundCat && !editingEquipId) {
+                    if (foundCat) {
                       setEquipName(foundCat.name);
                     }
                   }}
@@ -854,48 +1081,30 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
                 </select>
               </div>
 
-              {/* Tên thiết bị */}
-              <div className="form-group">
-                <div className="label-row">
-                  <label htmlFor="equip-name-input" className="input-label required-label">
-                    Tên thiết bị
-                  </label>
-                  <span className="char-count">{equipName.length}/100</span>
+              {/* Gán vào Phòng / Giường (chỉ hiện khi thêm mới; khi sửa dùng nút Chuyển) */}
+              {!editingEquipId && (
+                <div className="form-group">
+                  <div className="label-row">
+                    <label htmlFor="equip-location-select" className="input-label required-label">
+                      Vị trí phân bổ (Phòng / Giường)
+                    </label>
+                    <span className="form-hint-inline">Phòng = dùng chung · Giường = riêng</span>
+                  </div>
+                  <select
+                    id="equip-location-select"
+                    className="mgmt-select"
+                    value={selectedLocation}
+                    onChange={(e) => setSelectedLocation(e.target.value)}
+                    required
+                  >
+                    {(locationList && locationList.length > 0 ? locationList : AVAILABLE_LOCATIONS).map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <input
-                  id="equip-name-input"
-                  type="text"
-                  maxLength={100}
-                  className="mgmt-input"
-                  placeholder="Ví dụ: Quạt treo tường Mitsubishi..."
-                  value={equipName}
-                  onChange={(e) => setEquipName(e.target.value)}
-                  required
-                />
-              </div>
-
-              {/* Gán vào Phòng / Giường */}
-              <div className="form-group">
-                <div className="label-row">
-                  <label htmlFor="equip-location-select" className="input-label required-label">
-                    Vị trí phân bổ (Phòng / Giường)
-                  </label>
-                  <span className="form-hint-inline">Phòng = dùng chung · Giường = riêng</span>
-                </div>
-                <select
-                  id="equip-location-select"
-                  className="mgmt-select"
-                  value={selectedLocation}
-                  onChange={(e) => setSelectedLocation(e.target.value)}
-                  required
-                >
-                  {(locationList && locationList.length > 0 ? locationList : AVAILABLE_LOCATIONS).map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              )}
 
               {/* Tình trạng */}
               <div className="form-group">

@@ -267,16 +267,21 @@ export const RecordViolationPage: React.FC<RecordViolationPageProps> = ({ onBack
 
       await violationApi.recordViolation(formData);
 
-      setSuccessMsg(
-        `Ghi nhận vi phạm thành công cho ${selectedStudentIds.length} sinh viên! Ảnh đã được tải lên.`
-      );
-
       filePreviewsRef.current.forEach(item => URL.revokeObjectURL(item.url));
       setDescription('');
       setFiles([]);
       setFilePreviews([]);
       setSelectedStudentIds([]);
       setConfirmCancel(false);
+
+      if (onSuccessNavigate) {
+        onSuccessNavigate();
+        return;
+      }
+
+      setSuccessMsg(
+        `Ghi nhận vi phạm thành công cho ${selectedStudentIds.length} sinh viên! Ảnh đã được tải lên.`
+      );
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi ghi nhận vi phạm');
     } finally {

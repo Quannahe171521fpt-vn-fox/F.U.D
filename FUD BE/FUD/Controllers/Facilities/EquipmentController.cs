@@ -74,6 +74,7 @@ namespace FUD.Controllers.Facilities
                 return Ok(ApiResponse<EquipmentDto>.Ok(updated, "Di chuyển thiết bị thành công"));
             }
             catch (KeyNotFoundException ex) { return NotFound(ApiResponse.Fail(ex.Message)); }
+            catch (InvalidOperationException ex) { return BadRequest(ApiResponse.Fail(ex.Message)); }
         }
 
         [HttpPatch("{id:int}/condition")]
@@ -85,6 +86,7 @@ namespace FUD.Controllers.Facilities
                 return Ok(ApiResponse<EquipmentDto>.Ok(updated, "Thay đổi tình trạng thiết bị thành công"));
             }
             catch (KeyNotFoundException ex) { return NotFound(ApiResponse.Fail(ex.Message)); }
+            catch (InvalidOperationException ex) { return BadRequest(ApiResponse.Fail(ex.Message)); }
         }
 
         [HttpPost("{id:int}/liquidate")]
@@ -93,7 +95,7 @@ namespace FUD.Controllers.Facilities
             try
             {
                 await _service.LiquidateAsync(id);
-                return Ok(ApiResponse.Ok("Thanh lý thiết bị thành công"));
+                return Ok(ApiResponse.Ok("Ẩn thiết bị thành công"));
             }
             catch (KeyNotFoundException ex) { return NotFound(ApiResponse.Fail(ex.Message)); }
             catch (InvalidOperationException ex) { return BadRequest(ApiResponse.Fail(ex.Message)); }
@@ -129,6 +131,24 @@ namespace FUD.Controllers.Facilities
             var ok = await _service.DeleteCatalogAsync(id);
             if (!ok) return NotFound(ApiResponse.Fail("Không tìm thấy danh mục thiết bị"));
             return Ok(ApiResponse.Ok("Xóa danh mục thiết bị thành công"));
+        }
+
+        [HttpPost("{id:int}/transfer")]
+        public async Task<IActionResult> Transfer(int id, [FromBody] TransferEquipmentDto dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ApiResponse.Fail("Dữ liệu chuyển thiết bị không hợp lệ."));
+
+            try
+            {
+                var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                int? userId = int.TryParse(userIdClaim, out var uid) ? uid : null;
+                var updated = await _service.TransferAsync(id, dto, userId);
+                return Ok(ApiResponse<EquipmentDto>.Ok(updated, "Chuyển thiết bị thành công."));
+            }
+            catch (KeyNotFoundException ex) { return NotFound(ApiResponse.Fail(ex.Message)); }
+            catch (FUD.Services.Facilities.EquipmentService.TransferConflictException ex) { return Conflict(ApiResponse.Fail(ex.Message)); }
+            catch (InvalidOperationException ex) { return BadRequest(ApiResponse.Fail(ex.Message)); }
         }
 
         [HttpGet("locations")]
