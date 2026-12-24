@@ -394,8 +394,7 @@ export const EquipmentManagement: React.FC<EquipmentManagementProps> = ({
   };
 
   const handleDeleteCatalog = async (item: EquipmentCatalogItem) => {
-    const isUsed = equipmentList.some((e) => e.name.toLowerCase() === item.name.toLowerCase());
-    if (isUsed || item.inUseCount > 0) {
+    if (item.inUseCount > 0) {
       void showAlert(`Không thể xóa "${item.name}" vì đang có thiết bị thực tế thuộc loại này trong ký túc xá.`, {
         title: 'Danh mục đang được sử dụng',
       });
