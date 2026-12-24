@@ -894,11 +894,6 @@ namespace FUD.Services.Requests
                 if (dto.AssignedGuardId.HasValue && dto.AssignedGuardId.Value > 0)
                 {
                     guard = await _requestRepo.GetGuardByUserIdAsync(dto.AssignedGuardId.Value);
-                    if (guard == null)
-                    {
-                        throw new InvalidOperationException("Không tìm thấy Bảo vệ được phân công hoặc tài khoản Bảo vệ không hoạt động.");
-                    }
-
                     if (oldDormId > 0 && guard.DormId != oldDormId)
                     {
                         throw new InvalidOperationException("Chỉ được phân công Bảo vệ đang phụ trách tòa KTX phòng cũ của sinh viên.");
@@ -2111,11 +2106,6 @@ namespace FUD.Services.Requests
                 if (dto.AssignedGuardId.HasValue && dto.AssignedGuardId.Value > 0)
                 {
                     guard = await _requestRepo.GetGuardByUserIdAsync(dto.AssignedGuardId.Value);
-                    if (guard == null)
-                    {
-                        throw new InvalidOperationException("Không tìm thấy Bảo vệ được phân công hoặc tài khoản Bảo vệ không hoạt động.");
-                    }
-
                     if (dormId > 0 && guard.DormId != dormId)
                     {
                         throw new InvalidOperationException("Chỉ được phân công Bảo vệ đang phụ trách tòa KTX phòng hiện tại của sinh viên.");
@@ -2648,7 +2638,6 @@ namespace FUD.Services.Requests
                 : (decimal?)null;
 
             var invoices = (req.Handover?.Invoices ?? Enumerable.Empty<Invoice>())
-                .Where(i => i.DeletedAt == null)
                 .OrderBy(i => i.Id)
                 .Select(i => new BedTransferInvoiceSummaryDto
                 {
@@ -2840,7 +2829,7 @@ namespace FUD.Services.Requests
             decimal waterPrice = utilityPrices.GetValueOrDefault("Water", 10000m);
 
             var settledUtilInvoice = req.Handover?.Invoices?
-                .FirstOrDefault(i => i.InvoiceType == "Utility" && i.Status != "Cancelled" && i.DeletedAt == null);
+                .FirstOrDefault(i => i.InvoiceType == "Utility" && i.Status != "Cancelled");
             if (settledUtilInvoice?.InvoiceItems != null)
             {
                 var elecItem = settledUtilInvoice.InvoiceItems.FirstOrDefault(it => it.Description.StartsWith("[Điện]", StringComparison.OrdinalIgnoreCase));
@@ -3207,7 +3196,6 @@ namespace FUD.Services.Requests
             decimal totalComp = damageItems.Sum(d => d.CompensationAmount);
 
             var invoices = (req.Handover?.Invoices ?? Enumerable.Empty<Invoice>())
-                .Where(i => i.DeletedAt == null)
                 .OrderBy(i => i.Id)
                 .Select(i => new BedTransferInvoiceSummaryDto
                 {

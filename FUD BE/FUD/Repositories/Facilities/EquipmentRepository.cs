@@ -131,10 +131,19 @@ namespace FUD.Repositories.Facilities
         {
             var rooms = await _context.Rooms
                 .Include(r => r.Block)
+                    .ThenInclude(b => b.Dorm)
                 .Include(r => r.Beds)
                 .OrderBy(r => r.Block.Code)
                 .ThenBy(r => r.RoomNumber)
                 .ToListAsync();
+
+            var activeResidencies = await _context.Residencies
+                .Include(res => res.Bed)
+                .Where(res => res.Status == "Active" || res.Status == "Reserved")
+                .Select(res => new { RoomId = res.Bed != null ? res.Bed.RoomId : 0, res.BedId })
+                .ToListAsync();
+            var occupiedRoomIds = new HashSet<int>(activeResidencies.Where(r => r.RoomId > 0).Select(r => r.RoomId));
+            var occupiedBedIds = new HashSet<int>(activeResidencies.Select(r => r.BedId));
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var list = new List<LocationOptionDto>();
@@ -157,14 +166,21 @@ namespace FUD.Repositories.Facilities
                     roomLabel = $"Phòng {blockCode} - {roomNum}";
                 }
 
-                // Bỏ qua nếu label đã được thêm (tránh trùng lặp)
-                if (!seen.Add(roomLabel)) continue;
+                var dormName = r.Block?.Dorm != null
+                    ? (!string.IsNullOrWhiteSpace(r.Block.Dorm.Name) ? r.Block.Dorm.Name.Trim() : r.Block.Dorm.Code.Trim())
+                    : "Khác";
+
+                // Bỏ qua nếu (dormName + label) đã được thêm (tránh trùng lặp trong cùng 1 Dorm, không bỏ nhầm phòng cùng số ở Dorm khác)
+                if (!seen.Add($"{dormName}::{roomLabel}")) continue;
 
                 list.Add(new LocationOptionDto
                 {
                     RoomId = r.Id,
                     BedId = null,
-                    Label = roomLabel
+                    Label = roomLabel,
+                    DormName = dormName,
+                    BlockCode = string.IsNullOrWhiteSpace(blockCode) ? "Khác" : blockCode,
+                    IsOccupied = occupiedRoomIds.Contains(r.Id)
                 });
 
                 if (r.Beds != null)
@@ -176,7 +192,10 @@ namespace FUD.Repositories.Facilities
                         {
                             RoomId = r.Id,
                             BedId = b.Id,
-                            Label = bedLabel
+                            Label = bedLabel,
+                            DormName = dormName,
+                            BlockCode = string.IsNullOrWhiteSpace(blockCode) ? "Khác" : blockCode,
+                            IsOccupied = occupiedBedIds.Contains(b.Id)
                         });
                     }
                 }
@@ -188,6 +207,15 @@ namespace FUD.Repositories.Facilities
         public async Task<bool> BedBelongsToRoomAsync(int bedId, int roomId)
         {
             return await _context.Beds.AnyAsync(b => b.Id == bedId && b.RoomId == roomId);
+        }
+
+        public async Task<bool> HasActiveEquipmentOnBedAsync(int bedId, int catalogId, int? excludeEquipmentId = null)
+        {
+            return await _context.Equipments.AnyAsync(e =>
+                e.BedId == bedId &&
+                e.CatalogId == catalogId &&
+                (excludeEquipmentId == null || e.Id != excludeEquipmentId.Value) &&
+                (e.Note == null || !e.Note.Contains("[HIDDEN]")));
         }
     }
 }

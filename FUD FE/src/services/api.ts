@@ -168,7 +168,7 @@ export const equipmentApi = {
     });
     const json = await parseJsonSafe(res);
     if (!res.ok || !json.success) {
-      throw new Error(json.message || 'Lỗi khi thanh lý thiết bị');
+      throw new Error(json.message || 'Lỗi khi ẩn thiết bị');
     }
     return json;
   },
@@ -207,6 +207,17 @@ export const equipmentApi = {
     const res = await authFetch(`${BASE_URL}/facilities/equipment/locations`);
     const json = await parseJsonSafe(res);
     return json.data || [];
+  },
+
+  transfer: async (id: number, payload: { targetRoomId: number; targetBedId?: number | null; swapWithEquipmentId?: number | null }) => {
+    const res = await authFetch(`${BASE_URL}/facilities/equipment/${id}/transfer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể chuyển thiết bị');
+    return json.data;
   },
 };
 

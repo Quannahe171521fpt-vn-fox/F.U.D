@@ -629,7 +629,7 @@ export const ManagerViolationManagement: React.FC = () => {
             )}
 
             {/* Form Định mức vi phạm ban đầu (UC23) */}
-            {actionType === 'evaluate' && selectedViolation.status === 'Recorded' && !selectedViolation.initialLevel && (
+            {actionType === 'evaluate' && selectedViolation.status === 'Recorded' && !selectedViolation.finalLevel && (
               <form onSubmit={handleSubmitEvaluate} style={{ borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
                 <div style={{ marginBottom: 14 }}>
                   <label htmlFor="viol-initial-level" style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>

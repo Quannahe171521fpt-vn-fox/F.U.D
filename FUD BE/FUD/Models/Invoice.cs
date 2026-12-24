@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace FUD.Models;
@@ -38,9 +38,6 @@ public partial class Invoice
     public string Status { get; set; } = null!;
 
     public string? CancelReason { get; set; }
-
-    /// <summary>Thời điểm xóa mềm (soft delete). NULL = hóa đơn còn hiệu lực.</summary>
-    public DateTime? DeletedAt { get; set; }
 
     public virtual BookingRequest? BookingRequest { get; set; }
 

@@ -1298,7 +1298,6 @@ namespace FUD.Repositories.Requests
                          && i.TermId == termId
                          && i.InvoiceType == "Utility"
                          && i.Status == "Paid"
-                         && i.DeletedAt == null
                          && (!excludeHandoverId.HasValue || i.HandoverId != excludeHandoverId.Value))
                 .SumAsync(i => (decimal?)i.Amount) ?? 0m;
         }
@@ -1375,7 +1374,7 @@ namespace FUD.Repositories.Requests
                 if (handoverId.HasValue)
                 {
                     var alreadyHasCheckoutInvoices = await _context.Invoices
-                        .AnyAsync(i => i.HandoverId == handoverId.Value && i.Status != "Cancelled" && i.DeletedAt == null);
+                        .AnyAsync(i => i.HandoverId == handoverId.Value && i.Status != "Cancelled");
                     if (alreadyHasCheckoutInvoices)
                     {
                         throw new System.InvalidOperationException("Phiếu thanh toán cho biên bản trả phòng này đã được phát hành trước đó.");
@@ -1528,7 +1527,6 @@ namespace FUD.Repositories.Requests
                              && i.UtilityBillId != null
                              && i.HandoverId == null
                              && i.TransferRequestId == null
-                             && i.DeletedAt == null
                              && (i.Status == "Unpaid" || i.Status == "Overdue"))
                     .ToListAsync();
 

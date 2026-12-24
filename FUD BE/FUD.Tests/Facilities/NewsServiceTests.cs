@@ -113,11 +113,7 @@ public class NewsServiceTests
             Content = "Sinh viên cần về trước 23h...",
             Category = "Rule",
             Status = "Published",
-            PublishedTime = DateTime.UtcNow.AddDays(-10),
-            NewsAttachments = new List<NewsAttachment>
-            {
-                new() { Id = 1, NewsId = 5, FileUrl = "https://example.com/rules.pdf", FileType = "pdf" }
-            }
+            PublishedTime = DateTime.UtcNow.AddDays(-10)
         };
         _newsRepoMock.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(news);
 
@@ -128,8 +124,6 @@ public class NewsServiceTests
         result.Should().NotBeNull();
         result!.Id.Should().Be(5);
         result.Title.Should().Be("Quy định giờ giấc ký túc xá");
-        result.Attachments.Should().HaveCount(1);
-        result.Attachments.First().FileType.Should().Be("pdf");
     }
 
     [Fact]
@@ -191,8 +185,6 @@ public class NewsServiceTests
 
         _newsRepoMock.Setup(r => r.AddAsync(It.IsAny<News>()))
             .ReturnsAsync(createdNews);
-        _newsRepoMock.Setup(r => r.AddAttachmentAsync(It.IsAny<NewsAttachment>()))
-            .Returns(Task.CompletedTask);
         _newsRepoMock.Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync(createdNews);
 
@@ -208,11 +200,6 @@ public class NewsServiceTests
             n.Title == dto.Title &&
             n.Status == "Published" &&
             n.PublishedTime != null)), Times.Once);
-
-        _newsRepoMock.Verify(r => r.AddAttachmentAsync(It.Is<NewsAttachment>(a =>
-            a.NewsId == 10 &&
-            a.FileUrl == "https://cdn.example.com/file1.png" &&
-            a.FileType == "png")), Times.Once);
 
         var notifications = await context.Notifications.ToListAsync();
         notifications.Should().ContainSingle();
@@ -271,8 +258,6 @@ public class NewsServiceTests
 
         _newsRepoMock.Setup(r => r.GetByIdAsync(3)).ReturnsAsync(existingNews);
         _newsRepoMock.Setup(r => r.UpdateAsync(It.IsAny<News>())).Returns(Task.CompletedTask);
-        _newsRepoMock.Setup(r => r.RemoveAttachmentsByNewsIdAsync(3)).Returns(Task.CompletedTask);
-        _newsRepoMock.Setup(r => r.AddAttachmentAsync(It.IsAny<NewsAttachment>())).Returns(Task.CompletedTask);
 
         var updateDto = new UpdateNewsDto
         {
@@ -295,7 +280,6 @@ public class NewsServiceTests
             n.Id == 3 &&
             n.Title == "Tiêu đề mới đã chỉnh sửa" &&
             n.Status == "Published")), Times.Once);
-        _newsRepoMock.Verify(r => r.RemoveAttachmentsByNewsIdAsync(3), Times.Once);
 
         var auditLogs = await context.AuditLogs.ToListAsync();
         auditLogs.Should().Contain(a => a.ActionType == "UPDATE" && a.TargetId == "3");
@@ -457,46 +441,5 @@ public class NewsServiceTests
         await act.Should().ThrowAsync<ArgumentException>()
             .WithMessage("*https://*");
         _newsRepoMock.Verify(r => r.AddAsync(It.IsAny<News>()), Times.Never);
-        _newsRepoMock.Verify(r => r.AddAttachmentAsync(It.IsAny<NewsAttachment>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task CreateAsync_WhenAttachmentUrlIsValidHttps_SavesNormalizedExtension()
-    {
-        // Arrange
-        using var context = CreateInMemoryDbContext();
-        var sut = CreateSut(context);
-
-        var dto = new CreateNewsDto
-        {
-            Title = "Bản tin đính kèm PDF",
-            Content = "Nội dung bản tin",
-            Category = "News",
-            Action = "Draft",
-            AttachmentUrls = new List<string> { "https://res.cloudinary.com/fud/raw/upload/v1/Notice.PDF?dl=1" }
-        };
-
-        var createdNews = new News
-        {
-            Id = 99,
-            AuthorId = 2,
-            Title = dto.Title,
-            Content = dto.Content,
-            Category = "News",
-            Status = "Draft"
-        };
-
-        _newsRepoMock.Setup(r => r.AddAsync(It.IsAny<News>())).ReturnsAsync(createdNews);
-        _newsRepoMock.Setup(r => r.AddAttachmentAsync(It.IsAny<NewsAttachment>())).Returns(Task.CompletedTask);
-        _newsRepoMock.Setup(r => r.GetByIdAsync(99)).ReturnsAsync(createdNews);
-
-        // Act
-        await sut.CreateAsync(dto, userId: 2);
-
-        // Assert
-        _newsRepoMock.Verify(r => r.AddAttachmentAsync(It.Is<NewsAttachment>(a =>
-            a.NewsId == 99 &&
-            a.FileUrl == "https://res.cloudinary.com/fud/raw/upload/v1/Notice.PDF?dl=1" &&
-            a.FileType == "pdf")), Times.Once);
     }
 }
