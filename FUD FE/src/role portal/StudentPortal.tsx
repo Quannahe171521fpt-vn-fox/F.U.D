@@ -335,8 +335,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             overdueInvoiceCount > 0
               ? { count: overdueInvoiceCount, label: 'quá hạn', color: '#B91C1C', textColor: '#FFFFFF' }
               : unpaidInvoiceCount > 0
-              ? { count: unpaidInvoiceCount, label: 'chờ trả', color: '#F59E0B', textColor: '#0F172A' }
-              : undefined,
+                ? { count: unpaidInvoiceCount, label: 'chờ trả', color: '#F59E0B', textColor: '#0F172A' }
+                : undefined,
           icon: (
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
@@ -763,14 +763,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   {(() => {
                     const hasCurrentStay = Boolean(
                       keepingSummary?.currentStay ||
-                        (currentStayItem &&
-                          (currentStayItem.status === 'Active' || currentStayItem.status === 'Reserved'))
+                      (currentStayItem &&
+                        (currentStayItem.status === 'Active' || currentStayItem.status === 'Reserved'))
                     );
                     const isKeepingPeriodOpen = Boolean(
                       keepingSummary?.eligible ||
-                        (keepingSummary?.period != null &&
-                          keepingSummary.reasonCode !== 'PERIOD_NOT_OPEN' &&
-                          keepingSummary.reasonCode !== 'NOT_RESIDENT')
+                      (keepingSummary?.period != null &&
+                        keepingSummary.reasonCode !== 'PERIOD_NOT_OPEN' &&
+                        keepingSummary.reasonCode !== 'NOT_RESIDENT')
                     );
 
                     if (!hasCurrentStay) {
