@@ -79,14 +79,14 @@ namespace FUD.Repositories.Keeping
         {
             return await _context.Invoices
                 .AsNoTracking()
-                .AnyAsync(i => i.StudentId == studentId && i.Status == "Overdue");
+                .AnyAsync(i => i.StudentId == studentId && i.DeletedAt == null && i.Status == "Overdue");
         }
 
         public async Task<bool> HasUnpaidInvoiceAsync(int studentId)
         {
             return await _context.Invoices
                 .AsNoTracking()
-                .AnyAsync(i => i.StudentId == studentId && i.Status == "Unpaid");
+                .AnyAsync(i => i.StudentId == studentId && i.DeletedAt == null && i.Status == "Unpaid");
         }
 
         /// <summary>
@@ -98,6 +98,9 @@ namespace FUD.Repositories.Keeping
 
         public async Task<bool> HasCompletedKeepingRequestAsync(int studentId, int termId)
         {
+            await FUD.Services.Payments.PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+                _context, DateTime.Now, DateTime.UtcNow.AddHours(7));
+
             // Theo thiết kế DB, lượt giữ phòng nằm ở Booking_Requests (BookingKind = 'Keeping').
             return await _context.BookingRequests
                 .AsNoTracking()
@@ -109,6 +112,9 @@ namespace FUD.Repositories.Keeping
 
         public async Task<BookingRequest?> GetCompletedKeepingRequestAsync(int studentId, int termId)
         {
+            await FUD.Services.Payments.PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+                _context, DateTime.Now, DateTime.UtcNow.AddHours(7));
+
             return await _context.BookingRequests
                 .AsNoTracking()
                 .Include(b => b.Bed).ThenInclude(b => b.Room).ThenInclude(r => r.Block).ThenInclude(bl => bl.Dorm)

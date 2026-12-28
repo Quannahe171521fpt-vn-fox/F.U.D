@@ -343,6 +343,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             onClearNavigationParams={() => setPaymentNavParams(null)}
             onGoToResidencyHistory={() => setActiveTab('residency-history')}
             onGoToRequests={() => setActiveTab('request-list')}
+            onGoToBooking={() => setActiveTab('booking')}
+            onGoToKeeping={() => setActiveTab('keeping')}
             onInvoicesUpdated={() => {
               void checkBadges();
             }}

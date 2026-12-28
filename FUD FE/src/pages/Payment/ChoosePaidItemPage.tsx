@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   paymentApi,
   type StudentInvoiceDto,
@@ -48,22 +48,58 @@ const SOURCE_TYPE_LABELS: Record<string, string> = {
 
 const TX_CACHE_KEY_PREFIX = 'fud_active_qr_tx_';
 
-function saveTxToSession(tx: PaymentTransactionDto) {
+interface CachedTxEntry {
+  tx: PaymentTransactionDto;
+  clientDeadlineMs: number;
+}
+
+function getInitialRemainingSeconds(tx?: PaymentTransactionDto | null): number {
+  if (!tx) return 0;
+  if (typeof tx.remainingSeconds === 'number' && tx.remainingSeconds >= 0) {
+    return tx.remainingSeconds;
+  }
+  const diff = Math.ceil((new Date(tx.expiryTime).getTime() - Date.now()) / 1000);
+  return Math.max(0, Number.isFinite(diff) ? diff : 1200);
+}
+
+function saveTxToSession(tx: PaymentTransactionDto, explicitDeadlineMs?: number) {
   try {
-    sessionStorage.setItem(`${TX_CACHE_KEY_PREFIX}${tx.id}`, JSON.stringify(tx));
+    const clientDeadlineMs =
+      explicitDeadlineMs ?? Date.now() + getInitialRemainingSeconds(tx) * 1000;
+    const entry: CachedTxEntry = { tx, clientDeadlineMs };
+    sessionStorage.setItem(`${TX_CACHE_KEY_PREFIX}${tx.id}`, JSON.stringify(entry));
   } catch {
     // ignore storage errors
   }
 }
 
-function loadTxFromSession(txId: number): PaymentTransactionDto | null {
+function loadTxFromSessionEntry(txId: number): CachedTxEntry | null {
   try {
     const raw = sessionStorage.getItem(`${TX_CACHE_KEY_PREFIX}${txId}`);
     if (!raw) return null;
-    return JSON.parse(raw) as PaymentTransactionDto;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && 'tx' in parsed && 'clientDeadlineMs' in parsed) {
+      const entry = parsed as CachedTxEntry;
+      const remainingSeconds = Math.max(0, Math.ceil((entry.clientDeadlineMs - Date.now()) / 1000));
+      return {
+        tx: { ...entry.tx, remainingSeconds },
+        clientDeadlineMs: entry.clientDeadlineMs,
+      };
+    }
+    const legacyTx = parsed as PaymentTransactionDto;
+    const clientDeadlineMs = Date.now() + getInitialRemainingSeconds(legacyTx) * 1000;
+    return { tx: legacyTx, clientDeadlineMs };
   } catch {
     return null;
   }
+}
+
+function loadTxFromSession(txId: number): PaymentTransactionDto | null {
+  return loadTxFromSessionEntry(txId)?.tx ?? null;
+}
+
+function loadTxDeadlineFromSession(txId: number): number | null {
+  return loadTxFromSessionEntry(txId)?.clientDeadlineMs ?? null;
 }
 
 function removeTxFromSession(txId: number) {
@@ -72,6 +108,23 @@ function removeTxFromSession(txId: number) {
   } catch {
     // ignore
   }
+}
+
+function getRoomFlowKindFromTx(tx: PaymentTransactionDto | null): 'Booking' | 'Keeping' | null {
+  if (!tx?.invoices) return null;
+  for (const inv of tx.invoices) {
+    const src = (inv.sourceType || '').toLowerCase();
+    if (src === 'keeping') return 'Keeping';
+    if (src === 'booking') return 'Booking';
+  }
+  for (const inv of tx.invoices) {
+    if (inv.invoiceType === 'RoomFee') {
+      const num = (inv.invoiceNumber || '').toUpperCase();
+      if (num.startsWith('INV-ROOM-K')) return 'Keeping';
+      return 'Booking';
+    }
+  }
+  return null;
 }
 
 function formatVnd(amount: number): string {
@@ -85,29 +138,26 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function getInitialRemainingSeconds(tx?: PaymentTransactionDto | null): number {
-  if (!tx) return 0;
-  if (typeof tx.remainingSeconds === 'number' && tx.remainingSeconds > 0) {
-    return tx.remainingSeconds;
-  }
-  const diff = Math.ceil((new Date(tx.expiryTime).getTime() - Date.now()) / 1000);
-  return Math.max(0, Number.isFinite(diff) ? diff : 1200);
-}
-
 interface ChoosePaidItemPageProps {
   navigationParams?: PaymentNavigationParams | null;
   onClearNavigationParams?: () => void;
   onGoToResidencyHistory?: () => void;
   onGoToRequests?: () => void;
+  onGoToBooking?: () => void;
+  onGoToKeeping?: () => void;
   onInvoicesUpdated?: () => void;
 }
 
 export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   navigationParams,
   onClearNavigationParams,
+  onGoToBooking,
+  onGoToKeeping,
   onInvoicesUpdated,
 }) => {
-  const { showConfirm, popup } = usePopup();
+  const { showAlert, showConfirm, popup } = usePopup();
+  const activeTxDeadlineRef = useRef<number>(0);
+  const expiringTxIdRef = useRef<number | null>(null);
   const [invoices, setInvoices] = useState<StudentInvoiceDto[]>([]);
   const [totalOutstanding, setTotalOutstanding] = useState<number>(0);
   const [overdueCount, setOverdueCount] = useState<number>(0);
@@ -142,6 +192,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   });
   const [cancellingTxId, setCancellingTxId] = useState<number | null>(null);
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
+  const [copiedAcc, setCopiedAcc] = useState<boolean>(false);
 
   // Màn hình Biên lai kết quả thanh toán (Step 3 - Success)
   const [paymentReceipt, setPaymentReceipt] = useState<PaymentSuccessDto | null>(null);
@@ -315,14 +366,19 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                     status: 'Processing',
                     createdTime: firstProc.issuedTime,
                     expiryTime,
-                    remainingSeconds: Math.max(
-                      0,
-                      Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)
-                    ),
+                    remainingSeconds:
+                      typeof firstProc.activeTransactionRemainingSeconds === 'number'
+                        ? firstProc.activeTransactionRemainingSeconds
+                        : Math.max(
+                          0,
+                          Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)
+                        ),
                     invoices: listToUse.map((i) => ({
                       invoiceId: i.id,
                       invoiceNumber: i.invoiceNumber,
                       invoiceType: i.invoiceType,
+                      sourceType: i.sourceType,
+                      sourceId: i.sourceId,
                       allocatedAmount: i.amount,
                       dueDate: i.dueDate,
                       status: i.status,
@@ -424,25 +480,63 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
     return () => window.removeEventListener('fud:navigate-payment', onNavigatePayment);
   }, [loadInvoices]);
 
-  // Đồng hồ đếm ngược 20 phút cho màn hình QR
+  const handleAutoExpireRoomQr = useCallback(
+    async (tx: PaymentTransactionDto, kind: 'Booking' | 'Keeping', alreadyPurged = false) => {
+      if (expiringTxIdRef.current === tx.id) return;
+      expiringTxIdRef.current = tx.id;
+
+      if (!alreadyPurged) {
+        await paymentApi
+          .cancelTransaction(tx.id, 'Tự động xóa đơn do hết thời gian thanh toán mã QR', true)
+          .catch(() => null);
+      }
+
+      removeTxFromSession(tx.id);
+      setActiveTx(null);
+      onInvoicesUpdated?.();
+
+      const actionLabel = kind === 'Keeping' ? 'giữ phòng' : 'đặt phòng';
+      await showAlert(
+        `Mã QR thanh toán cho yêu cầu ${actionLabel} đã hết thời gian hiệu lực. Hệ thống đã tự động xóa đơn thanh toán và trả phòng về trạng thái trống.`,
+        { title: 'Hết thời gian thanh toán' }
+      );
+
+      if (kind === 'Keeping') {
+        onGoToKeeping?.();
+      } else {
+        onGoToBooking?.();
+      }
+    },
+    [onGoToBooking, onGoToKeeping, onInvoicesUpdated, showAlert]
+  );
+
+  // Đồng hồ đếm ngược 20 phút cho màn hình QR (tính theo số giây còn lại từ server để tránh lệch múi giờ)
   useEffect(() => {
     if (!activeTx) return;
 
-    const expiryMs = new Date(activeTx.expiryTime).getTime();
+    const kind = getRoomFlowKindFromTx(activeTx);
+    const cachedDeadline = loadTxDeadlineFromSession(activeTx.id);
+    const deadlineMs = cachedDeadline ?? Date.now() + getInitialRemainingSeconds(activeTx) * 1000;
+    activeTxDeadlineRef.current = deadlineMs;
+
     const updateTimer = () => {
-      const diffSec = Math.max(0, Math.ceil((expiryMs - Date.now()) / 1000));
+      const diffSec = Math.max(0, Math.ceil((activeTxDeadlineRef.current - Date.now()) / 1000));
       setRemainingSeconds(diffSec);
+      if (diffSec <= 0 && kind) {
+        void handleAutoExpireRoomQr(activeTx, kind);
+      }
     };
 
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [activeTx]);
+  }, [activeTx, handleAutoExpireRoomQr]);
 
   // Tự động Polling chờ SePay Webhook xác nhận giao dịch (mỗi 3 giây khi đang mở màn hình QR)
   useEffect(() => {
     if (!activeTx) return;
     let cancelled = false;
+    const roomKind = getRoomFlowKindFromTx(activeTx);
 
     const checkSePayStatus = async () => {
       try {
@@ -455,9 +549,41 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
           await loadInvoices(false);
           void loadPaymentHistory();
           onInvoicesUpdated?.();
+          return;
         }
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời trong lúc polling
+
+        if (
+          statusRes.status === 'Expired' ||
+          (statusRes.status !== 'Success' &&
+            typeof statusRes.remainingSeconds === 'number' &&
+            statusRes.remainingSeconds <= 0)
+        ) {
+          const resolvedKind =
+            statusRes.cancelledBookingKind === 'Keeping'
+              ? 'Keeping'
+              : statusRes.cancelledBookingKind === 'Booking'
+                ? 'Booking'
+                : roomKind;
+          if (resolvedKind) {
+            await handleAutoExpireRoomQr(activeTx, resolvedKind, Boolean(statusRes.bookingPurged));
+          }
+          return;
+        }
+
+        if (statusRes.status === 'Processing' && typeof statusRes.remainingSeconds === 'number') {
+          const serverDeadline = Date.now() + statusRes.remainingSeconds * 1000;
+          if (Math.abs(serverDeadline - activeTxDeadlineRef.current) > 5000) {
+            activeTxDeadlineRef.current = serverDeadline;
+            saveTxToSession(activeTx, serverDeadline);
+            setRemainingSeconds(statusRes.remainingSeconds);
+          }
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        const msg = String(err?.message || '');
+        if (roomKind && (msg.includes('Không tìm thấy giao dịch') || msg.includes('PAY_404'))) {
+          await handleAutoExpireRoomQr(activeTx, roomKind, true);
+        }
       }
     };
 
@@ -469,7 +595,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
       cancelled = true;
       clearInterval(pollTimer);
     };
-  }, [activeTx, loadInvoices, onInvoicesUpdated]);
+  }, [activeTx, loadInvoices, onInvoicesUpdated, handleAutoExpireRoomQr]);
 
   useRealtimeRefresh(['Invoice', 'Booking', 'Keeping', 'Request', 'Utility'], async () => {
     if (activeTx) {
@@ -629,14 +755,16 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
       status: 'Processing',
       createdTime: invoice.issuedTime,
       expiryTime,
-      remainingSeconds: Math.max(
-        0,
-        Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)
-      ),
+      remainingSeconds:
+        typeof invoice.activeTransactionRemainingSeconds === 'number'
+          ? invoice.activeTransactionRemainingSeconds
+          : Math.max(0, Math.ceil((new Date(expiryTime).getTime() - Date.now()) / 1000)),
       invoices: listToUse.map((i) => ({
         invoiceId: i.id,
         invoiceNumber: i.invoiceNumber,
         invoiceType: i.invoiceType,
+        sourceType: i.sourceType,
+        sourceId: i.sourceId,
         allocatedAmount: i.amount,
         dueDate: i.dueDate,
         status: i.status,
@@ -647,12 +775,62 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
     setActiveTx(reconstructed);
   };
 
-  // Bước 4: Bấm [Hủy giao dịch] hoặc [Hủy phiên cũ]
+  // Hủy đặt phòng / giữ phòng ngay từ màn hình QR -> xóa đơn + trả giường trống + quay về Booking / Keeping
+  const handleCancelRoomOrder = async (tx: PaymentTransactionDto, kind: 'Booking' | 'Keeping') => {
+    const isKeeping = kind === 'Keeping';
+    const ok = await showConfirm(
+      isKeeping
+        ? 'Bạn có chắc chắn muốn hủy yêu cầu giữ phòng này? Đơn thanh toán sẽ được xóa và giường kỳ tới sẽ trở về trạng thái chưa giữ.'
+        : 'Bạn có chắc chắn muốn hủy đặt phòng này? Đơn thanh toán sẽ được xóa và phòng sẽ trở về trạng thái chưa có ai đặt để bạn chọn phòng mới.',
+      {
+        title: isKeeping ? 'Hủy giữ phòng' : 'Hủy đặt phòng',
+        confirmText: isKeeping ? 'Hủy giữ phòng' : 'Hủy đặt phòng',
+        cancelText: 'Tiếp tục thanh toán',
+        variant: 'danger',
+      }
+    );
+    if (!ok) return;
+
+    setCancellingTxId(tx.id);
+    setErrorMsg('');
+    try {
+      await paymentApi
+        .cancelTransaction(
+          tx.id,
+          isKeeping
+            ? 'Sinh viên hủy giữ phòng tại màn hình QR'
+            : 'Sinh viên hủy đặt phòng tại màn hình QR',
+          true
+        )
+        .catch((err: any) => {
+          const msg = String(err?.message || '');
+          if (!msg.includes('Không tìm thấy giao dịch') && !msg.includes('PAY_404')) {
+            throw err;
+          }
+        });
+
+      removeTxFromSession(tx.id);
+      setActiveTx(null);
+      onInvoicesUpdated?.();
+
+      if (isKeeping) {
+        onGoToKeeping?.();
+      } else {
+        onGoToBooking?.();
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Không thể hủy đơn đặt/giữ phòng.');
+    } finally {
+      setCancellingTxId(null);
+    }
+  };
+
+  // Bước 4: Bấm [Hủy thanh toán] hoặc [Hủy phiên cũ] -> chỉ hủy phiên QR, giữ hóa đơn và ở lại trang Thanh toán hóa đơn
   const handleCancelTransaction = async (txId: number, askConfirm = true) => {
     if (askConfirm) {
       const ok = await showConfirm(
-        'Bạn có chắc chắn muốn hủy phiên giao dịch QR này? Các hóa đơn trong phiên sẽ được mở khóa để bạn chọn lại.',
-        { title: 'Hủy giao dịch QR', confirmText: 'Hủy giao dịch', cancelText: 'Giữ lại', variant: 'danger' }
+        'Bạn có chắc chắn muốn hủy phiên thanh toán QR này? Hóa đơn sẽ được mở khóa và quay về trang Thanh toán hóa đơn.',
+        { title: 'Hủy thanh toán', confirmText: 'Hủy thanh toán', cancelText: 'Tiếp tục thanh toán', variant: 'danger' }
       );
       if (!ok) return;
     }
@@ -660,16 +838,16 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
     setCancellingTxId(txId);
     setErrorMsg('');
     try {
-      await paymentApi.cancelTransaction(txId, 'Sinh viên chủ động hủy giao dịch QR');
+      await paymentApi.cancelTransaction(txId, 'Sinh viên chủ động hủy phiên thanh toán QR', false);
       removeTxFromSession(txId);
       if (activeTx?.id === txId) {
         setActiveTx(null);
       }
-      setInfoBanner('Đã hủy phiên giao dịch QR và mở khóa lại các hóa đơn.');
+      setInfoBanner('Đã hủy phiên thanh toán QR và mở khóa lại hóa đơn.');
       await loadInvoices(false);
       onInvoicesUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Không thể hủy phiên giao dịch.');
+      setErrorMsg(err.message || 'Không thể hủy phiên thanh toán.');
     } finally {
       setCancellingTxId(null);
     }
@@ -680,6 +858,16 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
       await navigator.clipboard.writeText(ref);
       setCopiedRef(true);
       setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyAccountNumber = async (acc: string) => {
+    try {
+      await navigator.clipboard.writeText(acc);
+      setCopiedAcc(true);
+      setTimeout(() => setCopiedAcc(false), 2000);
     } catch {
       // ignore
     }
@@ -936,60 +1124,89 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
   // ============================================================================
   if (activeTx) {
     const isExpired = remainingSeconds <= 0;
-    const sePayBank = 'BIDV';
-    const sePayAcc = '96247FUD26';
-    const sePayName = 'LE ANH QUANG (TK: 4271030639)';
-    const sePayQrUrl = `https://qr.sepay.vn/img?acc=${encodeURIComponent(
-      sePayAcc
-    )}&bank=${encodeURIComponent(sePayBank)}&amount=${Math.round(
-      activeTx.totalAmount
-    )}&des=${encodeURIComponent(activeTx.gatewayReference)}&template=compact`;
+    const activeRoomFlowKind = getRoomFlowKindFromTx(activeTx);
+    const sePayBank = activeTx.sePayBankCode || 'BIDV';
+    const sePayAcc = activeTx.sePayAccountNumber || '96247FUD26';
+    const sePayName = activeTx.sePayAccountName || 'LE ANH QUANG (TK: 4271030639)';
+    const sePayQrUrl =
+      activeTx.sePayQrLink ||
+      `https://qr.sepay.vn/img?acc=${encodeURIComponent(
+        sePayAcc
+      )}&bank=${encodeURIComponent(sePayBank)}&amount=${Math.round(
+        activeTx.totalAmount
+      )}&des=${encodeURIComponent(activeTx.gatewayReference)}&template=compact`;
 
     return (
       <div style={{ padding: '24px 32px', maxWidth: '980px', margin: '0 auto' }}>
         {popup}
         <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
               <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
-                Thanh toán VietQR qua cổng SePay
+                Thanh toán chuyển khoản VietQR
               </h1>
               <span
                 style={{
                   padding: '3px 10px',
                   borderRadius: '9999px',
-                  backgroundColor: '#DBEAFE',
-                  color: '#1D4ED8',
+                  backgroundColor: '#DCFCE7',
+                  color: '#15803D',
+                  border: '1px solid #86EFAC',
                   fontSize: '11px',
                   fontWeight: 700,
                 }}
               >
-                SePay Auto-Webhook
+                Xác nhận tự động 24/7
               </span>
             </div>
             <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
-              Quét mã QR hoặc dùng "Mô phỏng giao dịch" trên SePay Test Mode — hệ thống sẽ tự động gạch nợ ngay khi nhận Webhook
+              Mở ứng dụng Ngân hàng quét mã VietQR bên dưới để hoàn tất thanh toán
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTx(null);
-              loadInvoices(false);
-            }}
-            style={{
-              padding: '8px 14px',
-              backgroundColor: '#FFFFFF',
-              color: '#475569',
-              border: '1px solid #CBD5E1',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            ← Quay lại danh sách
-          </button>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {activeRoomFlowKind && (
+              <button
+                type="button"
+                disabled={cancellingTxId === activeTx.id}
+                onClick={() => void handleCancelRoomOrder(activeTx, activeRoomFlowKind)}
+                style={{
+                  padding: '8px 14px',
+                  backgroundColor: '#FEF2F2',
+                  color: '#DC2626',
+                  border: '1px solid #FCA5A5',
+                  borderRadius: '8px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: cancellingTxId === activeTx.id ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {cancellingTxId === activeTx.id
+                  ? 'Đang hủy...'
+                  : activeRoomFlowKind === 'Keeping'
+                  ? '✕ Hủy giữ phòng'
+                  : '✕ Hủy đặt phòng'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTx(null);
+                loadInvoices(false);
+              }}
+              style={{
+                padding: '8px 14px',
+                backgroundColor: '#FFFFFF',
+                color: '#475569',
+                border: '1px solid #CBD5E1',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              ← Quay lại danh sách
+            </button>
+          </div>
         </div>
 
         {errorMsg && <div className="violation-alert violation-alert-error">{errorMsg}</div>}
@@ -1002,7 +1219,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
             alignItems: 'start',
           }}
         >
-          {/* Cột trái: Khung mã QR SePay & Nút giả lập */}
+          {/* Cột trái: Khung mã QR & Thông tin chuyển khoản */}
           <div
             style={{
               backgroundColor: '#FFFFFF',
@@ -1037,7 +1254,7 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               )}
             </div>
 
-            {/* Trạng thái lắng nghe SePay Webhook tự động */}
+            {/* Trạng thái tự động xác nhận */}
             {!isExpired && (
               <div
                 style={{
@@ -1051,35 +1268,45 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                   marginBottom: 14,
                 }}
               >
-                🔄 Đang lắng nghe Webhook tự động từ SePay (kiểm tra mỗi 3 giây)...
+                Hệ thống tự động xác nhận ngay sau khi chuyển khoản thành công
               </div>
             )}
 
-            {/* Ảnh mã QR SePay */}
+            {/* Ảnh mã QR */}
             <div
               style={{
                 maxWidth: 280,
                 margin: '0 auto 16px',
                 padding: 14,
                 borderRadius: 12,
-                border: '2px solid #93C5FD',
+                border: `2px solid ${isExpired ? '#FCA5A5' : '#93C5FD'}`,
                 backgroundColor: '#FFFFFF',
+                position: 'relative',
               }}
             >
               <img
                 src={sePayQrUrl}
-                alt={`SePay VietQR ${activeTx.gatewayReference}`}
+                alt={`VietQR ${activeTx.gatewayReference}`}
                 onError={(e) => {
                   const img = e.currentTarget;
                   if (activeTx.qrLink && img.src !== activeTx.qrLink) {
                     img.src = activeTx.qrLink;
                   }
                 }}
-                style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 8 }}
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  display: 'block',
+                  borderRadius: 8,
+                  opacity: isExpired ? 0.22 : 1,
+                  filter: isExpired ? 'grayscale(1)' : 'none',
+                  pointerEvents: isExpired ? 'none' : 'auto',
+                  transition: 'opacity 0.2s ease',
+                }}
               />
             </div>
 
-            {/* Thông tin tài khoản SePay & Nội dung chuyển khoản */}
+            {/* Thông tin tài khoản & Nội dung chuyển khoản */}
             <div
               style={{
                 backgroundColor: '#F8FAFC',
@@ -1093,14 +1320,32 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#64748B' }}>Cổng / Ngân hàng:</span>
-                <strong>SePay · {sePayBank}</strong>
+                <span style={{ color: '#64748B' }}>Ngân hàng thụ hưởng:</span>
+                <strong>{sePayBank}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#64748B' }}>Số tài khoản SePay:</span>
-                <strong style={{ fontFamily: 'monospace', fontSize: '14px', color: '#1D4ED8' }}>
-                  {sePayAcc}
-                </strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ color: '#64748B' }}>Số tài khoản:</span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <strong style={{ fontFamily: 'monospace', fontSize: '14px', color: '#1D4ED8' }}>
+                    {sePayAcc}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyAccountNumber(sePayAcc)}
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid #CBD5E1',
+                      backgroundColor: copiedAcc ? '#DCFCE7' : '#FFFFFF',
+                      color: copiedAcc ? '#15803D' : '#334155',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {copiedAcc ? 'Đã chép ✓' : 'Sao chép'}
+                  </button>
+                </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: '#64748B' }}>Chủ tài khoản:</span>
@@ -1148,12 +1393,12 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
               </div>
             </div>
 
-            {/* Nút Hủy giao dịch */}
+            {/* Nút Hủy thanh toán (mở khóa hóa đơn và quay về trang Thanh toán hóa đơn) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button
                 type="button"
                 disabled={cancellingTxId === activeTx.id}
-                onClick={() => handleCancelTransaction(activeTx.id, true)}
+                onClick={() => void handleCancelTransaction(activeTx.id, true)}
                 style={{
                   width: '100%',
                   padding: '10px 18px',
@@ -1162,11 +1407,11 @@ export const ChoosePaidItemPage: React.FC<ChoosePaidItemPageProps> = ({
                   border: '1px solid #FCA5A5',
                   borderRadius: '8px',
                   fontSize: '13px',
-                  fontWeight: 600,
+                  fontWeight: 700,
                   cursor: cancellingTxId === activeTx.id ? 'not-allowed' : 'pointer',
                 }}
               >
-                {cancellingTxId === activeTx.id ? 'Đang hủy giao dịch...' : '✕ Hủy giao dịch'}
+                {cancellingTxId === activeTx.id ? 'Đang hủy thanh toán...' : '✕ Hủy thanh toán'}
               </button>
             </div>
           </div>

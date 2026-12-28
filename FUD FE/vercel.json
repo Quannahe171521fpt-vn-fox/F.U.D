@@ -5,6 +5,10 @@
       "destination": "http://fudapi.somee.com/api/:path*"
     },
     {
+      "source": "/hubs/:path*",
+      "destination": "http://fudapi.somee.com/hubs/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -85,6 +85,9 @@ namespace FUD.DTOs.Payments
 
         /// <summary>true nếu phiên QR hiện tại còn hiệu lực (chưa quá ExpiryTime).</summary>
         public bool ActiveTransactionNotExpired { get; set; }
+
+        /// <summary>Số giây còn lại của phiên QR đang chạy (tính ở server).</summary>
+        public int? ActiveTransactionRemainingSeconds { get; set; }
     }
 
     /// <summary>Danh sách hóa đơn + tổng nợ của sinh viên.</summary>
@@ -169,6 +172,8 @@ namespace FUD.DTOs.Payments
         public string Status { get; set; } = string.Empty;
         public int RemainingSeconds { get; set; }
         public PaymentSuccessDto? Receipt { get; set; }
+        public string? CancelledBookingKind { get; set; }
+        public bool BookingPurged { get; set; }
     }
 
     /// <summary>Một bản ghi lịch sử giao dịch / hóa đơn đã thanh toán của sinh viên.</summary>
@@ -190,6 +195,8 @@ namespace FUD.DTOs.Payments
         public int InvoiceId { get; set; }
         public string InvoiceNumber { get; set; } = string.Empty;
         public string InvoiceType { get; set; } = string.Empty;
+        public string? SourceType { get; set; }
+        public int? SourceId { get; set; }
         public decimal AllocatedAmount { get; set; }
         public DateOnly DueDate { get; set; }
         public string Status { get; set; } = string.Empty;
@@ -208,6 +215,12 @@ namespace FUD.DTOs.Payments
     {
         /// <summary>Lý do hủy (tuỳ chọn).</summary>
         public string? Reason { get; set; }
+
+        /// <summary>
+        /// true = hủy luôn đơn đặt/giữ phòng chưa thanh toán, xóa hóa đơn và trả giường trống.
+        /// false (mặc định) = chỉ hủy phiên thanh toán QR và mở khóa hóa đơn về danh sách thanh toán.
+        /// </summary>
+        public bool CancelBookingOrder { get; set; }
     }
 
     /// <summary>Kết quả thanh toán thành công (màn hình biên lai).</summary>
@@ -236,6 +249,9 @@ namespace FUD.DTOs.Payments
 
         /// <summary>Danh sách hóa đơn đã được mở khóa kèm trạng thái mới.</summary>
         public List<UnlockedInvoiceDto> UnlockedInvoices { get; set; } = new();
+
+        public string? CancelledBookingKind { get; set; }
+        public bool BookingPurged { get; set; }
     }
 
     /// <summary>Hóa đơn được mở khóa sau khi hủy giao dịch.</summary>

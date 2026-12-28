@@ -153,6 +153,9 @@ namespace FUD.Services.Payments
                         dto.ActiveTransactionId = tx.Id;
                         dto.ActiveTransactionExpiryTime = tx.ExpiryTime;
                         dto.ActiveTransactionNotExpired = tx.ExpiryTime > now;
+                        dto.ActiveTransactionRemainingSeconds = Math.Max(
+                            0,
+                            (int)Math.Ceiling((tx.ExpiryTime - now).TotalSeconds));
                     }
                 }
 
@@ -269,6 +272,8 @@ namespace FUD.Services.Payments
             try
             {
                 var invoices = await _context.Invoices
+                    .Include(i => i.BookingRequest)
+                    .Include(i => i.Handover)
                     .Where(i => invoiceIds.Contains(i.Id))
                     .ToListAsync();
 
@@ -399,6 +404,8 @@ namespace FUD.Services.Payments
                         InvoiceId = i.Id,
                         InvoiceNumber = i.InvoiceNumber,
                         InvoiceType = i.InvoiceType,
+                        SourceType = ResolveSourceType(i, i.BookingRequest?.BookingKind),
+                        SourceId = ResolveSourceId(i),
                         AllocatedAmount = i.Amount,
                         DueDate = i.DueDate,
                         Status = i.Status,
@@ -582,6 +589,8 @@ namespace FUD.Services.Payments
                         InvoiceId = i.Id,
                         InvoiceNumber = i.InvoiceNumber,
                         InvoiceType = i.InvoiceType,
+                        SourceType = ResolveSourceType(i, i.BookingRequest?.BookingKind),
+                        SourceId = ResolveSourceId(i),
                         AllocatedAmount = i.Amount,
                         DueDate = i.DueDate,
                         Status = i.Status,
@@ -661,12 +670,29 @@ namespace FUD.Services.Payments
 
                 var invoiceIds = transaction.TransactionInvoices.Select(ti => ti.InvoiceId).ToList();
                 var invoices = await _context.Invoices
+                    .Include(i => i.BookingRequest)
+                    .Include(i => i.Handover)
                     .Where(i => invoiceIds.Contains(i.Id))
                     .ToListAsync();
 
+                var pendingRoomBookingIds = dto?.CancelBookingOrder == true
+                    ? invoices
+                        .Where(i => i.BookingRequestId.HasValue
+                                    && i.BookingRequest != null
+                                    && i.BookingRequest.Status == BookingStatusConstants.PendingPayment)
+                        .Select(i => i.BookingRequestId!.Value)
+                        .Distinct()
+                        .ToList()
+                    : new List<int>();
+
+                var pendingBookingIdSet = pendingRoomBookingIds.ToHashSet();
+                var regularInvoices = invoices
+                    .Where(i => !i.BookingRequestId.HasValue || !pendingBookingIdSet.Contains(i.BookingRequestId.Value))
+                    .ToList();
+
                 var unlocked = new List<UnlockedInvoiceDto>();
 
-                foreach (var invoice in invoices)
+                foreach (var invoice in regularInvoices)
                 {
                     var previousStatus = invoice.Status;
 
@@ -684,6 +710,20 @@ namespace FUD.Services.Payments
                     });
                 }
 
+                List<int> purgedIds = new();
+                string? cancelledBookingKind = null;
+                if (pendingRoomBookingIds.Count > 0)
+                {
+                    var cancelReason = string.IsNullOrWhiteSpace(dto?.Reason)
+                        ? "Sinh viên hủy đặt/giữ phòng tại màn hình QR"
+                        : dto.Reason;
+
+                    (purgedIds, cancelledBookingKind) = await PendingBookingPaymentCleaner.PurgeBookingRequestsAsync(
+                        _context,
+                        pendingRoomBookingIds,
+                        cancelReason);
+                }
+
                 if (!string.IsNullOrWhiteSpace(dto?.Reason))
                 {
                     _logger.LogInformation("Giao dịch {GatewayReference} bị hủy bởi sinh viên {StudentId}. Lý do: {Reason}",
@@ -698,7 +738,9 @@ namespace FUD.Services.Payments
                     TransactionId = transaction.Id,
                     Status = transaction.Status,
                     CancelledTime = now,
-                    UnlockedInvoices = unlocked
+                    UnlockedInvoices = unlocked,
+                    CancelledBookingKind = cancelledBookingKind,
+                    BookingPurged = purgedIds.Count > 0
                 };
             }
             catch
@@ -729,6 +771,50 @@ namespace FUD.Services.Payments
             }
 
             var now = DateTime.Now;
+            if (transaction.Status == PaymentTransactionStatuses.Processing && transaction.ExpiryTime <= now)
+            {
+                var txInvoiceIds = transaction.TransactionInvoices.Select(ti => ti.InvoiceId).ToList();
+                var pendingRoomBookingIds = txInvoiceIds.Count == 0
+                    ? new List<int>()
+                    : await _context.Invoices
+                        .AsNoTracking()
+                        .Include(i => i.BookingRequest)
+                        .Where(i => txInvoiceIds.Contains(i.Id)
+                                    && i.BookingRequestId != null
+                                    && i.BookingRequest != null
+                                    && i.BookingRequest.Status == BookingStatusConstants.PendingPayment)
+                        .Select(i => i.BookingRequestId!.Value)
+                        .Distinct()
+                        .ToListAsync();
+
+                if (pendingRoomBookingIds.Count > 0)
+                {
+                    await using var dbTx = await _transactionFactory.BeginAsync();
+                    try
+                    {
+                        var (purgedIds, cancelledKind) = await PendingBookingPaymentCleaner.PurgeBookingRequestsAsync(
+                            _context,
+                            pendingRoomBookingIds,
+                            "Hết thời gian thanh toán mã QR");
+                        await dbTx.CommitAsync();
+
+                        return new PaymentTransactionStatusDto
+                        {
+                            TransactionId = transaction.Id,
+                            Status = PaymentTransactionStatuses.Expired,
+                            RemainingSeconds = 0,
+                            CancelledBookingKind = cancelledKind,
+                            BookingPurged = purgedIds.Count > 0
+                        };
+                    }
+                    catch
+                    {
+                        await dbTx.RollbackAsync();
+                        throw;
+                    }
+                }
+            }
+
             var remainingSeconds = transaction.Status == PaymentTransactionStatuses.Processing
                 ? Math.Max(0, (int)Math.Ceiling((transaction.ExpiryTime - now).TotalSeconds))
                 : 0;
@@ -746,6 +832,8 @@ namespace FUD.Services.Payments
                 var invoices = await _context.Invoices
                     .AsNoTracking()
                     .Include(i => i.InvoiceItems)
+                    .Include(i => i.BookingRequest)
+                    .Include(i => i.Handover)
                     .Where(i => invoiceIds.Contains(i.Id))
                     .ToListAsync();
 
@@ -766,6 +854,8 @@ namespace FUD.Services.Payments
                         InvoiceId = i.Id,
                         InvoiceNumber = i.InvoiceNumber,
                         InvoiceType = i.InvoiceType,
+                        SourceType = ResolveSourceType(i, i.BookingRequest?.BookingKind),
+                        SourceId = ResolveSourceId(i),
                         AllocatedAmount = i.Amount,
                         DueDate = i.DueDate,
                         Status = i.Status,
@@ -1247,6 +1337,11 @@ namespace FUD.Services.Payments
         /// </summary>
         private async Task ExpireStaleTransactionsAsync(int studentId, DateTime now)
         {
+            await PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+                _context,
+                now,
+                DateTime.UtcNow.AddHours(7));
+
             var staleTransactions = await _context.PaymentTransactions
                 .Include(t => t.TransactionInvoices)
                 .Where(t => t.StudentId == studentId

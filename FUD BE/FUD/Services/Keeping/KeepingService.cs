@@ -137,7 +137,7 @@ namespace FUD.Services.Keeping
             }
 
             var now = DateTime.UtcNow.AddHours(7);
-            var paymentDeadline = now.AddHours(24);
+            var paymentDeadline = now.AddMinutes(20);
 
             // Booking_Request: nguồn phát sinh bắt buộc của hóa đơn RoomFee (CHK_Invoice_SourceMatchesType).
             var bookingRequest = new BookingRequest
