@@ -9,6 +9,7 @@ import { Pagination } from '../../components/Pagination';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
+import '../../styles/checkin.css';
 
 const PAGE_SIZE = 8;
 
@@ -89,6 +90,17 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string>('');
   const [selectedDetail, setSelectedDetail] = useState<ResidencyHistoryDetail | null>(null);
+
+  useEffect(() => {
+    if (!selectedDetail) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedDetail(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedDetail]);
 
   const loadHistory = useCallback(async (showSpinner = true) => {
     if (showSpinner) {
@@ -193,15 +205,15 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
               style={{
                 padding: '8px 14px',
                 borderRadius: '8px',
-                border: '1px solid #FDBA74',
-                backgroundColor: '#FFF7ED',
-                color: '#C2410C',
+                border: '1px solid #BAE6FD',
+                backgroundColor: '#F0F9FF',
+                color: '#0369A1',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              📋 Biên bản nhận phòng
+              Biên bản bàn giao
             </button>
           )}
           {onBackToProfile && (
@@ -258,12 +270,12 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             padding: '16px 18px',
           }}
         >
-          <div style={{ fontSize: '12px', color: activeResidency ? (activeResidencyExpired ? '#991B1B' : '#166534') : '#64748B', fontWeight: 600, marginBottom: 4 }}>
-            {activeResidencyExpired ? 'Chỗ ở hiện tại (Hết hạn lưu trú)' : 'Chỗ ở hiện tại (Active)'}
+          <div style={{ fontSize: '12px', color: activeResidency ? (activeResidencyExpired ? '#991B1B' : '#166534') : '#475569', fontWeight: 600, marginBottom: 4 }}>
+            {activeResidencyExpired ? 'Chỗ ở hiện tại (Hết hạn lưu trú)' : 'Chỗ ở hiện tại (Đang lưu trú)'}
           </div>
           {activeResidency ? (
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: activeResidencyExpired ? '#DC2626' : '#15803D' }}>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: activeResidencyExpired ? '#B91C1C' : '#15803D' }}>
                 Phòng {activeResidency.roomNumber} · Giường {activeResidency.bedCode}
               </div>
               <div style={{ fontSize: '12px', color: activeResidencyExpired ? '#991B1B' : '#166534', marginTop: 2 }}>
@@ -354,10 +366,11 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
         }}
       >
         <div style={{ minWidth: '190px', flex: '1 1 180px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-status" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Trạng thái lưu trú
           </label>
           <select
+            id="residency-filter-status"
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
             style={{
@@ -370,18 +383,19 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             }}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="Active">Đang lưu trú (Active)</option>
-            <option value="Reserved">Đã giữ chỗ / Chờ nhận phòng (Reserved)</option>
-            <option value="Ended">Đã kết thúc (Ended)</option>
-            <option value="Cancelled">Đã hủy (Cancelled)</option>
+            <option value="Active">Đang lưu trú</option>
+            <option value="Reserved">Đã giữ chỗ / Chờ nhận phòng</option>
+            <option value="Ended">Đã kết thúc</option>
+            <option value="Cancelled">Đã hủy</option>
           </select>
         </div>
 
         <div style={{ minWidth: '190px', flex: '1 1 180px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-regtype" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Hình thức đăng ký
           </label>
           <select
+            id="residency-filter-regtype"
             value={filterRegType}
             onChange={e => setFilterRegType(e.target.value)}
             style={{
@@ -401,10 +415,11 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
         </div>
 
         <div style={{ minWidth: '180px', flex: '1 1 160px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-term" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Lọc theo Học kỳ
           </label>
           <input
+            id="residency-filter-term"
             type="text"
             placeholder="VD: Fall, Spring, Summer..."
             value={filterTerm}
@@ -420,10 +435,11 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
         </div>
 
         <div style={{ minWidth: '210px', flex: '1.2 1 200px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="residency-filter-search" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Tìm theo Phòng / Block / Giường
           </label>
           <input
+            id="residency-filter-search"
             type="text"
             placeholder="Nhập số phòng, mã giường, Block..."
             value={searchKeyword}
@@ -467,7 +483,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             onClick={() => loadHistory(true)}
             style={{
               padding: '8px 16px',
-              backgroundColor: '#EA580C',
+              backgroundColor: '#0369A1',
               color: '#FFF',
               border: 'none',
               borderRadius: '6px',
@@ -482,8 +498,8 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
       </div>
 
       {/* Bảng danh sách lịch sử lưu trú */}
-      <div className="fud-table-wrapper">
-        <table className="fud-table">
+      <div className="checkin-pending-table-wrap">
+        <table className="checkin-pending-table">
           <colgroup>
             <col style={{ width: '10%' }} />
             <col style={{ width: '15%' }} />
@@ -514,7 +530,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             ) : paginatedHistory.length === 0 ? (
               <tr>
                 <td colSpan={7} style={{ textAlign: 'center', padding: '44px', color: '#64748B' }}>
-                  <div style={{ fontSize: '26px', marginBottom: 6 }}>🏠</div>
+                  <div style={{ fontSize: '26px', marginBottom: 6 }}></div>
                   <div style={{ fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>
                     Không tìm thấy hồ sơ lưu trú nào
                   </div>
@@ -527,7 +543,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
               paginatedHistory.map(item => {
                 const expiredStay = isExpiredActiveStay(item);
                 const stStyle = expiredStay
-                  ? { bg: '#FEE2E2', color: '#DC2626', border: '#FCA5A5' }
+                  ? { bg: '#FEE2E2', color: '#B91C1C', border: '#FCA5A5' }
                   : RESIDENCY_STATUS_STYLES[item.status] || {
                       bg: '#F1F5F9',
                       color: '#475569',
@@ -545,7 +561,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                       <span
                         className="cell-text-1line"
                         title={item.residencyCode}
-                        style={{ fontWeight: 700, color: '#C2410C' }}
+                        style={{ fontWeight: 700, color: '#0369A1' }}
                       >
                         {item.residencyCode}
                       </span>
@@ -575,18 +591,18 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                           display: 'inline-block',
                           padding: '2px 8px',
                           borderRadius: '6px',
-                          backgroundColor: '#FFF7ED',
-                          color: '#9A3412',
-                          border: '1px solid #FED7AA',
+                          backgroundColor: '#F0F9FF',
+                          color: '#0369A1',
+                          border: '1px solid #7DD3FC',
                           fontSize: '11.5px',
                           fontWeight: 600,
                         }}
                       >
                         {item.registrationType === 'Keeping'
-                          ? 'Giữ phòng (Keeping)'
+                          ? 'Giữ phòng'
                           : item.registrationType === 'Transfer'
                             ? 'Chuyển giường'
-                            : 'Đặt mới (Booking)'}
+                            : 'Đặt phòng mới'}
                       </span>
                     </td>
 
@@ -659,6 +675,9 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
       {/* Modal Chi tiết đợt lưu trú */}
       {selectedDetail && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="residency-detail-modal-title"
           style={{
             position: 'fixed',
             inset: 0,
@@ -701,7 +720,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                     style={{
                       fontSize: '11px',
                       fontWeight: 700,
-                      color: '#C2410C',
+                      color: '#0369A1',
                       textTransform: 'uppercase',
                       letterSpacing: '0.04em',
                     }}
@@ -721,13 +740,14 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                     {RESIDENCY_STATUS_LABELS[selectedDetail.status] || selectedDetail.status}
                   </span>
                 </div>
-                <h3 style={{ fontSize: '20px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
+                <h3 id="residency-detail-modal-title" style={{ fontSize: '20px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
                   Phòng {selectedDetail.roomNumber} — Giường {selectedDetail.bedCode} ({selectedDetail.blockName || `Block ${selectedDetail.blockCode}`})
                 </h3>
               </div>
 
               <button
                 type="button"
+                aria-label="Đóng chi tiết lưu trú"
                 onClick={() => setSelectedDetail(null)}
                 style={{
                   background: '#F1F5F9',
@@ -764,14 +784,14 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 }}
               >
                 <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, fontSize: '13.5px' }}>
-                  📍 Thông tin Vị trí & Phòng ở
+                  Thông tin Vị trí & Phòng ở
                 </div>
                 <div><strong>Cơ sở / Khu KTX:</strong> {selectedDetail.campusName} — {selectedDetail.dormName} ({selectedDetail.dormCode})</div>
                 <div><strong>Block:</strong> {selectedDetail.blockName} ({selectedDetail.blockCode})</div>
                 <div><strong>Phòng & Tầng:</strong> Phòng {selectedDetail.roomNumber}{selectedDetail.floorLevel ? ` (Tầng ${selectedDetail.floorLevel})` : ''}</div>
                 <div><strong>Loại phòng:</strong> {selectedDetail.roomTypeName} ({selectedDetail.bedCapacity} giường)</div>
                 <div>
-                  <strong>Mã giường & Vị trí:</strong> Giường <span style={{ color: '#C2410C', fontWeight: 700 }}>{selectedDetail.bedCode}</span>
+                  <strong>Mã giường & Vị trí:</strong> Giường <span style={{ color: '#0369A1', fontWeight: 700 }}>{selectedDetail.bedCode}</span>
                   {selectedDetail.positionInRoom ? ` (${POSITION_LABELS[selectedDetail.positionInRoom] || selectedDetail.positionInRoom})` : ''}
                 </div>
               </div>
@@ -787,7 +807,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 }}
               >
                 <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, fontSize: '13.5px' }}>
-                  🗓️ Học kỳ & Mốc thời gian
+                  Học kỳ & Mốc thời gian
                 </div>
                 <div><strong>Học kỳ:</strong> {selectedDetail.termName} ({selectedDetail.academicYear})</div>
                 <div><strong>Thời gian học kỳ:</strong> {formatDate(selectedDetail.termStartDate)} → {formatDate(selectedDetail.termEndDate)}</div>
@@ -823,7 +843,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             >
               <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
                 <div style={{ fontWeight: 700, color: selectedDetail.hasCheckinHandover ? '#166534' : '#92400E', fontSize: '13.5px' }}>
-                  📋 Biên bản bàn giao nhận phòng (Check-in Handover)
+                  Biên bản bàn giao nhận phòng (Check-in Handover)
                 </div>
                 {selectedDetail.hasCheckinHandover ? (
                   <div style={{ color: '#14532D' }}>
@@ -832,7 +852,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                     {formatDateTime(selectedDetail.checkinCompletedTime)}
                     {selectedDetail.hasDamageOrMissingAtCheckin && (
                       <span style={{ marginLeft: 8, color: '#B45309', fontWeight: 600 }}>
-                        (⚠️ Có ghi nhận thiết bị hỏng/thiếu)
+                        (Có ghi nhận thiết bị hỏng/thiếu)
                       </span>
                     )}
                   </div>
@@ -852,7 +872,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                   }}
                   style={{
                     padding: '7px 14px',
-                    backgroundColor: '#16A34A',
+                    backgroundColor: '#15803D',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '6px',
@@ -869,7 +889,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             {/* 3. Tóm tắt Hóa đơn tiền phòng / phí liên quan */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '14px', marginBottom: 8 }}>
-                💳 Hóa đơn liên quan ({selectedDetail.invoices.length})
+                Hóa đơn liên quan ({selectedDetail.invoices.length})
               </div>
               {selectedDetail.invoices.length === 0 ? (
                 <div
@@ -909,7 +929,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                         }}
                       >
                         <div>
-                          <span style={{ fontWeight: 700, color: '#C2410C' }}>{inv.invoiceNumber}</span>
+                          <span style={{ fontWeight: 700, color: '#0369A1' }}>{inv.invoiceNumber}</span>
                           <span style={{ margin: '0 8px', color: '#CBD5E1' }}>|</span>
                           <span style={{ fontWeight: 600, color: '#0F172A' }}>
                             {INVOICE_TYPE_LABELS[inv.invoiceType] || inv.invoiceType}
@@ -945,7 +965,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                               }}
                               style={{
                                 padding: '5px 12px',
-                                backgroundColor: '#EA580C',
+                                backgroundColor: '#0369A1',
                                 color: '#FFFFFF',
                                 border: 'none',
                                 borderRadius: '6px',
@@ -969,7 +989,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             {/* 4. Lịch sử Chuyển giường trong kỳ (Bed_Transfer_Requests) */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '14px', marginBottom: 8 }}>
-                🔄 Lịch sử chuyển giường trong kỳ ({selectedDetail.transfers.length})
+                Lịch sử chuyển giường trong kỳ ({selectedDetail.transfers.length})
               </div>
               {selectedDetail.transfers.length === 0 ? (
                 <div
@@ -1014,9 +1034,9 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                             borderRadius: '9999px',
                             fontSize: '11px',
                             fontWeight: 700,
-                            backgroundColor: '#FFF7ED',
-                            color: '#C2410C',
-                            border: '1px solid #FED7AA',
+                            backgroundColor: '#F0F9FF',
+                            color: '#0369A1',
+                            border: '1px solid #7DD3FC',
                           }}
                         >
                           {REQUEST_STATUS_VI[tr.status] || tr.status}
@@ -1042,7 +1062,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                             }}
                             style={{
                               padding: '4px 10px',
-                              backgroundColor: '#EA580C',
+                              backgroundColor: '#0369A1',
                               color: '#FFFFFF',
                               border: 'none',
                               borderRadius: '6px',
@@ -1064,7 +1084,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
             {/* 5. Thông tin Đơn trả phòng (Checkout_Requests) */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '14px', marginBottom: 8 }}>
-                🚪 Thông tin đơn trả phòng ({selectedDetail.checkouts.length})
+                Thông tin đơn trả phòng ({selectedDetail.checkouts.length})
               </div>
               {selectedDetail.checkouts.length === 0 ? (
                 <div
@@ -1141,7 +1161,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                             }}
                             style={{
                               padding: '4px 10px',
-                              backgroundColor: '#EA580C',
+                              backgroundColor: '#0369A1',
                               color: '#FFFFFF',
                               border: 'none',
                               borderRadius: '6px',
@@ -1167,7 +1187,7 @@ export const StudentResidencyHistoryPage: React.FC<StudentResidencyHistoryPagePr
                 onClick={() => setSelectedDetail(null)}
                 style={{
                   padding: '8px 20px',
-                  backgroundColor: '#EA580C',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',

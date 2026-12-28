@@ -76,10 +76,6 @@ public class ViewViolationHistoryServiceTests
         // Assert
         result.Should().HaveCount(2); // Dismissed is filtered out from notices
         result.Select(r => r.Code).Should().Contain(new[] { "VIO-001", "VIO-002" });
-
-        vExpired.Status.Should().Be("Finalized");
-        vExpired.FinalLevel.Should().Be("Cảnh cáo");
-        _violationRepoMock.Verify(r => r.UpdateViolationAsync(vExpired), Times.Once);
     }
 
     [Fact]

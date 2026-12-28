@@ -177,7 +177,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
       );
       setSelectedResidencyIds([]);
       await loadData(false);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi tạo đơn Checkout hàng loạt.');
     } finally {
@@ -197,14 +197,14 @@ export const ManagerCheckoutManagement: React.FC = () => {
           setSuccessMsg(msg);
           setSettlementRequestId(null);
           void loadData(false);
-          window.dispatchEvent(new Event('fud:badges-updated'));
+          window.dispatchEvent(new Event('UDM:badges-updated'));
         }}
       />
     );
   }
 
   return (
-    <div style={{ padding: '24px 32px' }}>
+    <div className="manager-page-flat">
       {popup}
 
       {/* Header */}
@@ -265,7 +265,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
               borderRadius: 8,
               border: 'none',
               backgroundColor:
-                submitting || unhandledInFilter.length === 0 ? '#CBD5E1' : '#EA580C',
+                submitting || unhandledInFilter.length === 0 ? '#CBD5E1' : '#0369A1',
               color: '#FFFFFF',
               fontSize: 13,
               fontWeight: 700,
@@ -274,7 +274,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
               boxShadow:
                 submitting || unhandledInFilter.length === 0
                   ? 'none'
-                  : '0 2px 6px rgba(234, 88, 12, 0.25)',
+                  : '0 2px 6px rgba(3, 105, 161, 0.25)',
             }}
           >
             {submitting
@@ -314,7 +314,9 @@ export const ManagerCheckoutManagement: React.FC = () => {
           marginBottom: 18,
         }}
       >
-        <div
+        <button
+          type="button"
+          aria-pressed={filterState === 'ALL'}
           onClick={() => {
             setFilterState('ALL');
             setCurrentPage(1);
@@ -322,9 +324,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
           style={{
             backgroundColor: '#FFFFFF',
             borderRadius: 12,
-            border: filterState === 'ALL' ? '2px solid #EA580C' : '1px solid #E2E8F0',
+            border: filterState === 'ALL' ? '2px solid #0369A1' : '1px solid #E2E8F0',
             padding: '14px 18px',
             cursor: 'pointer',
+            textAlign: 'left',
+            font: 'inherit',
           }}
         >
           <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
@@ -333,9 +337,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 700, color: '#0F172A', marginTop: 4 }}>
             {items.length} <span style={{ fontSize: 13, fontWeight: 500, color: '#64748B' }}>sinh viên</span>
           </div>
-        </div>
+        </button>
 
-        <div
+        <button
+          type="button"
+          aria-pressed={filterState === 'ExpiredStay'}
           onClick={() => {
             setFilterState('ExpiredStay');
             setCurrentPage(1);
@@ -351,6 +357,8 @@ export const ManagerCheckoutManagement: React.FC = () => {
                   : '1px solid #E2E8F0',
             padding: '14px 18px',
             cursor: 'pointer',
+            textAlign: 'left',
+            font: 'inherit',
           }}
         >
           <div style={{ fontSize: 12, color: '#991B1B', fontWeight: 700 }}>
@@ -360,9 +368,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
             {expiredTotalCount}{' '}
             <span style={{ fontSize: 13, fontWeight: 500, color: '#991B1B' }}>cần tạo Checkout</span>
           </div>
-        </div>
+        </button>
 
-        <div
+        <button
+          type="button"
+          aria-pressed={filterState === 'Processed'}
           onClick={() => {
             setFilterState('Processed');
             setCurrentPage(1);
@@ -373,6 +383,8 @@ export const ManagerCheckoutManagement: React.FC = () => {
             border: filterState === 'Processed' ? '2px solid #16A34A' : '1px solid #BBF7D0',
             padding: '14px 18px',
             cursor: 'pointer',
+            textAlign: 'left',
+            font: 'inherit',
           }}
         >
           <div style={{ fontSize: 12, color: '#166534', fontWeight: 700 }}>
@@ -382,7 +394,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
             {processedTotalCount}{' '}
             <span style={{ fontSize: 13, fontWeight: 500, color: '#166534' }}>đơn đã tạo</span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Bộ lọc chi tiết */}
@@ -400,10 +412,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
         }}
       >
         <div style={{ minWidth: 190 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="checkout-filter-state" style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Trạng thái xử lý
           </label>
           <select
+            id="checkout-filter-state"
             value={filterState}
             onChange={(e) => {
               setFilterState(e.target.value as any);
@@ -425,10 +438,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
         </div>
 
         <div style={{ minWidth: 190 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="checkout-filter-term" style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Học kỳ hết hạn
           </label>
           <select
+            id="checkout-filter-term"
             value={filterTerm}
             onChange={(e) => {
               setFilterTerm(e.target.value);
@@ -453,10 +467,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
         </div>
 
         <div style={{ minWidth: 200 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="checkout-filter-block" style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             KTX / Block
           </label>
           <select
+            id="checkout-filter-block"
             value={filterBlock}
             onChange={(e) => {
               setFilterBlock(e.target.value);
@@ -481,10 +496,11 @@ export const ManagerCheckoutManagement: React.FC = () => {
         </div>
 
         <div style={{ flex: 1, minWidth: 240 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+          <label htmlFor="checkout-filter-search" style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
             Tìm theo MSSV, Họ tên, Phòng, Giường
           </label>
           <input
+            id="checkout-filter-search"
             type="text"
             placeholder="VD: SE170001, Nguyễn Văn A, P.201..."
             value={searchTerm}
@@ -504,13 +520,14 @@ export const ManagerCheckoutManagement: React.FC = () => {
       </div>
 
       {/* Bảng danh sách */}
-      <div className="fud-table-wrapper" style={{ marginBottom: 20 }}>
-        <table className="fud-table">
+      <div className="UDM-table-wrapper" style={{ marginBottom: 20 }}>
+        <table className="UDM-table">
           <thead>
             <tr>
-              <th style={{ width: 44, textAlign: 'center' }}>
+              <th scope="col" style={{ width: 44, textAlign: 'center' }}>
                 <input
                   type="checkbox"
+                  aria-label="Chọn tất cả sinh viên hết hạn lưu trú chưa xử lý"
                   checked={allUnhandledFilteredSelected}
                   disabled={unhandledInFilter.length === 0 || submitting}
                   onChange={toggleSelectAllFiltered}
@@ -518,12 +535,12 @@ export const ManagerCheckoutManagement: React.FC = () => {
                   style={{ cursor: unhandledInFilter.length === 0 ? 'not-allowed' : 'pointer' }}
                 />
               </th>
-              <th>Sinh viên</th>
-              <th>Phòng / Giường KTX</th>
-              <th>Học kỳ &amp; Hạn lưu trú</th>
-              <th>Kiểm tra cư trú / Keeping</th>
-              <th>Trạng thái</th>
-              <th style={{ textAlign: 'right' }}>Thao tác</th>
+              <th scope="col">Sinh viên</th>
+              <th scope="col">Phòng / Giường KTX</th>
+              <th scope="col">Học kỳ &amp; Hạn lưu trú</th>
+              <th scope="col">Kiểm tra cư trú / Keeping</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -554,13 +571,14 @@ export const ManagerCheckoutManagement: React.FC = () => {
                   <tr
                     key={item.residencyId}
                     style={{
-                      backgroundColor: isChecked ? '#FFF7ED' : undefined,
+                      backgroundColor: isChecked ? '#F0F9FF' : undefined,
                     }}
                   >
                     <td style={{ textAlign: 'center' }}>
                       {isExpiredUnhandled ? (
                         <input
                           type="checkbox"
+                          aria-label={`Chọn sinh viên ${item.studentName} (${item.studentCode})`}
                           checked={isChecked}
                           disabled={submitting}
                           onChange={() => toggleSelectOne(item.residencyId)}
@@ -586,7 +604,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
                       <div style={{ fontWeight: 600, color: '#0F172A' }}>
                         {item.dormName} — {item.blockName}
                       </div>
-                      <div style={{ fontSize: 12, color: '#EA580C', fontWeight: 700 }}>
+                      <div style={{ fontSize: 12, color: '#0369A1', fontWeight: 700 }}>
                         Phòng {item.roomNumber} · Giường {item.bedCode}
                       </div>
                     </td>
@@ -677,7 +695,7 @@ export const ManagerCheckoutManagement: React.FC = () => {
                             padding: '6px 12px',
                             borderRadius: 6,
                             border: 'none',
-                            backgroundColor: '#EA580C',
+                            backgroundColor: '#0369A1',
                             color: '#FFFFFF',
                             fontSize: 12,
                             fontWeight: 700,

@@ -117,26 +117,11 @@ public class SubmitRequestServiceTests
         _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(reloadedRequest);
 
         // Act
-        var result = await sut.CreateRequestAsync(studentId, dto);
+        var act = () => sut.CreateRequestAsync(studentId, dto);
 
         // Assert
-        result.Should().NotBeNull();
-        result.Id.Should().Be(77);
-        result.RequestType.Should().Be("Complaint");
-        result.Status.Should().Be("Pending");
-
-        _requestRepoMock.Verify(r => r.CreateRequestAsync(It.Is<Request>(req =>
-            req.StudentId == 11 &&
-            req.TermId == 5 &&
-            req.RequestType == "Complaint" &&
-            req.Status == "Pending")), Times.Once);
-
-        _fileStorageMock.Verify(f => f.UploadImagesAsync(dto.Evidences, "complaint-evidences"), Times.Once);
-
-        _requestRepoMock.Verify(r => r.AddComplaintRequestAsync(
-            It.Is<ComplaintRequest>(c => c.RequestId == 77 && c.ViolationId == 100 && c.TargetType == "Violation"),
-            It.Is<List<ComplaintEvidence>>(evs => evs.Count == 1 && evs[0].FileUrl == uploadedUrls[0])),
-            Times.Once);
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("Chức năng khiếu nại đã ngừng hỗ trợ.");
     }
 
     [Fact]
@@ -300,8 +285,8 @@ public class SubmitRequestServiceTests
         var act = async () => await sut.CreateRequestAsync(studentId, dto);
 
         // Assert
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
-            .WithMessage("Bạn chỉ được khiếu nại biên bản vi phạm của chính mình.");
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("Chức năng khiếu nại đã ngừng hỗ trợ.");
         _requestRepoMock.Verify(r => r.CreateRequestAsync(It.IsAny<Request>()), Times.Never);
         _fileStorageMock.Verify(
             f => f.UploadImagesAsync(It.IsAny<IEnumerable<IFormFile>>(), It.IsAny<string>()),
@@ -333,7 +318,7 @@ public class SubmitRequestServiceTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>()
-            .WithMessage("Biên bản vi phạm không tồn tại.");
+            .WithMessage("Chức năng khiếu nại đã ngừng hỗ trợ.");
         _requestRepoMock.Verify(r => r.CreateRequestAsync(It.IsAny<Request>()), Times.Never);
         _fileStorageMock.Verify(
             f => f.UploadImagesAsync(It.IsAny<IEnumerable<IFormFile>>(), It.IsAny<string>()),

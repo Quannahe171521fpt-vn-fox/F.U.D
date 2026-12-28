@@ -71,7 +71,6 @@ namespace FUD.Services.Payments
             var invoices = await _context.Invoices
                 .AsNoTracking()
                 .Where(i => i.StudentId == studentId
-                            && i.DeletedAt == null
                             && (i.Status == InvoiceStatuses.Unpaid
                                 || i.Status == InvoiceStatuses.Overdue
                                 || i.Status == InvoiceStatuses.Processing))
@@ -86,8 +85,7 @@ namespace FUD.Services.Payments
             var activeTransactions = await _context.PaymentTransactions
                 .AsNoTracking()
                 .Where(t => t.StudentId == studentId
-                            && t.Status == PaymentTransactionStatuses.Processing
-                            && t.DeletedAt == null)
+                            && t.Status == PaymentTransactionStatuses.Processing)
                 .Include(t => t.TransactionInvoices)
                 .ToListAsync();
 
@@ -196,7 +194,6 @@ namespace FUD.Services.Payments
                 .Include(i => i.Handover)
                 .Include(i => i.BookingRequest)
                 .Where(i => i.StudentId == studentId
-                            && i.DeletedAt == null
                             && (i.Status == InvoiceStatuses.Unpaid
                                 || i.Status == InvoiceStatuses.Overdue
                                 || i.Status == InvoiceStatuses.Processing))
@@ -291,14 +288,6 @@ namespace FUD.Services.Payments
                         $"PAY_403: Hóa đơn {foreignInvoice.InvoiceNumber} không thuộc về tài khoản của bạn.");
                 }
 
-                // Hóa đơn đã bị xóa mềm -> không được thanh toán.
-                var deletedInvoice = invoices.FirstOrDefault(i => i.DeletedAt != null);
-                if (deletedInvoice != null)
-                {
-                    throw new ArgumentException(
-                        $"PAY_400: Hóa đơn {deletedInvoice.InvoiceNumber} đã bị vô hiệu và không thể thanh toán.");
-                }
-
                 // Chỉ cho phép thanh toán hóa đơn đang Unpaid hoặc Overdue.
                 var invalidStatus = invoices.FirstOrDefault(i =>
                     i.Status != InvoiceStatuses.Unpaid && i.Status != InvoiceStatuses.Overdue);
@@ -324,7 +313,6 @@ namespace FUD.Services.Payments
                     var lockedCount = await _context.Invoices
                         .Where(i => invoiceIds.Contains(i.Id)
                                     && i.StudentId == studentId
-                                    && i.DeletedAt == null
                                     && (i.Status == InvoiceStatuses.Unpaid || i.Status == InvoiceStatuses.Overdue))
                         .ExecuteUpdateAsync(s => s.SetProperty(i => i.Status, InvoiceStatuses.Processing));
 
@@ -450,7 +438,7 @@ namespace FUD.Services.Payments
             {
                 var transaction = await _context.PaymentTransactions
                     .Include(t => t.TransactionInvoices)
-                    .FirstOrDefaultAsync(t => t.Id == transactionId && t.DeletedAt == null);
+                    .FirstOrDefaultAsync(t => t.Id == transactionId);
 
                 if (transaction == null)
                 {
@@ -490,7 +478,6 @@ namespace FUD.Services.Payments
                 {
                     var affected = await _context.PaymentTransactions
                         .Where(t => t.Id == transactionId
-                                    && t.DeletedAt == null
                                     && t.Status == PaymentTransactionStatuses.Processing
                                     && t.ExpiryTime > now)
                         .ExecuteUpdateAsync(s => s
@@ -630,7 +617,7 @@ namespace FUD.Services.Payments
             {
                 var transaction = await _context.PaymentTransactions
                     .Include(t => t.TransactionInvoices)
-                    .FirstOrDefaultAsync(t => t.Id == transactionId && t.DeletedAt == null);
+                    .FirstOrDefaultAsync(t => t.Id == transactionId);
 
                 if (transaction == null)
                 {
@@ -655,7 +642,6 @@ namespace FUD.Services.Payments
                 {
                     var affected = await _context.PaymentTransactions
                         .Where(t => t.Id == transactionId
-                                    && t.DeletedAt == null
                                     && t.Status == PaymentTransactionStatuses.Processing)
                         .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, PaymentTransactionStatuses.Cancelled));
 
@@ -758,7 +744,7 @@ namespace FUD.Services.Payments
             var transaction = await _context.PaymentTransactions
                 .AsNoTracking()
                 .Include(t => t.TransactionInvoices)
-                .FirstOrDefaultAsync(t => t.Id == transactionId && t.DeletedAt == null);
+                .FirstOrDefaultAsync(t => t.Id == transactionId);
 
             if (transaction == null)
             {
@@ -929,8 +915,7 @@ namespace FUD.Services.Payments
                 var idMarkerCamel = $"\"id\":{payload.Id}";
                 var alreadyProcessed = await _context.PaymentTransactions
                     .AsNoTracking()
-                    .AnyAsync(t => t.DeletedAt == null
-                                   && t.Status == PaymentTransactionStatuses.Success
+                    .AnyAsync(t => t.Status == PaymentTransactionStatuses.Success
                                    && t.GatewayPayload != null
                                    && (t.GatewayPayload.Contains(idMarkerPascal)
                                        || t.GatewayPayload.Contains(idMarkerCamel)));
@@ -945,7 +930,7 @@ namespace FUD.Services.Payments
             var normalizedText = NormalizeRef(rawText);
 
             var activeTransactions = await _context.PaymentTransactions
-                .Where(t => t.Status == PaymentTransactionStatuses.Processing && t.DeletedAt == null)
+                .Where(t => t.Status == PaymentTransactionStatuses.Processing)
                 .OrderByDescending(t => t.CreatedTime)
                 .ToListAsync();
 
@@ -1011,7 +996,6 @@ namespace FUD.Services.Payments
                     .ThenInclude(ti => ti.Invoice)
                         .ThenInclude(i => i.InvoiceItems)
                 .Where(t => t.StudentId == studentId
-                            && t.DeletedAt == null
                             && t.Status == PaymentTransactionStatuses.Success)
                 .OrderByDescending(t => t.PaidTime ?? t.CreatedTime)
                 .ToListAsync();
@@ -1067,7 +1051,6 @@ namespace FUD.Services.Payments
                 .AsNoTracking()
                 .Include(i => i.InvoiceItems)
                 .Where(i => i.StudentId == studentId
-                            && i.DeletedAt == null
                             && i.Status == InvoiceStatuses.Paid
                             && !coveredInvoiceIds.Contains(i.Id))
                 .OrderByDescending(i => i.PaidTime ?? i.IssuedTime)
@@ -1201,7 +1184,6 @@ namespace FUD.Services.Payments
                 var deadlineLimit = today.AddDays(UpcomingDueReminderDays);
                 var dueSoonInvoices = invoices
                     .Where(i => i.Status == InvoiceStatuses.Unpaid
-                                && i.DeletedAt == null
                                 && i.DueDate >= today
                                 && i.DueDate <= deadlineLimit)
                     .ToList();
@@ -1238,7 +1220,7 @@ namespace FUD.Services.Payments
                     var subject = $"[KTX FUD] Nhắc hạn thanh toán hóa đơn {invoice.InvoiceNumber} ({daysText})";
                     var htmlBody = $@"
                         <div style=""font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1e293b;max-width:620px;margin:0 auto;border:1px solid #fed7aa;border-radius:12px;padding:24px"">
-                            <h2 style=""color:#c2410c;margin:0 0 12px"">⏰ Nhắc nhở hóa đơn sắp đến hạn thanh toán</h2>
+                            <h2 style=""color:#c2410c;margin:0 0 12px"">Nhắc nhở hóa đơn sắp đến hạn thanh toán</h2>
                             <p>Xin chào <strong>{WebUtility.HtmlEncode(user.FullName)}</strong> ({WebUtility.HtmlEncode(user.Code)}),</p>
                             <p>Bạn có hóa đơn tại Ký túc xá FUD sắp đến hạn thanh toán (<strong>{daysText}</strong>):</p>
                             <div style=""background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:14px;margin:14px 0;line-height:1.7"">
@@ -1346,7 +1328,6 @@ namespace FUD.Services.Payments
                 .Include(t => t.TransactionInvoices)
                 .Where(t => t.StudentId == studentId
                             && t.Status == PaymentTransactionStatuses.Processing
-                            && t.DeletedAt == null
                             && t.ExpiryTime <= now)
                 .ToListAsync();
 
@@ -1437,7 +1418,6 @@ namespace FUD.Services.Payments
                                      && i.UtilityBillId != null
                                      && i.HandoverId == null
                                      && i.TransferRequestId == null
-                                     && i.DeletedAt == null
                                      && (i.Status == InvoiceStatuses.Unpaid || i.Status == InvoiceStatuses.Overdue))
                             .ToListAsync();
 
@@ -1454,8 +1434,7 @@ namespace FUD.Services.Payments
                             var hasCoUtilityInv = await _context.Invoices
                                 .AnyAsync(i => i.HandoverId == report.CheckoutHandoverId.Value
                                             && i.InvoiceType == InvoiceTypes.Utility
-                                            && i.Status != InvoiceStatuses.Cancelled
-                                            && i.DeletedAt == null);
+                                            && i.Status != InvoiceStatuses.Cancelled);
 
                             if (!hasCoUtilityInv)
                             {
@@ -1545,7 +1524,6 @@ namespace FUD.Services.Payments
                                      && i.UtilityBillId != null
                                      && i.HandoverId == null
                                      && i.TransferRequestId == null
-                                     && i.DeletedAt == null
                                      && (i.Status == InvoiceStatuses.Unpaid || i.Status == InvoiceStatuses.Overdue))
                             .OrderBy(i => i.Status == InvoiceStatuses.Unpaid ? 0 : 1)
                             .ThenByDescending(i => i.IssuedTime)
@@ -1863,7 +1841,6 @@ namespace FUD.Services.Payments
                         // chưa có trong DB, nên phải loại trừ chúng khỏi điều kiện "chưa thanh toán".
                         var hasUnpaid = await _context.Invoices
                             .Where(i => i.HandoverId == handover.Id
-                                        && i.DeletedAt == null
                                         && !newlyPaidInvoiceIds.Contains(i.Id))
                             .AnyAsync(i => i.Status != InvoiceStatuses.Paid);
 

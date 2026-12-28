@@ -163,7 +163,8 @@ public class AuthService : IAuthService
             throw new UnauthorizedAccessException("Tài khoản chưa được kích hoạt trong hệ thống KTX. Vui lòng liên hệ Ban Quản lý.");
         }
 
-        if (!string.Equals(user.AccountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(user.AccountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(user.AccountStatus, AccountConstants.Statuses.Suspended, StringComparison.OrdinalIgnoreCase))
         {
             throw new UnauthorizedAccessException("Tài khoản của bạn đã bị khóa.");
         }
@@ -216,7 +217,7 @@ public class AuthService : IAuthService
         }
 
         var user = existingToken.User;
-        if (user.AccountStatus != "Active" || user.DeletedAt != null)
+        if ((user.AccountStatus != "Active" && user.AccountStatus != "Suspended") || user.DeletedAt != null)
         {
             await _refreshRepo.RevokeAllUserTokensAsync(user.Id, clientIp);
             throw new UnauthorizedAccessException("Tài khoản đã bị khóa hoặc không còn tồn tại.");
@@ -278,7 +279,7 @@ public class AuthService : IAuthService
     public async Task<UserInfoDto> GetCurrentUserAsync(int userId)
     {
         var user = await _userRepo.GetByIdAsync(userId);
-        if (user == null || !string.Equals(user.AccountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase))
+        if (user == null || (!string.Equals(user.AccountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase) && !string.Equals(user.AccountStatus, AccountConstants.Statuses.Suspended, StringComparison.OrdinalIgnoreCase)))
             throw new UnauthorizedAccessException("Người dùng không tồn tại hoặc đã bị khóa.");
 
         var roles = user.UserRoleUsers.Select(ur => ur.Role.RoleName).ToList();
@@ -322,7 +323,7 @@ public class AuthService : IAuthService
             || replacedToken.RevokedAt != null
             || now > replacedToken.ExpiresAt
             || now > replacedToken.AbsoluteExpiresAt
-            || replacedToken.User.AccountStatus != "Active"
+            || (replacedToken.User.AccountStatus != "Active" && replacedToken.User.AccountStatus != "Suspended")
             || replacedToken.User.DeletedAt != null)
         {
             return null;

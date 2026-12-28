@@ -12,7 +12,7 @@ export const RegistrationGuideAndForm: React.FC<RegistrationProps> = () => {
         <span className="section-kicker">Hướng dẫn & Thủ tục</span>
         <h2 className="section-title">Quy trình đăng ký sử dụng KTX</h2>
         <p className="section-description">
-          Thực hiện đăng ký chỗ ở ký túc xá theo quy trình 4 bước tiêu chuẩn của Trường Đại học FPT.
+          Thực hiện đăng ký chỗ ở ký túc xá theo quy trình 4 bước tiêu chuẩn của Trường Đại học UDM.
           Hệ thống sẽ tổng hợp và thông báo kết quả qua email sinh viên.
         </p>
       </div>
@@ -27,7 +27,7 @@ export const RegistrationGuideAndForm: React.FC<RegistrationProps> = () => {
         <div className="step-card">
           <div className="step-number">Bước 2</div>
           <h4 className="step-heading">Theo dõi thông báo mở cổng</h4>
-          <p className="step-desc">Theo dõi thông báo mở cổng đăng ký KTX trên cổng thông tin đào tạo và email sinh viên @fpt.edu.vn.</p>
+          <p className="step-desc">Theo dõi thông báo mở cổng đăng ký KTX trên cổng thông tin đào tạo và email sinh viên @UDM.edu.vn.</p>
         </div>
         <div className="step-card">
           <div className="step-number">Bước 3</div>
@@ -45,7 +45,7 @@ export const RegistrationGuideAndForm: React.FC<RegistrationProps> = () => {
       <div className="registration-notice-card">
         <div className="notice-card-header">
           <h3 className="notice-card-title">Thông tin & Lưu ý khi đăng ký lưu trú</h3>
-          <p className="notice-card-subtitle">Áp dụng cho toàn bộ sinh viên đang theo học tại Trường Đại học FPT</p>
+          <p className="notice-card-subtitle">Áp dụng cho toàn bộ sinh viên đang theo học tại Trường Đại học UDM</p>
         </div>
         <div className="notice-grid">
           <div className="notice-item">

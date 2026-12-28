@@ -20,7 +20,7 @@ export const RoomTypesSection: React.FC = () => {
     <section className="room-types-section-container" id="room-types">
       <div className="section-header">
         <span className="section-kicker">Cơ cấu phòng &amp; Biểu phí</span>
-        <h2 className="section-title">Các loại phòng ở tại KTX FPT</h2>
+        <h2 className="section-title">Các loại phòng ở tại KTX UDM</h2>
         <p className="section-description">
           Đa dạng sự lựa chọn tùy theo nhu cầu học tập, sinh hoạt và ngân sách của sinh viên.
           Tất cả các phòng đều được trang bị đầy đủ nội thất và tiện nghi cần thiết.

@@ -285,7 +285,6 @@ namespace FUD.Services
             var rawInvoices = await _context.Invoices
                 .AsNoTracking()
                 .Where(i => i.StudentId == studentUserId &&
-                    i.DeletedAt == null &&
                     ((residency.SourceBookingId.HasValue && i.BookingRequestId == residency.SourceBookingId.Value) ||
                      (i.TransferRequestId.HasValue && transferRequestIds.Contains(i.TransferRequestId.Value)) ||
                      (i.HandoverId.HasValue && handoverIds.Contains(i.HandoverId.Value))))

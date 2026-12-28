@@ -5,7 +5,6 @@ import { Pagination } from '../../components/Pagination';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { INVOICE_STATUS_META, INVOICE_TYPE_META } from '../Payment/ChoosePaidItemPage';
 import { removeVietnameseTones } from '../../utils/textUtils';
-import { toSafeHref } from '../../utils/urlUtils';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
@@ -13,9 +12,15 @@ const PAGE_SIZE = 10;
 
 interface StudentRequestListPageProps {
   onGoToSubmit?: () => void;
+  unreadCount?: number;
+  onMarkViewed?: () => void;
 }
 
-export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ onGoToSubmit }) => {
+export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
+  onGoToSubmit,
+  unreadCount = 0,
+  onMarkViewed,
+}) => {
   const [requests, setRequests] = useState<RequestItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -110,7 +115,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
             onClick={onGoToSubmit}
             style={{
               padding: '9px 18px',
-              backgroundColor: '#EA580C',
+              backgroundColor: '#0369A1',
               color: '#FFFFFF',
               border: 'none',
               borderRadius: '8px',
@@ -283,10 +288,28 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
       <div style={{ display: 'grid', gridTemplateColumns: selectedRequest ? '1.1fr 0.9fr' : '1fr', gap: 16 }}>
         {/* Bảng danh sách đơn */}
         <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
               Danh sách đơn đã nộp ({filteredRequests.length})
             </span>
+            {unreadCount > 0 && onMarkViewed && (
+              <button
+                type="button"
+                onClick={onMarkViewed}
+                style={{
+                  background: '#E0F2FE',
+                  border: '1px solid #7DD3FC',
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  color: '#0369A1',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Đánh dấu đã xem
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -298,8 +321,8 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
             </div>
           ) : (
             <>
-              <div className="fud-table-wrapper" style={{ border: 'none', borderRadius: 0 }}>
-                <table className="fud-table">
+              <div className="UDM-table-wrapper" style={{ border: 'none', borderRadius: 0 }}>
+                <table className="UDM-table">
                   <colgroup>
                     <col style={{ width: '22%' }} />
                     <col style={{ width: '28%' }} />
@@ -321,15 +344,27 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                       return (
                         <tr
                           key={r.id}
-                          onClick={() => setSelectedRequest(r)}
+                          tabIndex={0}
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            setSelectedRequest(r);
+                            onMarkViewed?.();
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedRequest(r);
+                              onMarkViewed?.();
+                            }
+                          }}
                           style={{
                             cursor: 'pointer',
-                            backgroundColor: isSelected ? '#FFF7ED' : 'transparent',
+                            backgroundColor: isSelected ? '#F0F9FF' : 'transparent',
                             transition: 'all 0.15s ease',
                           }}
                         >
                           <td>
-                            <span className="cell-text-1line" title={r.requestCode} style={{ fontWeight: 700, color: '#C2410C' }}>
+                            <span className="cell-text-1line" title={r.requestCode} style={{ fontWeight: 700, color: '#0369A1' }}>
                               {r.requestCode}
                             </span>
                           </td>
@@ -381,7 +416,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
           <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#C2410C', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
                   Chi tiết đơn yêu cầu
                 </span>
                 <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '2px 0 0', color: '#0F172A' }}>
@@ -390,8 +425,9 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
               </div>
               <button
                 type="button"
+                aria-label="Đóng chi tiết đơn"
                 onClick={() => setSelectedRequest(null)}
-                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#94A3B8' }}
+                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#475569' }}
               >
                 ✕
               </button>
@@ -420,15 +456,6 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                 <div><strong>Người thụ lý:</strong> {selectedRequest.processedByName}</div>
               )}
             </div>
-
-            {/* Thông tin gắn kèm biên bản vi phạm nếu là khiếu nại vi phạm */}
-            {selectedRequest.complaint && (
-              <div style={{ backgroundColor: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', marginBottom: 16, fontSize: '12px', lineHeight: 1.6 }}>
-                <div style={{ fontWeight: 700, color: '#C2410C', marginBottom: 4 }}>Biên bản vi phạm khiếu nại liên quan:</div>
-                <div><strong>Mã biên bản:</strong> {selectedRequest.complaint.violationCode}</div>
-                <div><strong>Lỗi vi phạm:</strong> {selectedRequest.complaint.violationTypeName}</div>
-              </div>
-            )}
 
             {/* Thông tin chuyển giường nếu là đơn BedTransfer */}
             {selectedRequest.bedTransfer && (() => {
@@ -547,7 +574,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                               }
                               style={{
                                 padding: '5px 12px',
-                                backgroundColor: '#C2410C',
+                                backgroundColor: '#0369A1',
                                 color: '#FFFFFF',
                                 border: 'none',
                                 borderRadius: '6px',
@@ -557,7 +584,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              💳 Thanh toán tất cả ({payableInvoices.length})
+                              Thanh toán tất cả ({payableInvoices.length})
                             </button>
                           )}
                         </div>
@@ -595,7 +622,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                                     onClick={() => navigateToStudentPayment({ invoiceId: inv.id })}
                                     style={{
                                       padding: '4px 10px',
-                                      backgroundColor: '#EA580C',
+                                      backgroundColor: '#0369A1',
                                       color: '#FFFFFF',
                                       border: 'none',
                                       borderRadius: '6px',
@@ -624,8 +651,8 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
               const co = selectedRequest.checkout;
               return (
                 <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ backgroundColor: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '8px', padding: '12px', fontSize: 12.5, lineHeight: 1.6 }}>
-                    <div style={{ fontWeight: 700, color: '#9A3412', marginBottom: 4 }}>
+                  <div style={{ backgroundColor: '#F0F9FF', border: '1px solid #7DD3FC', borderRadius: '8px', padding: '12px', fontSize: 12.5, lineHeight: 1.6 }}>
+                    <div style={{ fontWeight: 700, color: '#0369A1', marginBottom: 4 }}>
                       Thông tin Trả phòng KTX (Check-out)
                     </div>
                     <div>
@@ -677,17 +704,17 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                         {payableInvoices.length > 0 && (
                           <div
                             style={{
-                              backgroundColor: '#FFF7ED',
-                              border: '1px solid #FDBA74',
+                              backgroundColor: '#F0F9FF',
+                              border: '1px solid #7DD3FC',
                               borderRadius: '6px',
                               padding: '8px 10px',
                               marginBottom: '8px',
-                              color: '#9A3412',
+                              color: '#0369A1',
                               fontSize: '11.5px',
                               lineHeight: 1.5,
                             }}
                           >
-                            ⚠️ <strong>Nhắc nhở:</strong> Vui lòng hoàn tất thanh toán hóa đơn trả phòng trước khi sang học kỳ mới — nếu còn nợ chưa thanh toán, bạn sẽ không thể đăng ký <strong>Đặt phòng (Booking)</strong> ở kỳ tiếp theo.
+                            <strong>Nhắc nhở:</strong> Vui lòng hoàn tất thanh toán hóa đơn trả phòng trước khi sang học kỳ mới — nếu còn nợ chưa thanh toán, bạn sẽ không thể đăng ký <strong>Đặt phòng (Booking)</strong> ở kỳ tiếp theo.
                           </div>
                         )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -710,7 +737,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                               }
                               style={{
                                 padding: '5px 12px',
-                                backgroundColor: '#C2410C',
+                                backgroundColor: '#0369A1',
                                 color: '#FFFFFF',
                                 border: 'none',
                                 borderRadius: '6px',
@@ -720,7 +747,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              💳 Thanh toán ({payableInvoices.length})
+                              Thanh toán ({payableInvoices.length})
                             </button>
                           )}
                         </div>
@@ -758,7 +785,7 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
                                     onClick={() => navigateToStudentPayment({ invoiceId: inv.id })}
                                     style={{
                                       padding: '4px 10px',
-                                      backgroundColor: '#EA580C',
+                                      backgroundColor: '#0369A1',
                                       color: '#FFFFFF',
                                       border: 'none',
                                       borderRadius: '6px',
@@ -786,42 +813,18 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({ 
             <div style={{ marginBottom: 14 }}>
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: 4 }}>Lý do / Nội dung bạn đã gửi:</div>
               <div style={{ backgroundColor: '#F1F5F9', padding: '12px', borderRadius: '8px', fontSize: '13px', lineHeight: 1.6, wordBreak: 'break-word', whiteSpace: 'pre-line' }}>
-                {selectedRequest.reason || selectedRequest.complaint?.content || 'Không có mô tả chi tiết'}
+                {selectedRequest.reason || 'Không có mô tả chi tiết'}
               </div>
             </div>
 
-            {/* Ảnh minh chứng sinh viên tải lên */}
-            {selectedRequest.complaint?.evidences && selectedRequest.complaint.evidences.length > 0 && (
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: 6 }}>Minh chứng đính kèm:</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: '8px' }}>
-                  {selectedRequest.complaint.evidences.map((url: string, i: number) => {
-                    const safeUrl = toSafeHref(url);
-                    if (!safeUrl) return null;
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setPreviewImageUrl(safeUrl)}
-                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
-                        title="Bấm để phóng to ảnh"
-                      >
-                        <img src={safeUrl} alt="evidence" style={{ width: '100%', height: '65px', objectFit: 'cover', borderRadius: '6px' }} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {/* Phản hồi & Kết quả từ Quản lý */}
-            {(selectedRequest.rejectReason || selectedRequest.complaint?.resolutionNote) && (
+            {selectedRequest.rejectReason && (
               <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: '8px', padding: '14px' }}>
                 <strong style={{ color: '#166534', fontSize: '13px', display: 'block', marginBottom: 6 }}>
                   Phản hồi từ Ban Quản lý KTX:
                 </strong>
                 <div style={{ fontSize: '13px', color: '#14532D', whiteSpace: 'pre-line', lineHeight: 1.6, backgroundColor: '#FFFFFF', padding: '10px', borderRadius: '6px', border: '1px solid #DCFCE7' }}>
-                  {selectedRequest.rejectReason || selectedRequest.complaint?.resolutionNote}
+                  {selectedRequest.rejectReason}
                 </div>
                 {selectedRequest.processedTime && (
                   <div style={{ fontSize: '11px', color: '#15803D', marginTop: 6, textAlign: 'right' }}>

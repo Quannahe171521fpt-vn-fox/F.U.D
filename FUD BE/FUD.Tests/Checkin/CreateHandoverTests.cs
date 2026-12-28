@@ -22,6 +22,8 @@ namespace FUD.Tests.Checkin;
 
 public class CreateHandoverTests
 {
+    private static readonly string FastTestPasswordHash = BCrypt.Net.BCrypt.HashPassword("Student@123", 4);
+
     private static FudContext CreateInMemoryContext()
     {
         var options = new DbContextOptionsBuilder<FudContext>()
@@ -54,7 +56,7 @@ public class CreateHandoverTests
             EndDate = new DateOnly(2026, 12, 31)
         });
         context.Users.AddRange(
-            new User { Id = 10, Code = "SE001", FullName = "Nguyen Van A", Email = "a@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" },
+            new User { Id = 10, Code = "SE001", FullName = "Nguyen Van A", Email = "a@fpt.edu.vn", Gender = "Male", PasswordHash = FastTestPasswordHash, AccountStatus = "Active" },
             new User { Id = 50, Code = "GD001", FullName = "Tran Bao Ve", Email = "g@fpt.edu.vn", Gender = "Male", AccountStatus = "Active" });
         context.Students.Add(new Student { UserId = 10 });
         context.Guards.Add(new Guard { UserId = 50, DormId = 1 });
@@ -264,12 +266,20 @@ public class CreateHandoverTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 100,
             BedId = 1000,
             ResidencyId = 500,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             StudentTitle = "Trưởng phòng",
             OtherItems = "1 chìa khóa phòng",
             Items = new List<CheckinItemInputDto>
@@ -312,12 +322,20 @@ public class CreateHandoverTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 100,
             BedId = 1000,
             ResidencyId = 500,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             Items = new List<CheckinItemInputDto>
             {
                 new() { EquipmentId = 2, ItemCondition = "Damaged", Note = "Trầy xước mặt bàn" }
@@ -346,12 +364,20 @@ public class CreateHandoverTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 100,
             BedId = 1000,
             ResidencyId = 500,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
             Items = new List<CheckinItemInputDto>
             {
                 new() { EquipmentId = 2, ItemCondition = "InvalidCondition" }
@@ -384,12 +410,20 @@ public class CreateHandoverTests
         await context.SaveChangesAsync();
 
         var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            BookingRequestId = 200,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 100,
             BedId = 1000,
-            BookingRequestId = 200
+            BookingRequestId = 200,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken
         };
 
         var result = await sut.CompleteCheckinAsync(guardUserId: 50, dto);
@@ -411,12 +445,20 @@ public class CreateHandoverTests
 
         var notiMock = new Mock<IInAppNotificationService>();
         var sut = new CheckinService(context, notiMock.Object);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "Student@123"
+        });
         var dto = new CreateCheckinHandoverDto
         {
             StudentId = 10,
             RoomId = 100,
             BedId = 1000,
-            ResidencyId = 500
+            ResidencyId = 500,
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken
         };
 
         var result = await sut.CompleteCheckinAsync(guardUserId: 50, dto);
@@ -763,5 +805,100 @@ public class CreateHandoverTests
 
         result.Should().BeOfType<OkObjectResult>();
         serviceMock.Verify(s => s.GetRoomEquipmentsAsync(100, null, null), Times.Once);
+    }
+
+    [Fact]
+    public async Task VerifyStudentCheckinConfirmationAsync_WrongPassword_ThrowsInvalidOperationException()
+    {
+        await using var context = CreateInMemoryContext();
+        await SeedDormRoomAndUsersAsync(context);
+        context.Residencies.Add(new Residency { Id = 500, StudentId = 10, BedId = 1000, TermId = 1, Status = "Reserved" });
+        await context.SaveChangesAsync();
+
+        var sut = new CheckinService(context);
+        var act = () => sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "WrongPassword!"
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*Mật khẩu sinh viên không chính xác*");
+    }
+
+    [Fact]
+    public async Task VerifyStudentCheckinConfirmationAsync_NoPasswordHash_ThrowsInvalidOperationException()
+    {
+        await using var context = CreateInMemoryContext();
+        await SeedDormRoomAndUsersAsync(context);
+        var student = await context.Users.FindAsync(10);
+        student!.PasswordHash = null;
+        context.Residencies.Add(new Residency { Id = 500, StudentId = 10, BedId = 1000, TermId = 1, Status = "Reserved" });
+        await context.SaveChangesAsync();
+
+        var sut = new CheckinService(context);
+        var act = () => sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "Student@123"
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*chưa được thiết lập mật khẩu*");
+    }
+
+    [Fact]
+    public async Task CompleteCheckinAsync_WithoutGuardConfirmed_ThrowsArgumentException()
+    {
+        await using var context = CreateInMemoryContext();
+        await SeedDormRoomAndUsersAsync(context);
+        context.Residencies.Add(new Residency { Id = 500, StudentId = 10, BedId = 1000, TermId = 1, Status = "Reserved" });
+        await context.SaveChangesAsync();
+
+        var sut = new CheckinService(context);
+        var confirm = await sut.VerifyStudentCheckinConfirmationAsync(guardUserId: 50, new VerifyStudentCheckinConfirmationDto
+        {
+            StudentId = 10,
+            ResidencyId = 500,
+            Password = "Student@123"
+        });
+
+        var act = () => sut.CompleteCheckinAsync(guardUserId: 50, new CreateCheckinHandoverDto
+        {
+            StudentId = 10,
+            RoomId = 100,
+            BedId = 1000,
+            ResidencyId = 500,
+            GuardConfirmed = false,
+            StudentConfirmationToken = confirm.ConfirmationToken
+        });
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*xác nhận của Bảo vệ*");
+    }
+
+    [Fact]
+    public async Task CompleteCheckinAsync_WithoutValidStudentToken_ThrowsArgumentException()
+    {
+        await using var context = CreateInMemoryContext();
+        await SeedDormRoomAndUsersAsync(context);
+        context.Residencies.Add(new Residency { Id = 500, StudentId = 10, BedId = 1000, TermId = 1, Status = "Reserved" });
+        await context.SaveChangesAsync();
+
+        var sut = new CheckinService(context);
+        var act = () => sut.CompleteCheckinAsync(guardUserId: 50, new CreateCheckinHandoverDto
+        {
+            StudentId = 10,
+            RoomId = 100,
+            BedId = 1000,
+            ResidencyId = 500,
+            GuardConfirmed = true,
+            StudentConfirmationToken = "tampered.token"
+        });
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*xác nhận bằng mật khẩu hợp lệ của sinh viên*");
     }
 }

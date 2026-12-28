@@ -239,6 +239,7 @@ namespace FUD.Tests.Facilities
             };
 
             _repoMock.Setup(r => r.GetByIdAsync(equipId)).ReturnsAsync(existing);
+            _repoMock.Setup(r => r.BedBelongsToRoomAsync(3, 102)).ReturnsAsync(true);
             _repoMock.Setup(r => r.UpdateAsync(existing)).Returns(Task.CompletedTask);
 
             // [Act]
@@ -284,6 +285,7 @@ namespace FUD.Tests.Facilities
             var dto = new MoveEquipmentDto { RoomId = 102, BedId = 3 };
 
             _repoMock.Setup(r => r.GetByIdAsync(equipId)).ReturnsAsync(existing);
+            _repoMock.Setup(r => r.BedBelongsToRoomAsync(3, 102)).ReturnsAsync(true);
             _repoMock.Setup(r => r.UpdateAsync(existing)).Returns(Task.CompletedTask);
 
             // [Act]

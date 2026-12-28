@@ -184,7 +184,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
             <div id="google-btn-container" style={{ display: 'flex', justifyContent: 'center', minHeight: '44px', marginBottom: '16px' }}>
               {/* Google official button will be rendered here */}
             </div>
-            {isSubmitting && <div style={{ fontSize: '13px', color: '#f97316', marginTop: '8px' }}>Đang xác thực tài khoản Google...</div>}
+            {isSubmitting && <div style={{ fontSize: '13px', color: '#1DA1F2', marginTop: '8px' }}>Đang xác thực tài khoản Google...</div>}
             <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '16px' }}>
               * Lưu ý: Chỉ tài khoản sinh viên đã được kích hoạt trong hệ thống KTX mới có thể truy cập.
             </div>
@@ -203,7 +203,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
                 id="login-account"
                 type="text"
                 required
-                placeholder="mng01 hoặc mng01@fpt.edu.vn"
+                placeholder="mng01 hoặc mng01@UDM.edu.vn"
                 value={account}
                 onChange={(e) => setAccount(e.target.value)}
                 className="form-input"
@@ -219,7 +219,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#f97316',
+                    color: '#1DA1F2',
                     cursor: 'pointer',
                     fontSize: '12px',
                     padding: 0

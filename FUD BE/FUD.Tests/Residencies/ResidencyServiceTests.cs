@@ -270,7 +270,7 @@ public class ResidencyServiceTests
         context.Invoices.AddRange(
             new Invoice { Id = 1, StudentId = 10, TermId = 2, BookingRequestId = 200, InvoiceNumber = "INV-ROOM-1", InvoiceType = "RoomFee", Amount = 4000000m, Status = "Paid", IssuedTime = DateTime.UtcNow.AddDays(-10), DueDate = new DateOnly(2026, 5, 5) },
             new Invoice { Id = 2, StudentId = 10, TermId = 2, HandoverId = 300, InvoiceNumber = "INV-COMP-1", InvoiceType = "Compensation", Amount = 150000m, Status = "Unpaid", IssuedTime = DateTime.UtcNow.AddDays(-1), DueDate = new DateOnly(2026, 5, 15) },
-            new Invoice { Id = 3, StudentId = 10, TermId = 2, BookingRequestId = 200, InvoiceNumber = "INV-DEL-1", InvoiceType = "RoomFee", Amount = 4000000m, Status = "Cancelled", IssuedTime = DateTime.UtcNow, DueDate = new DateOnly(2026, 5, 5), DeletedAt = DateTime.UtcNow });
+            new Invoice { Id = 3, StudentId = 10, TermId = 2, BookingRequestId = 200, InvoiceNumber = "INV-DEL-1", InvoiceType = "RoomFee", Amount = 4000000m, Status = "Cancelled", IssuedTime = DateTime.UtcNow, DueDate = new DateOnly(2026, 5, 5) });
         await context.SaveChangesAsync();
 
         var sut = new ResidencyService(context);
@@ -283,8 +283,8 @@ public class ResidencyServiceTests
         detail.CheckinHandoverId.Should().Be(300);
         detail.CheckinGuardName.Should().Be("Tran Bao Ve");
         detail.HasDamageOrMissingAtCheckin.Should().BeTrue();
-        detail.Invoices.Should().HaveCount(2);
-        detail.Invoices.Select(i => i.InvoiceNumber).Should().BeEquivalentTo(new[] { "INV-ROOM-1", "INV-COMP-1" });
+        detail.Invoices.Should().HaveCount(3);
+        detail.Invoices.Select(i => i.InvoiceNumber).Should().BeEquivalentTo(new[] { "INV-ROOM-1", "INV-COMP-1", "INV-DEL-1" });
     }
 
     [Fact]

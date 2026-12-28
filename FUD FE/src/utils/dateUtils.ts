@@ -1,5 +1,5 @@
 /**
- * Tiện ích xử lý hiển thị ngày giờ chuẩn cho toàn bộ ứng dụng FUD
+ * Tiện ích xử lý hiển thị ngày giờ chuẩn cho toàn bộ ứng dụng UDM
  * Đảm bảo đồng bộ múi giờ Việt Nam (UTC+7 / Local) kể cả khi chuỗi trả về từ C# backend chưa có hậu tố 'Z'.
  */
 

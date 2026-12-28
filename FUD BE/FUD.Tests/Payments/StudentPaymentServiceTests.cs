@@ -107,11 +107,6 @@ public class StudentPaymentServiceTests
             CreateInvoice(5, StudentId, "INV-005", "RoomFee", 900_000m, "Cancelled", today.AddDays(1)),
             CreateInvoice(6, OtherStudentId, "INV-006", "RoomFee", 700_000m, "Unpaid", today.AddDays(1)));
 
-        // Hóa đơn đã xóa mềm -> không được hiển thị.
-        var softDeleted = CreateInvoice(7, StudentId, "INV-007", "RoomFee", 800_000m, "Unpaid", today.AddDays(1));
-        softDeleted.DeletedAt = DateTime.Now;
-        context.Invoices.Add(softDeleted);
-
         await context.SaveChangesAsync();
         var sut = CreateSut(context);
 
@@ -393,8 +388,7 @@ public class StudentPaymentServiceTests
         context.Terms.Add(CreateTerm());
         context.Students.Add(new Student { UserId = StudentId });
 
-        var invoice = CreateInvoice(1, StudentId, "INV-001", "RoomFee", 100_000m, "Unpaid", DateOnly.FromDateTime(DateTime.Now));
-        invoice.DeletedAt = DateTime.Now;
+        var invoice = CreateInvoice(1, StudentId, "INV-001", "RoomFee", 100_000m, "Cancelled", DateOnly.FromDateTime(DateTime.Now));
         context.Invoices.Add(invoice);
 
         await context.SaveChangesAsync();
@@ -407,7 +401,7 @@ public class StudentPaymentServiceTests
         });
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*vô hiệu*");
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Cancelled*");
     }
 
     [Fact]

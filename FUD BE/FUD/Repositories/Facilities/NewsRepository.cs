@@ -81,26 +81,12 @@ namespace FUD.Repositories.Facilities
 
         public async Task DeleteAsync(int id)
         {
-            var news = await _context.News.Include(n => n.NewsAttachments).FirstOrDefaultAsync(n => n.Id == id);
+            var news = await _context.News.FirstOrDefaultAsync(n => n.Id == id);
             if (news != null)
             {
-                _context.NewsAttachments.RemoveRange(news.NewsAttachments);
                 _context.News.Remove(news);
                 await _context.SaveChangesAsync();
             }
-        }
-
-        public async Task AddAttachmentAsync(NewsAttachment attachment)
-        {
-            await _context.NewsAttachments.AddAsync(attachment);
-            await _context.SaveChangesAsync();
-        }
-
-        public async Task RemoveAttachmentsByNewsIdAsync(int newsId)
-        {
-            var atts = await _context.NewsAttachments.Where(a => a.NewsId == newsId).ToListAsync();
-            _context.NewsAttachments.RemoveRange(atts);
-            await _context.SaveChangesAsync();
         }
     }
 }

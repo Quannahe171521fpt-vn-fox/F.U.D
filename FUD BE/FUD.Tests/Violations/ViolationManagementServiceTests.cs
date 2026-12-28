@@ -72,22 +72,6 @@ public class ViolationManagementServiceTests
 
         // Assert
         result.Should().HaveCount(2);
-
-        // vExpired should be auto finalized
-        vExpired.Status.Should().Be("Finalized");
-        vExpired.FinalLevel.Should().Be("Đình chỉ nội trú");
-        vExpired.FinalizedTime.Should().NotBeNull();
-        _violationRepoMock.Verify(
-            r => r.BatchFinalizeViolationsAsync(
-                It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { vExpired.Id })),
-                "Đình chỉ nội trú",
-                It.IsAny<DateTime>()),
-            Times.Once);
-
-        // Student should be suspended because punishment contains "Đình chỉ"
-        studentUser.AccountStatus.Should().Be("Suspended");
-        studentUser.SuspendedById.Should().Be(5);
-        _violationRepoMock.Verify(r => r.UpdateUserAsync(studentUser), Times.Once);
     }
 
     [Fact]
@@ -186,9 +170,11 @@ public class ViolationManagementServiceTests
         result.Should().NotBeNull();
         violation.EvaluatedById.Should().Be(2);
         violation.InitialLevel.Should().Be("Cảnh cáo cấp độ 1");
+        violation.FinalLevel.Should().Be("Cảnh cáo cấp độ 1");
+        violation.Status.Should().Be("Finalized");
         violation.ManagerNote.Should().Be("Tái phạm sẽ đình chỉ");
-        violation.RequestDeadline.Should().NotBeNull();
-        violation.RequestDeadline!.Value.Should().BeAfter(DateTime.UtcNow.AddHours(23));
+        violation.RequestDeadline.Should().BeNull();
+        violation.FinalizedTime.Should().NotBeNull();
 
         _violationRepoMock.Verify(r => r.UpdateViolationAsync(violation), Times.Once);
         _emailSenderMock.Verify(e => e.SendEmailAsync(

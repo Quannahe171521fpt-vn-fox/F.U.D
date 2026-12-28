@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace FUD.Models;
@@ -24,6 +24,4 @@ public partial class News
     public virtual Manager? ApprovedBy { get; set; }
 
     public virtual Manager Author { get; set; } = null!;
-
-    public virtual ICollection<NewsAttachment> NewsAttachments { get; set; } = new List<NewsAttachment>();
 }

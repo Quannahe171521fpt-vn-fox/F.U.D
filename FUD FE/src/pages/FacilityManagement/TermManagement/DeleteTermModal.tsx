@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import type { TermManagementItem } from '../../../types/management';
+import { TrashIcon, AlertTriangleIcon, CloseIcon } from '../../../components/Icons';
+import { useModalA11y } from '../../../utils/useModalA11y';
 
 interface DeleteTermModalProps {
   isOpen: boolean;
@@ -16,6 +18,7 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
 }) => {
   const [deleting, setDeleting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const modalRef = useModalA11y(Boolean(isOpen && term), onClose, !deleting);
 
   if (!isOpen || !term) return null;
 
@@ -33,32 +36,42 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop-custom">
-      <div className="term-modal-card delete-modal-card">
+    <div className="modal-backdrop-custom" onClick={() => !deleting && onClose()}>
+      <div
+        className="term-modal-card delete-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Xác nhận xóa học kỳ"
+        tabIndex={-1}
+        ref={modalRef}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header-custom danger-header">
           <div className="modal-title-group">
-            <span className="modal-icon-badge danger-badge">🗑️</span>
+            <span className="modal-icon-badge danger-badge" aria-hidden="true" style={{ color: '#DC2626' }}>
+              <TrashIcon size={18} />
+            </span>
             <div>
               <h3 className="modal-main-title">Xác nhận xóa học kỳ</h3>
               <p className="modal-sub-title">Thao tác này sẽ xóa học kỳ khỏi cơ sở dữ liệu</p>
             </div>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} disabled={deleting}>
-            ✕
+          <button type="button" aria-label="Đóng hộp thoại" className="modal-close-btn" onClick={onClose} disabled={deleting}>
+            <CloseIcon size={16} />
           </button>
         </div>
 
         <div className="modal-body-custom">
           {error && (
             <div className="term-error-banner">
-              <span className="error-icon">⚠️</span>
+              <span className="error-icon" aria-hidden="true"><AlertTriangleIcon size={16} /></span>
               <span>{error}</span>
             </div>
           )}
 
           {term.hasDependentData ? (
             <div className="delete-blocked-warning">
-              <div className="blocked-icon">🚫</div>
+              <div className="blocked-icon"></div>
               <div className="blocked-info">
                 <h4>Không thể xóa học kỳ này!</h4>
                 <p>
@@ -75,7 +88,7 @@ export const DeleteTermModal: React.FC<DeleteTermModalProps> = ({
                 Bạn có chắc chắn muốn xóa học kỳ <strong>{term.displayName}</strong> (Thời gian: {term.startDate} đến {term.endDate})?
               </p>
               <div className="delete-warning-note">
-                ⚠️ Thao tác này sẽ xóa toàn bộ các cấu hình giai đoạn đăng ký (Keeping/Booking) và bảng giá nháp liên quan đến học kỳ này. Thao tác không thể hoàn tác.
+                Thao tác này sẽ xóa toàn bộ các cấu hình giai đoạn đăng ký (Keeping/Booking) và bảng giá nháp liên quan đến học kỳ này. Thao tác không thể hoàn tác.
               </div>
             </div>
           )}
