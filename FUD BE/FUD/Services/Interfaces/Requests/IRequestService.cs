@@ -13,6 +13,7 @@ namespace FUD.Services.Interfaces.Requests
         Task<RequestItemDto> ProcessRequestAsync(int requestId, int managerId, ProcessRequestDto dto);
         Task<List<GuardLookupDto>> GetGuardsAsync(int? dormId = null);
         Task<List<TransferInspectionTaskDto>> GetGuardTransferInspectionsAsync(int guardUserId);
+        Task<StudentInspectionConfirmationResponseDto> VerifyStudentInspectionConfirmationAsync(int requestId, int guardUserId, string password);
         Task<TransferInspectionTaskDto> SubmitTransferInspectionAsync(int requestId, int guardUserId, SubmitTransferInspectionDto dto);
         Task<CheckoutContextDto> GetCheckoutContextAsync(int studentId);
         Task<RequestItemDto> CancelCheckoutRequestAsync(int requestId, int studentId, string? cancelReason = null);

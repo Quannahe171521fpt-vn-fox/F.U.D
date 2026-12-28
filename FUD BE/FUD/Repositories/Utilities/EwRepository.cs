@@ -998,7 +998,6 @@ namespace FUD.Repositories.Utilities
                                      && i.UtilityBillId != null
                                      && i.HandoverId == null
                                      && i.TransferRequestId == null
-                                     && i.DeletedAt == null
                                      && (i.Status == "Unpaid" || i.Status == "Overdue"))
                             .ToListAsync();
 
@@ -1021,7 +1020,6 @@ namespace FUD.Repositories.Utilities
                                  && i.UtilityBillId != null
                                  && i.HandoverId == null
                                  && i.TransferRequestId == null
-                                 && i.DeletedAt == null
                                  && i.Status == "Unpaid")
                         .OrderByDescending(i => i.IssuedTime)
                         .ThenByDescending(i => i.Id)
@@ -1675,8 +1673,7 @@ namespace FUD.Repositories.Utilities
                 .Where(i => i.StudentId == studentUserId
                          && i.TermId == targetTermId
                          && i.InvoiceType == "Utility"
-                         && i.Status == "Paid"
-                         && i.DeletedAt == null)
+                         && i.Status == "Paid")
                 .SumAsync(i => (decimal?)i.Amount) ?? 0m;
 
             decimal payableUtility = Math.Max(0m, grossSurcharge - paidUtilityInTerm);

@@ -5,6 +5,7 @@ import { MeterPhotoScanner } from '../../components/MeterPhotoScanner';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import { useModalA11y } from '../../utils/useModalA11y';
 import {
   ewApi,
   dormApi,
@@ -81,7 +82,9 @@ function buildUsageRows(rawRows: EwUsageRow[]): UsageTableRow[] {
       (r.loaiSuDung || '').toLowerCase().includes('điện') ||
       (r.loaiSuDung || '').toLowerCase().includes('electric');
     const typeLabel = isElec ? 'Điện' : 'Nước';
-    const quota = isElec ? 200 : 12; // Định mức kỳ: 200 kWh điện, 12 m3 nước
+    const MONTHLY_FREE_QUOTA = isElec ? 50 : 3;
+    const TERM_MONTHS = 4;
+    const quota = MONTHLY_FREE_QUOTA * TERM_MONTHS; // Định mức kỳ 4 tháng: 200 kWh điện, 12 m³ nước (50 kWh / 3 m³ mỗi tháng)
 
     // Tên dorm
     let dormName = r.dormName || '';
@@ -180,7 +183,16 @@ export const EwManagement: React.FC = () => {
     !isManager &&
     (currentUser?.primaryRole === 'Guard' || roles.includes('Guard'));
 
-  const [activeSection, setActiveSection] = useState<'import' | 'capture' | 'usage' | 'anomalies' | 'history'>('usage');
+  const hasManuallyPickedSectionRef = useRef(false);
+  const [activeSection, setActiveSection] = useState<'import' | 'capture' | 'usage' | 'anomalies' | 'history'>(() =>
+    isGuard ? 'capture' : 'usage'
+  );
+
+  useEffect(() => {
+    if (isGuard && !hasManuallyPickedSectionRef.current) {
+      setActiveSection('capture');
+    }
+  }, [isGuard]);
 
   // ── Lightbox preview for evidence images ──
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
@@ -194,9 +206,13 @@ export const EwManagement: React.FC = () => {
   const [blockFormData, setBlockFormData] = useState<BlockFormDataResponseDto | null>(null);
   const [blockFormLoading, setBlockFormLoading] = useState(false);
   const [captureSlots, setCaptureSlots] = useState<Record<CaptureSlotKey, CaptureSlotState>>(EMPTY_CAPTURE_SLOTS);
+  const [initialCaptureSlots, setInitialCaptureSlots] = useState<Record<CaptureSlotKey, CaptureSlotState>>(EMPTY_CAPTURE_SLOTS);
   const [captureNote, setCaptureNote] = useState('');
   const [savingBlock, setSavingBlock] = useState(false);
   const [captureMsg, setCaptureMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pendingCaptureSwitch, setPendingCaptureSwitch] = useState<
+    { type: 'block'; blockCode: string } | { type: 'period'; periodId: number | '' } | null
+  >(null);
 
   // ── Billing Periods ──
   const [periods, setPeriods] = useState<BillingPeriodLookupDto[]>([]);
@@ -285,6 +301,15 @@ export const EwManagement: React.FC = () => {
 
   // ── Modal Detail ──
   const [detailGroup, setDetailGroup] = useState<BlockUsageGroup | null>(null);
+  const anomalyModalRef = useModalA11y<HTMLDivElement>(
+    Boolean(resolvingAnomaly),
+    () => setResolvingAnomaly(null),
+    !resolveLoading
+  );
+  const detailModalRef = useModalA11y<HTMLDivElement>(
+    Boolean(detailGroup),
+    () => setDetailGroup(null)
+  );
 
   const openDetailModal = (row: UsageTableRow) => {
     setDetailGroup({
@@ -397,6 +422,32 @@ export const EwManagement: React.FC = () => {
 
   const selectedPeriod = periods.find((p) => p.id === selectedPeriodId);
   const isClosed = selectedPeriod?.status !== 'Open';
+
+  const isCaptureDirty =
+    Boolean(blockFormData) &&
+    !isClosed &&
+    (captureNote.trim() !== '' ||
+      (['electricityLeft', 'electricityRight', 'waterLeft', 'waterRight'] as CaptureSlotKey[]).some(
+        (key) =>
+          captureSlots[key].value !== initialCaptureSlots[key].value ||
+          captureSlots[key].evidenceUrl !== initialCaptureSlots[key].evidenceUrl
+      ));
+
+  const applyPendingCaptureSwitch = (
+    target: { type: 'block'; blockCode: string } | { type: 'period'; periodId: number | '' }
+  ) => {
+    setPendingCaptureSwitch(null);
+    if (target.type === 'period') {
+      setSelectedPeriodId(target.periodId);
+      setSelectedBlockCode('');
+      setBlockFormData(null);
+      setCaptureSlots(EMPTY_CAPTURE_SLOTS);
+      setInitialCaptureSlots(EMPTY_CAPTURE_SLOTS);
+      setCaptureNote('');
+    } else if (selectedPeriodId) {
+      void loadBlockForm(target.blockCode, Number(selectedPeriodId));
+    }
+  };
 
   // ── Terms extracted from Billing Periods ──
   const availableTerms = React.useMemo(() => {
@@ -694,13 +745,16 @@ export const EwManagement: React.FC = () => {
         source: slot?.existingSource === 'PhotoOCR' ? 'PhotoOCR' : slot?.existingSource ? 'Manual' : undefined,
         editedManually: false,
       });
-      setCaptureSlots({
+      const nextSlots: Record<CaptureSlotKey, CaptureSlotState> = {
         electricityLeft: initSlot(form.electricityLeft),
         electricityRight: initSlot(form.electricityRight),
         waterLeft: initSlot(form.waterLeft),
         waterRight: initSlot(form.waterRight),
-      });
+      };
+      setCaptureSlots(nextSlots);
+      setInitialCaptureSlots(nextSlots);
       setCaptureNote('');
+      setPendingCaptureSwitch(null);
     } catch (err: unknown) {
       setBlockFormData(null);
       setCaptureMsg({
@@ -965,14 +1019,20 @@ export const EwManagement: React.FC = () => {
   }, [groupedAnomalies, anomalyPage, anomalyPageSize]);
 
   return (
-    <div className="facilities-container" style={{ padding: '24px 32px' }}>
+    <div className="facilities-container">
       {/* ── Header ── */}
       <div className="facilities-header">
         <div className="facilities-title-group">
-          <span className="facilities-sub">QUẢN LÝ ĐIỆN & NƯỚC</span>
-          <h1 className="facilities-title">Quản lý Điện – Nước (EW)</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-            Theo dõi mức tiêu thụ, đối chiếu định mức và kiểm tra chi tiết công tơ từng phòng
+          <span className="facilities-sub">
+            {isGuard ? 'ĐIỆN & NƯỚC KÝ TÚC XÁ' : 'QUẢN LÝ ĐIỆN & NƯỚC'}
+          </span>
+          <h1 className="facilities-title">
+            {isGuard ? 'Ghi chỉ số Điện – Nước' : 'Quản lý Điện – Nước (EW)'}
+          </h1>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#475569' }}>
+            {isGuard
+              ? 'Chụp ảnh công tơ AI theo từng Block và theo dõi chỉ số điện – nước phòng ở'
+              : 'Theo dõi mức tiêu thụ, đối chiếu định mức và kiểm tra chi tiết công tơ từng phòng'}
           </p>
         </div>
       </div>
@@ -991,23 +1051,33 @@ export const EwManagement: React.FC = () => {
                 { key: 'import', label: 'Import chỉ số Excel' },
                 { key: 'history', label: 'Lịch sử import' },
               ] as const)
-            : ([
-                { key: 'usage', label: 'Bảng theo dõi sử dụng' },
-                ...(isGuard ? [{ key: 'capture' as const, label: 'Chụp ảnh công tơ (AI)' }] : []),
-                { key: 'import', label: 'Import chỉ số Excel' },
-                { key: 'history', label: 'Lịch sử import' },
-              ] as const)
+            : isGuard
+              ? ([
+                  { key: 'capture', label: 'Chụp ảnh công tơ (AI)' },
+                  { key: 'usage', label: 'Bảng theo dõi sử dụng' },
+                  { key: 'import', label: 'Import chỉ số Excel' },
+                  { key: 'history', label: 'Lịch sử import' },
+                ] as const)
+              : ([
+                  { key: 'usage', label: 'Bảng theo dõi sử dụng' },
+                  { key: 'import', label: 'Import chỉ số Excel' },
+                  { key: 'history', label: 'Lịch sử import' },
+                ] as const)
         ).map((tab) => (
           <button
             key={tab.key}
-            onClick={() => setActiveSection(tab.key)}
+            type="button"
+            onClick={() => {
+              hasManuallyPickedSectionRef.current = true;
+              setActiveSection(tab.key);
+            }}
             style={{
               padding: '10px 20px',
               border: 'none',
-              borderBottom: activeSection === tab.key ? '2px solid #D97026' : '2px solid transparent',
+              borderBottom: activeSection === tab.key ? '2px solid #0369A1' : '2px solid transparent',
               marginBottom: -2,
               background: 'none',
-              color: activeSection === tab.key ? '#D97026' : '#64748b',
+              color: activeSection === tab.key ? '#0369A1' : '#475569',
               fontWeight: activeSection === tab.key ? 700 : 500,
               fontSize: 14,
               cursor: 'pointer',
@@ -1039,13 +1109,19 @@ export const EwManagement: React.FC = () => {
           >
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: 1, minWidth: 260 }}>
               <div style={{ minWidth: 240, flex: 1, maxWidth: 360 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
+                <label htmlFor="ew-capture-period" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Kỳ thanh toán
                 </label>
                 <select
+                  id="ew-capture-period"
                   value={selectedPeriodId}
                   onChange={(e) => {
                     const nextId = e.target.value ? Number(e.target.value) : '';
+                    if (nextId === selectedPeriodId) return;
+                    if (isCaptureDirty) {
+                      setPendingCaptureSwitch({ type: 'period', periodId: nextId });
+                      return;
+                    }
                     setSelectedPeriodId(nextId);
                     setSelectedBlockCode('');
                     setBlockFormData(null);
@@ -1088,7 +1164,7 @@ export const EwManagement: React.FC = () => {
               <div style={{ minWidth: 230 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
                   <span>Tiến độ ghi chỉ số</span>
-                  <span style={{ color: '#D97026' }}>
+                  <span style={{ color: '#0369A1' }}>
                     {blockProgress.completedBlocks}/{blockProgress.totalBlocks} block
                   </span>
                 </div>
@@ -1097,7 +1173,7 @@ export const EwManagement: React.FC = () => {
                     style={{
                       width: `${blockProgress.totalBlocks > 0 ? Math.round((blockProgress.completedBlocks / blockProgress.totalBlocks) * 100) : 0}%`,
                       height: '100%',
-                      background: '#D97026',
+                      background: '#0369A1',
                       transition: 'width 0.2s ease',
                     }}
                   />
@@ -1138,8 +1214,70 @@ export const EwManagement: React.FC = () => {
             </div>
           )}
 
+          {pendingCaptureSwitch && (
+            <div
+              role="alert"
+              style={{
+                padding: '12px 16px',
+                borderRadius: 8,
+                background: '#FFFBEB',
+                border: '1px solid #FCD34D',
+                color: '#92400E',
+                fontSize: 13,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>
+                Block {selectedBlockCode} đang có chỉ số/ảnh chưa lưu. Chuyển{' '}
+                {pendingCaptureSwitch.type === 'period'
+                  ? 'kỳ thanh toán'
+                  : `sang Block ${pendingCaptureSwitch.blockCode}`}{' '}
+                sẽ làm mất dữ liệu vừa nhập.
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setPendingCaptureSwitch(null)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 6,
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    color: '#334155',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Ở lại lưu tiếp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPendingCaptureSwitch(pendingCaptureSwitch)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 6,
+                    border: 'none',
+                    background: '#B91C1C',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Bỏ thay đổi &amp; Chuyển
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Main 2-column capture workspace */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 300px) minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
+          <div className="ew-capture-workspace">
             {/* Left: Block list */}
             <div
               style={{
@@ -1154,6 +1292,7 @@ export const EwManagement: React.FC = () => {
             >
               <input
                 type="text"
+                aria-label="Tìm mã Block hoặc KTX"
                 value={blockSearch}
                 onChange={(e) => setBlockSearch(e.target.value)}
                 placeholder="Tìm mã Block / KTX..."
@@ -1183,9 +1322,9 @@ export const EwManagement: React.FC = () => {
                       flex: 1,
                       padding: '5px 6px',
                       borderRadius: 6,
-                      border: blockFilter === f.id ? '1px solid #D97026' : '1px solid #E2E8F0',
-                      background: blockFilter === f.id ? '#FFF7ED' : '#F8FAFC',
-                      color: blockFilter === f.id ? '#C2410C' : '#475569',
+                      border: blockFilter === f.id ? '1px solid #0369A1' : '1px solid #E2E8F0',
+                      background: blockFilter === f.id ? '#F0F9FF' : '#F8FAFC',
+                      color: blockFilter === f.id ? '#0369A1' : '#475569',
                       fontSize: 11,
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -1198,11 +1337,11 @@ export const EwManagement: React.FC = () => {
 
               <div style={{ maxHeight: 520, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {progressLoading ? (
-                  <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#94A3B8' }}>
+                  <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#475569' }}>
                     Đang tải danh sách block...
                   </div>
                 ) : filteredProgressBlocks.length === 0 ? (
-                  <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#94A3B8' }}>
+                  <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#475569' }}>
                     Không có block phù hợp.
                   </div>
                 ) : (
@@ -1214,17 +1353,20 @@ export const EwManagement: React.FC = () => {
                         key={`${b.dormName}-${b.blockCode}`}
                         type="button"
                         onClick={() => {
-                          if (selectedPeriodId) {
-                            void loadBlockForm(b.blockCode, Number(selectedPeriodId));
+                          if (!selectedPeriodId || b.blockCode === selectedBlockCode) return;
+                          if (isCaptureDirty) {
+                            setPendingCaptureSwitch({ type: 'block', blockCode: b.blockCode });
+                            return;
                           }
+                          void loadBlockForm(b.blockCode, Number(selectedPeriodId));
                         }}
                         style={{
                           width: '100%',
                           textAlign: 'left',
                           padding: '10px 12px',
                           borderRadius: 8,
-                          border: isSelected ? '2px solid #D97026' : '1px solid #E2E8F0',
-                          background: isSelected ? '#FFF7ED' : '#FFFFFF',
+                          border: isSelected ? '2px solid #0369A1' : '1px solid #E2E8F0',
+                          background: isSelected ? '#F0F9FF' : '#FFFFFF',
                           cursor: 'pointer',
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -1270,20 +1412,20 @@ export const EwManagement: React.FC = () => {
               }}
             >
               {blockFormLoading ? (
-                <div style={{ padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 14 }}>
+                <div style={{ padding: 40, textAlign: 'center', color: '#475569', fontSize: 14 }}>
                   Đang tải công tơ của block {selectedBlockCode}...
                 </div>
               ) : !blockFormData ? (
-                <div style={{ padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 14 }}>
+                <div style={{ padding: 40, textAlign: 'center', color: '#475569', fontSize: 14 }}>
                   Chọn một Block ở cột bên trái để bắt đầu chụp ảnh công tơ.
                 </div>
               ) : (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <div>
-                      <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
+                      <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
                         Block {blockFormData.blockCode} — {blockFormData.displayPeriod}
-                      </h3>
+                      </h2>
                       <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
                         Chụp ảnh công tơ để AI tự điền chỉ số, kiểm tra lại rồi bấm Xác nhận lưu.
                       </div>
@@ -1312,8 +1454,8 @@ export const EwManagement: React.FC = () => {
                           <div
                             key={`${blockFormData.blockCode}-${key}`}
                             style={{
-                              border: `1px solid ${isElec ? '#FED7AA' : '#BFDBFE'}`,
-                              background: isElec ? '#FFFBF5' : '#F8FBFF',
+                              border: `1px solid ${isElec ? '#BAE6FD' : '#BFDBFE'}`,
+                              background: isElec ? '#F0F9FF' : '#F8FBFF',
                               borderRadius: 10,
                               padding: 14,
                               display: 'flex',
@@ -1323,7 +1465,7 @@ export const EwManagement: React.FC = () => {
                           >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                               <div>
-                                <div style={{ fontWeight: 700, fontSize: 14, color: isElec ? '#C2410C' : '#1D4ED8' }}>
+                                <div style={{ fontWeight: 700, fontSize: 14, color: isElec ? '#0369A1' : '#1D4ED8' }}>
                                   {title} ({slot.roomNumber})
                                 </div>
                                 <div style={{ fontSize: 12, color: '#64748B' }}>
@@ -1379,10 +1521,11 @@ export const EwManagement: React.FC = () => {
                             />
 
                             <div>
-                              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                              <label htmlFor={`ew-slot-${blockFormData.blockCode}-${key}`} style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                                 Chỉ số mới ({unit})
                               </label>
                               <input
+                                id={`ew-slot-${blockFormData.blockCode}-${key}`}
                                 type="number"
                                 step="0.01"
                                 min="0"
@@ -1424,10 +1567,11 @@ export const EwManagement: React.FC = () => {
                   {/* Shared note & Save buttons */}
                   <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
+                      <label htmlFor="ew-capture-note" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                         Ghi chú chung cho Block (tùy chọn)
                       </label>
                       <input
+                        id="ew-capture-note"
                         type="text"
                         disabled={isClosed || savingBlock}
                         value={captureNote}
@@ -1452,9 +1596,9 @@ export const EwManagement: React.FC = () => {
                         style={{
                           padding: '9px 18px',
                           borderRadius: 8,
-                          border: '1px solid #D97026',
-                          background: '#FFF7ED',
-                          color: '#C2410C',
+                          border: '1px solid #0369A1',
+                          background: '#F0F9FF',
+                          color: '#0369A1',
                           fontWeight: 700,
                           fontSize: 13,
                           cursor: isClosed || savingBlock ? 'not-allowed' : 'pointer',
@@ -1470,7 +1614,7 @@ export const EwManagement: React.FC = () => {
                           padding: '9px 20px',
                           borderRadius: 8,
                           border: 'none',
-                          background: isClosed || savingBlock ? '#94A3B8' : '#D97026',
+                          background: isClosed || savingBlock ? '#64748B' : '#0369A1',
                           color: '#FFFFFF',
                           fontWeight: 700,
                           fontSize: 13,
@@ -1508,8 +1652,9 @@ export const EwManagement: React.FC = () => {
           >
             {/* 0. Ký túc xá (Dorm) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Dorm</label>
+              <label htmlFor="ew-usage-dorm" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Dorm</label>
               <select
+                id="ew-usage-dorm"
                 value={usageFilter.dormName}
                 onChange={(e) => setUsageFilter((prev) => ({ ...prev, dormName: e.target.value }))}
                 style={{
@@ -1532,8 +1677,9 @@ export const EwManagement: React.FC = () => {
 
             {/* 1. Học kỳ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Học kỳ</label>
+              <label htmlFor="ew-usage-term" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Học kỳ</label>
               <select
+                id="ew-usage-term"
                 value={usageFilter.termId}
                 onChange={(e) => {
                   const newTermId = e.target.value;
@@ -1563,8 +1709,9 @@ export const EwManagement: React.FC = () => {
 
             {/* 2. Kỳ thanh toán / Tháng trong kỳ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Kỳ thanh toán</label>
+              <label htmlFor="ew-usage-period" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Kỳ thanh toán</label>
               <select
+                id="ew-usage-period"
                 value={usageFilter.billingPeriodId}
                 onChange={(e) => {
                   const bpId = e.target.value;
@@ -1590,8 +1737,9 @@ export const EwManagement: React.FC = () => {
 
             {/* 3. Mã Block / Phòng */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Mã Block / Phòng</label>
+              <label htmlFor="ew-usage-block" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Mã Block / Phòng</label>
               <input
+                id="ew-usage-block"
                 value={usageFilter.blockCode}
                 onChange={(e) => setUsageFilter((prev) => ({ ...prev, blockCode: e.target.value }))}
                 placeholder="VD: A1, 101..."
@@ -1607,8 +1755,9 @@ export const EwManagement: React.FC = () => {
 
             {/* 4. Loại đồng hồ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Loại đồng hồ</label>
+              <label htmlFor="ew-usage-meter" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Loại đồng hồ</label>
               <select
+                id="ew-usage-meter"
                 value={usageFilter.meterType}
                 onChange={(e) => setUsageFilter((prev) => ({ ...prev, meterType: e.target.value }))}
                 style={{ padding: '8px 12px', border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 13, minWidth: 150, background: '#fff' }}
@@ -1621,12 +1770,13 @@ export const EwManagement: React.FC = () => {
 
             {/* 5. Nút tìm kiếm */}
             <button
+              type="button"
               onClick={loadUsage}
               style={{
                 padding: '8px 22px',
                 borderRadius: 8,
                 border: 'none',
-                background: '#D97026',
+                background: '#0369A1',
                 color: '#fff',
                 fontWeight: 600,
                 fontSize: 13,
@@ -1639,6 +1789,7 @@ export const EwManagement: React.FC = () => {
             {/* 6. Xóa bộ lọc */}
             {(usageFilter.dormName || usageFilter.termId || usageFilter.billingPeriodId || usageFilter.blockCode || usageFilter.meterType || usageFilter.month || usageFilter.year) && (
               <button
+                type="button"
                 onClick={() => {
                   setUsageFilter({ dormName: '', termId: '', billingPeriodId: '', blockCode: '', meterType: '', month: '', year: '' });
                 }}
@@ -1647,7 +1798,7 @@ export const EwManagement: React.FC = () => {
                   borderRadius: 8,
                   border: '1px solid #CBD5E1',
                   background: '#F8FAFC',
-                  color: '#64748b',
+                  color: '#475569',
                   fontSize: 13,
                   cursor: 'pointer',
                 }}
@@ -1663,7 +1814,8 @@ export const EwManagement: React.FC = () => {
               background: '#fff',
               border: '1px solid #E2E8F0',
               borderRadius: 12,
-              overflow: 'hidden',
+              overflowX: 'auto',
+              WebkitOverflowScrolling: 'touch',
               boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
             }}
           >
@@ -1681,34 +1833,34 @@ export const EwManagement: React.FC = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
                       Tên Dorm
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '9%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '9%' }}>
                       Tên block
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '10%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '10%' }}>
                       Loại sử dụng
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
                       Ngày Tạo
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '13%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '13%' }}>
                       Học Kỳ
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '13%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '13%' }}>
                       Số công tơ (L - R)
                     </th>
-                    <th style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
+                    <th scope="col" style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
                       Tiêu thụ tháng
                     </th>
-                    <th style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
+                    <th scope="col" style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
                       Tổng tiêu thụ kỳ
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '6%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '6%' }}>
                       Đơn vị
                     </th>
-                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
+                    <th scope="col" style={{ padding: '12px 14px', textAlign: 'center', fontWeight: 600, color: '#475569', width: '11%' }}>
                       Thao tác
                     </th>
                   </tr>
@@ -1742,9 +1894,9 @@ export const EwManagement: React.FC = () => {
                                 gap: 4,
                                 padding: '2px 8px',
                                 borderRadius: 6,
-                                background: '#FFF7ED',
-                                color: '#C2410C',
-                                border: '1px solid #FED7AA',
+                                background: '#F0F9FF',
+                                color: '#0369A1',
+                                border: '1px solid #BAE6FD',
                                 fontWeight: 700,
                                 fontSize: '12px',
                               }}
@@ -1785,7 +1937,7 @@ export const EwManagement: React.FC = () => {
                             textAlign: 'center',
                             fontWeight: 700,
                             fontSize: '13px',
-                            color: isElec ? '#C2410C' : '#1D4ED8',
+                            color: isElec ? '#0284C7' : '#1D4ED8',
                           }}
                         >
                           {row.currentMonthConsumption}
@@ -1806,6 +1958,7 @@ export const EwManagement: React.FC = () => {
                         </td>
                         <td style={{ padding: '12px 14px', textAlign: 'center' }}>
                           <button
+                            type="button"
                             onClick={() => openDetailModal(row)}
                             style={{
                               background: '#EFF6FF',
@@ -1827,7 +1980,7 @@ export const EwManagement: React.FC = () => {
                               e.currentTarget.style.color = '#1D4ED8';
                             }}
                           >
-                            Chỉnh
+                            Sửa chỉ số
                           </button>
                         </td>
                       </tr>
@@ -1864,8 +2017,9 @@ export const EwManagement: React.FC = () => {
             >
               <div style={{ flex: 1 }}>
                 <strong>Quy định định mức miễn phí:</strong> Mỗi phòng/tháng được miễn phí{' '}
-                <span style={{ color: '#D97026', fontWeight: 700 }}>50 kWh điện</span> và{' '}
-                <span style={{ color: '#2563EB', fontWeight: 700 }}>3 m³ nước</span>. Vượt quá hạn mức sẽ được tính phí phát sinh theo giá bậc thang.
+                <span style={{ color: '#0369A1', fontWeight: 700 }}>50 kWh điện</span> và{' '}
+                <span style={{ color: '#0369A1', fontWeight: 700 }}>3 m³ nước</span>{' '}
+                (tương ứng định mức cả kỳ 4 tháng là <strong>200 kWh điện</strong> và <strong>12 m³ nước</strong> dùng để tính cột Vượt mức ở bảng trên). Vượt quá hạn mức sẽ được tính phí phát sinh theo giá bậc thang.
               </div>
             </div>
           )}
@@ -1881,13 +2035,14 @@ export const EwManagement: React.FC = () => {
           <div className="facilities-card" style={{ padding: 20, background: '#fff', border: '1px solid #E2E8F0', borderRadius: 12 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-end' }}>
               <div style={{ flex: 1, minWidth: 240 }}>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
+                <label htmlFor="ew-import-period" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
                   Kỳ thanh toán
                 </label>
                 {periodsLoading ? (
                   <div style={{ fontSize: 13, color: '#94A3B8' }}>Đang nạp danh sách kỳ...</div>
                 ) : (
                   <select
+                    id="ew-import-period"
                     className="facilities-select"
                     value={selectedPeriodId}
                     onChange={(e) => {
@@ -1932,7 +2087,8 @@ export const EwManagement: React.FC = () => {
 
               {/* Download template */}
               <button
-                className="btn-fud-secondary"
+                type="button"
+                className="btn-UDM-secondary"
                 onClick={() => ewApi.downloadTemplate(selectedPeriodId ? (selectedPeriodId as number) : undefined)}
                 style={{
                   padding: '8px 18px',
@@ -1959,9 +2115,9 @@ export const EwManagement: React.FC = () => {
               padding: 24,
             }}
           >
-            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
               Nhập chỉ số điện – nước từ file Excel
-            </h3>
+            </h2>
 
             {isClosed && selectedPeriod ? (
               <div
@@ -1983,18 +2139,20 @@ export const EwManagement: React.FC = () => {
                   <input
                     ref={fileRef}
                     type="file"
+                    aria-label="Chọn tệp Excel chỉ số điện nước (.xlsx)"
                     accept=".xlsx"
                     onChange={handleFileChange}
                     style={{ flex: 1, fontSize: 13, color: '#374151' }}
                   />
                   {previewLoading && (
-                    <span style={{ fontSize: 13, color: '#D97026', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      ⏳ Đang phân tích file Excel...
+                    <span style={{ fontSize: 13, color: '#0369A1', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      Đang phân tích file Excel...
                     </span>
                   )}
                   {preview && (
                     <button
-                      className="btn-fud-secondary"
+                      type="button"
+                      className="btn-UDM-secondary"
                       onClick={handlePreview}
                       disabled={!importFile || !selectedPeriodId || previewLoading}
                       style={{
@@ -2012,18 +2170,19 @@ export const EwManagement: React.FC = () => {
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={handleConfirmImport}
                     disabled={!preview || importLoading || isClosed}
                     style={{
                       padding: '8px 24px',
                       borderRadius: 8,
                       border: 'none',
-                      background: !preview || isClosed ? '#94A3B8' : '#D97026',
+                      background: !preview || isClosed ? '#64748B' : '#0369A1',
                       color: '#fff',
                       fontWeight: 700,
                       fontSize: 13,
                       cursor: !preview || isClosed ? 'not-allowed' : 'pointer',
-                      boxShadow: preview && !isClosed ? '0 2px 4px rgba(217,112,38,0.2)' : 'none',
+                      boxShadow: preview && !isClosed ? '0 2px 4px rgba(3, 105, 161, 0.22)' : 'none',
                     }}
                   >
                     {importLoading ? 'Đang lưu vào DB...' : isClosed ? 'Đã đóng kỳ' : `Xác nhận lưu (${preview?.validRows || 0} dòng)`}
@@ -2116,7 +2275,7 @@ export const EwManagement: React.FC = () => {
                         <thead>
                           <tr style={{ background: '#F8FAFC' }}>
                             {['STT', 'Block', 'Loại', 'Ngày', 'Phòng', 'Giá trị', 'Tiêu thụ', 'Phòng', 'Giá trị', 'Tiêu thụ', 'Trạng thái'].map((h) => (
-                              <th
+                              <th scope="col"
                                 key={h}
                                 style={{
                                   padding: '10px 12px',
@@ -2155,6 +2314,7 @@ export const EwManagement: React.FC = () => {
                                 <td style={{ padding: '6px 8px', borderBottom: '1px solid #F1F5F9', textAlign: 'right' }}>
                                   <input
                                     type="number"
+                                    aria-label={`Chỉ số mới phòng ${row.leftRoomNumber || idx + 1}`}
                                     step="0.01"
                                     value={row.leftValue !== undefined && row.leftValue !== null ? row.leftValue : ''}
                                     onChange={(e) => handleUpdateRowValue(idx, 'left', e.target.value)}
@@ -2169,13 +2329,12 @@ export const EwManagement: React.FC = () => {
                                       fontWeight: 600,
                                       textAlign: 'right',
                                       color: '#0F172A',
-                                      outline: 'none',
                                     }}
                                     title={`Chỉ số cũ: ${row.leftOldReading}`}
                                   />
                                 </td>
 
-                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#D97026' }}>
+                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#0369A1' }}>
                                   {row.leftConsumption !== undefined ? row.leftConsumption.toFixed(2) : '—'}
                                 </td>
 
@@ -2185,6 +2344,7 @@ export const EwManagement: React.FC = () => {
                                 <td style={{ padding: '6px 8px', borderBottom: '1px solid #F1F5F9', textAlign: 'right' }}>
                                   <input
                                     type="number"
+                                    aria-label={`Chỉ số mới phòng ${row.rightRoomNumber || idx + 1}`}
                                     step="0.01"
                                     value={row.rightValue !== undefined && row.rightValue !== null ? row.rightValue : ''}
                                     onChange={(e) => handleUpdateRowValue(idx, 'right', e.target.value)}
@@ -2199,13 +2359,12 @@ export const EwManagement: React.FC = () => {
                                       fontWeight: 600,
                                       textAlign: 'right',
                                       color: '#0F172A',
-                                      outline: 'none',
                                     }}
                                     title={`Chỉ số cũ: ${row.rightOldReading}`}
                                   />
                                 </td>
 
-                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#D97026' }}>
+                                <td style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', textAlign: 'right', fontWeight: 600, color: '#0369A1' }}>
                                   {row.rightConsumption !== undefined ? row.rightConsumption.toFixed(2) : '—'}
                                 </td>
 
@@ -2251,8 +2410,8 @@ export const EwManagement: React.FC = () => {
           {/* Workflow Banner */}
           <div
             style={{
-              background: '#FFF7ED',
-              border: '1px solid #FDBA74',
+              background: '#F0F9FF',
+              border: '1px solid #7DD3FC',
               borderRadius: 12,
               padding: '14px 18px',
               display: 'flex',
@@ -2263,10 +2422,10 @@ export const EwManagement: React.FC = () => {
             }}
           >
             <div style={{ flex: 1, minWidth: 280 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, color: '#9A3412', marginBottom: 4 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, color: '#0369A1', marginBottom: 4 }}>
                 Quy trình xử lý cảnh báo bất thường (Điện vượt &gt; 1,000 kWh / Nước vượt &gt; 50 m³ sau định mức)
               </div>
-              <div style={{ fontSize: 12.5, color: '#C2410C', lineHeight: 1.55 }}>
+              <div style={{ fontSize: 12.5, color: '#0284C7', lineHeight: 1.55 }}>
                 1. Liên hệ Bảo vệ tòa nhà để kiểm tra phòng (rò rỉ nước / thiết bị cấm như bếp từ).
                 <br />
                 2. Bấm <strong>Xác nhận (Confirm)</strong> nếu sinh viên dùng thật, hoặc <strong>Điều chỉnh (Adjust)</strong> nếu do rò rỉ/nhập sai. Hệ thống sẽ tự động tính phụ trội, tạo hóa đơn và gửi thông báo công nợ ngay khi xử lý xong.
@@ -2275,6 +2434,7 @@ export const EwManagement: React.FC = () => {
 
             {selectedPeriodId && (
               <button
+                type="button"
                 onClick={handleCalculateSurcharges}
                 disabled={calcLoading}
                 title="Chạy đồng bộ / tính lại phụ trội và tạo hóa đơn còn thiếu cho toàn bộ phòng hợp lệ (không bị Flagged) trong kỳ này"
@@ -2282,7 +2442,7 @@ export const EwManagement: React.FC = () => {
                   padding: '8px 14px',
                   borderRadius: 8,
                   border: 'none',
-                  background: '#D97026',
+                  background: '#0369A1',
                   color: '#fff',
                   fontWeight: 700,
                   fontSize: 12.5,
@@ -2309,8 +2469,9 @@ export const EwManagement: React.FC = () => {
             }}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Kỳ thanh toán</label>
+              <label htmlFor="ew-anomaly-period" style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Kỳ thanh toán</label>
               <select
+                id="ew-anomaly-period"
                 value={selectedPeriodId}
                 onChange={(e) => setSelectedPeriodId(e.target.value ? Number(e.target.value) : '')}
                 style={{
@@ -2333,8 +2494,9 @@ export const EwManagement: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Khu KTX (Dorm)</label>
+              <label htmlFor="ew-anomaly-dorm" style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Khu KTX (Dorm)</label>
               <select
+                id="ew-anomaly-dorm"
                 value={anomalyDormFilter}
                 onChange={(e) => setAnomalyDormFilter(e.target.value)}
                 style={{
@@ -2356,8 +2518,9 @@ export const EwManagement: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Phòng / Block</label>
+              <label htmlFor="ew-anomaly-room" style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Phòng / Block</label>
               <input
+                id="ew-anomaly-room"
                 type="text"
                 value={anomalyRoomSearch}
                 onChange={(e) => setAnomalyRoomSearch(e.target.value)}
@@ -2374,8 +2537,9 @@ export const EwManagement: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Loại bất thường</label>
+              <label htmlFor="ew-anomaly-meter" style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Loại bất thường</label>
               <select
+                id="ew-anomaly-meter"
                 value={anomalyMeterFilter}
                 onChange={(e) => setAnomalyMeterFilter(e.target.value)}
                 style={{
@@ -2395,8 +2559,9 @@ export const EwManagement: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Trạng thái</label>
+              <label htmlFor="ew-anomaly-status" style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>Trạng thái</label>
               <select
+                id="ew-anomaly-status"
                 value={anomalyStatusFilter}
                 onChange={(e) => setAnomalyStatusFilter(e.target.value)}
                 style={{
@@ -2418,6 +2583,7 @@ export const EwManagement: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
               {(anomalyDormFilter || anomalyRoomSearch || anomalyMeterFilter || anomalyStatusFilter !== 'Flagged') && (
                 <button
+                  type="button"
                   onClick={() => {
                     setAnomalyDormFilter('');
                     setAnomalyRoomSearch('');
@@ -2429,7 +2595,7 @@ export const EwManagement: React.FC = () => {
                     borderRadius: 8,
                     border: '1px solid #CBD5E1',
                     background: '#F8FAFC',
-                    color: '#64748B',
+                    color: '#475569',
                     fontWeight: 600,
                     fontSize: 12.5,
                     cursor: 'pointer',
@@ -2439,6 +2605,7 @@ export const EwManagement: React.FC = () => {
                 </button>
               )}
               <button
+                type="button"
                 onClick={loadAnomalies}
                 style={{
                   padding: '7px 14px',
@@ -2504,16 +2671,16 @@ export const EwManagement: React.FC = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 12.5 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0' }}>
-                    <th style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '19%' }}>
+                    <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '19%' }}>
                       Phòng / KTX &amp; Bảo vệ
                     </th>
-                    <th style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '24%' }}>
+                    <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '24%' }}>
                       Loại &amp; Chỉ số tiêu thụ
                     </th>
-                    <th style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '33%' }}>
+                    <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '33%' }}>
                       Lý do cảnh báo
                     </th>
-                    <th style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '24%' }}>
+                    <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', width: '24%' }}>
                       Trạng thái &amp; Thao tác
                     </th>
                   </tr>
@@ -2637,11 +2804,12 @@ export const EwManagement: React.FC = () => {
                             {isFlagged ? (
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <button
+                                  type="button"
                                   onClick={() => handleOpenResolveModal(item, 'Confirm')}
                                   style={{
                                     padding: '5px 10px',
                                     borderRadius: 6,
-                                    border: '1px solid #16A34A',
+                                    border: '1px solid #15803D',
                                     background: '#F0FDF4',
                                     color: '#15803D',
                                     fontWeight: 700,
@@ -2653,13 +2821,14 @@ export const EwManagement: React.FC = () => {
                                   Xác nhận
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleOpenResolveModal(item, 'Adjust')}
                                   style={{
                                     padding: '5px 10px',
                                     borderRadius: 6,
-                                    border: '1px solid #D97026',
-                                    background: '#FFF7ED',
-                                    color: '#C2410C',
+                                    border: '1px solid #0369A1',
+                                    background: '#F0F9FF',
+                                    color: '#0369A1',
                                     fontWeight: 700,
                                     fontSize: 11.5,
                                     cursor: 'pointer',
@@ -2698,6 +2867,7 @@ export const EwManagement: React.FC = () => {
           {/* Modal Adjust or Confirm Utility Data */}
           {resolvingAnomaly && (
             <div
+              onClick={() => !resolveLoading && setResolvingAnomaly(null)}
               style={{
                 position: 'fixed',
                 inset: 0,
@@ -2710,6 +2880,12 @@ export const EwManagement: React.FC = () => {
               }}
             >
               <div
+                ref={anomalyModalRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ew-anomaly-modal-title"
+                tabIndex={-1}
+                onClick={(e) => e.stopPropagation()}
                 style={{
                   background: '#fff',
                   borderRadius: 14,
@@ -2719,11 +2895,11 @@ export const EwManagement: React.FC = () => {
                   boxShadow: '0 20px 25px -5px rgba(0,0,0,0.15)',
                 }}
               >
-                <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#0F172A' }}>
+                <h2 id="ew-anomaly-modal-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#0F172A' }}>
                   {resolveAction === 'Confirm'
                     ? 'Xác nhận chỉ số bất thường (Confirm Utility Data)'
                     : 'Điều chỉnh chỉ số điện/nước (Adjust Utility Data)'}
-                </h3>
+                </h2>
                 <p style={{ margin: '0 0 16px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
                   Phòng <strong>{resolvingAnomaly.roomNumber}</strong> ({resolvingAnomaly.dormName}) —{' '}
                   <strong>{resolvingAnomaly.meterType === 'Electricity' ? 'Điện' : 'Nước'}</strong> ({resolvingAnomaly.billingPeriodDisplay})
@@ -2759,9 +2935,9 @@ export const EwManagement: React.FC = () => {
                       flex: 1,
                       padding: '10px 12px',
                       borderRadius: 8,
-                      border: resolveAction === 'Adjust' ? '2px solid #D97026' : '1px solid #CBD5E1',
-                      background: resolveAction === 'Adjust' ? '#FFF7ED' : '#fff',
-                      color: resolveAction === 'Adjust' ? '#C2410C' : '#475569',
+                      border: resolveAction === 'Adjust' ? '2px solid #0369A1' : '1px solid #CBD5E1',
+                      background: resolveAction === 'Adjust' ? '#F0F9FF' : '#fff',
+                      color: resolveAction === 'Adjust' ? '#0369A1' : '#475569',
                       fontWeight: 700,
                       fontSize: 13,
                       cursor: 'pointer',
@@ -2781,10 +2957,11 @@ export const EwManagement: React.FC = () => {
 
                 {resolveAction === 'Adjust' && (
                   <div style={{ marginBottom: 14 }}>
-                    <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#374151', marginBottom: 6 }}>
+                    <label htmlFor="ew-resolve-value" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#374151', marginBottom: 6 }}>
                       Chỉ số mới sau khi kiểm tra (&ge; {resolvingAnomaly.previousValue}) *
                     </label>
                     <input
+                      id="ew-resolve-value"
                       type="number"
                       value={resolveValue}
                       onChange={(e) => setResolveValue(e.target.value)}
@@ -2802,10 +2979,11 @@ export const EwManagement: React.FC = () => {
                 )}
 
                 <div style={{ marginBottom: 18 }}>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#374151', marginBottom: 6 }}>
+                  <label htmlFor="ew-resolve-note" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#374151', marginBottom: 6 }}>
                     Ghi chú kết quả kiểm tra từ Bảo vệ
                   </label>
                   <textarea
+                    id="ew-resolve-note"
                     rows={3}
                     value={resolveNote}
                     onChange={(e) => setResolveNote(e.target.value)}
@@ -2851,7 +3029,7 @@ export const EwManagement: React.FC = () => {
                       padding: '8px 18px',
                       borderRadius: 8,
                       border: 'none',
-                      background: resolveAction === 'Confirm' ? '#16A34A' : '#D97026',
+                      background: resolveAction === 'Confirm' ? '#15803D' : '#0369A1',
                       color: '#fff',
                       fontWeight: 700,
                       fontSize: 13,
@@ -2877,10 +3055,11 @@ export const EwManagement: React.FC = () => {
       {activeSection === 'history' && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
               Lịch sử các đợt import chỉ số
-            </h3>
+            </h2>
             <button
+              type="button"
               onClick={loadBatches}
               style={{
                 padding: '8px 18px',
@@ -2914,7 +3093,7 @@ export const EwManagement: React.FC = () => {
                 <thead>
                   <tr style={{ background: '#F8FAFC' }}>
                     {['Mã đợt', 'Kỳ tính phí', 'Block', 'Phương thức', 'Tên file', 'Tổng dòng', 'Dòng lỗi', 'Cán bộ thực hiện', 'Thời gian'].map((h) => (
-                      <th
+                      <th scope="col"
                         key={h}
                         style={{
                           padding: '10px 14px',
@@ -2981,6 +3160,11 @@ export const EwManagement: React.FC = () => {
           onClick={() => setDetailGroup(null)}
         >
           <div
+            ref={detailModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ew-detail-modal-title"
+            tabIndex={-1}
             style={{
               backgroundColor: '#fff',
               borderRadius: 16,
@@ -2996,27 +3180,29 @@ export const EwManagement: React.FC = () => {
             {/* Modal Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #E2E8F0', paddingBottom: 16, marginBottom: 20 }}>
               <div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#D97026', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#0369A1', textTransform: 'uppercase', letterSpacing: 0.8 }}>
                   HỒ SƠ CHI TIẾT CHỈ SỐ
                 </span>
-                <h2 style={{ fontSize: 20, fontWeight: 700, color: '#0F172A', margin: '4px 0' }}>
+                <h2 id="ew-detail-modal-title" style={{ fontSize: 20, fontWeight: 700, color: '#0F172A', margin: '4px 0' }}>
                   Block {detailGroup.block} ({detailGroup.block} - {detailGroup.dormName || 'Dom A'})
                 </h2>
-                <div style={{ fontSize: 13, color: '#64748B' }}>
+                <div style={{ fontSize: 13, color: '#475569' }}>
                   Kỳ tính phí: <strong style={{ color: '#0F172A' }}>{detailGroup.monthYear}</strong>
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Đóng chi tiết chỉ số"
                 onClick={() => setDetailGroup(null)}
                 style={{
                   background: '#F1F5F9',
                   border: 'none',
                   borderRadius: '50%',
-                  width: 32,
-                  height: 32,
+                  width: 34,
+                  height: 34,
                   cursor: 'pointer',
                   fontSize: 16,
-                  color: '#64748B',
+                  color: '#475569',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -3036,14 +3222,14 @@ export const EwManagement: React.FC = () => {
                   <div
                     key={`${r.type}-${r.monthYear}-${ri}`}
                     style={{
-                      background: isElec ? '#FFF7ED' : '#EFF6FF',
-                      border: `1px solid ${isElec ? '#FED7AA' : '#BFDBFE'}`,
+                      background: isElec ? '#F0F9FF' : '#EFF6FF',
+                      border: `1px solid ${isElec ? '#BAE6FD' : '#BFDBFE'}`,
                       borderRadius: 12,
                       padding: 18,
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: isElec ? '#C2410C' : '#1D4ED8' }}>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: isElec ? '#0369A1' : '#1D4ED8' }}>
                         Đồng hồ {r.typeLabel} ({r.monthYear})
                       </span>
                       <span
@@ -3065,11 +3251,11 @@ export const EwManagement: React.FC = () => {
                         <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>
                           Tiêu thụ tháng này
                         </div>
-                        <div style={{ fontSize: 20, fontWeight: 800, color: isElec ? '#C2410C' : '#1D4ED8', marginTop: 4 }}>
+                        <div style={{ fontSize: 20, fontWeight: 800, color: isElec ? '#0284C7' : '#1D4ED8', marginTop: 4 }}>
                           {(r.currentMonthConsumption ?? 0).toFixed(2)}{' '}
                           <span style={{ fontSize: 12, fontWeight: 500, color: '#64748B' }}>{unitStr}</span>
                         </div>
-                        <div style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>
+                        <div style={{ fontSize: 10.5, color: '#475569', marginTop: 2 }}>
                           (Tổng công tơ mới nhất)
                         </div>
                       </div>
@@ -3082,14 +3268,14 @@ export const EwManagement: React.FC = () => {
                           {r.totalConsumption.toFixed(2)}{' '}
                           <span style={{ fontSize: 12, fontWeight: 500, color: '#64748B' }}>{unitStr}</span>
                         </div>
-                        <div style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>
+                        <div style={{ fontSize: 10.5, color: '#475569', marginTop: 2 }}>
                           (Cộng dồn tất cả tháng)
                         </div>
                       </div>
                     </div>
 
                     <div style={{ fontSize: 12, color: '#475569', display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #CBD5E1', paddingTop: 8 }}>
-                      <span>Định mức miễn phí:</span>
+                      <span>Định mức miễn phí (học kỳ):</span>
                       <strong>{r.quota} {unitStr}</strong>
                     </div>
                     <div style={{ fontSize: 12, color: isOver ? '#DC2626' : '#15803D', display: 'flex', justifyContent: 'space-between', marginTop: 4, fontWeight: 700 }}>
@@ -3104,9 +3290,9 @@ export const EwManagement: React.FC = () => {
             {/* Meter Readings Table */}
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
-                <h4 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0 }}>
+                <h3 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0 }}>
                   Chi tiết chỉ số công tơ từng phòng
-                </h4>
+                </h3>
                 <span style={{ fontSize: 12, color: '#64748B' }}>
                   Hiển thị chỉ số điện nước của từng phòng; bấm <strong>"Sửa"</strong> để điều chỉnh chỉ số
                 </span>
@@ -3170,16 +3356,16 @@ export const EwManagement: React.FC = () => {
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                       <thead>
                         <tr style={{ background: '#F8FAFC' }}>
-                          <th style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Phòng</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Loại</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Chỉ số cũ</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0', width: 110 }}>Chỉ số mới</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Tiêu thụ</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Ảnh công tơ</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Trạng thái</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Người ghi</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Thời gian</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0', width: 100 }}>Thao tác</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Phòng</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Loại</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Chỉ số cũ</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0', width: 110 }}>Chỉ số mới</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'right', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Tiêu thụ</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Ảnh công tơ</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Trạng thái</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Người ghi</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'left', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>Thời gian</th>
+                          <th scope="col" style={{ padding: '8px 10px', textAlign: 'center', color: '#475569', borderBottom: '1px solid #E2E8F0', width: 100 }}>Thao tác</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -3199,9 +3385,9 @@ export const EwManagement: React.FC = () => {
                                     borderRadius: 6,
                                     fontSize: 11,
                                     fontWeight: 700,
-                                    background: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#FFF7ED' : '#EFF6FF',
-                                    color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#C2410C' : '#1D4ED8',
-                                    border: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '1px solid #FED7AA' : '1px solid #BFDBFE',
+                                    background: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#F0F9FF' : '#EFF6FF',
+                                    color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#0369A1' : '#1D4ED8',
+                                    border: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '1px solid #BAE6FD' : '1px solid #BFDBFE',
                                   }}
                                 >
                                   {(m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? 'Điện' : 'Nước'}
@@ -3214,6 +3400,7 @@ export const EwManagement: React.FC = () => {
                                 {isEditing ? (
                                   <input
                                     type="number"
+                                    aria-label="Chỉ số điện nước mới"
                                     step="0.01"
                                     min="0"
                                     value={editReadingValue}
@@ -3221,12 +3408,11 @@ export const EwManagement: React.FC = () => {
                                     style={{
                                       width: '100%',
                                       padding: '4px 6px',
-                                      border: '1px solid #D97026',
+                                      border: '1px solid #0369A1',
                                       borderRadius: 4,
                                       textAlign: 'right',
                                       fontSize: 12,
                                       fontWeight: 700,
-                                      outline: 'none',
                                     }}
                                     autoFocus
                                   />
@@ -3242,7 +3428,7 @@ export const EwManagement: React.FC = () => {
                                   padding: '8px 10px',
                                   textAlign: 'right',
                                   fontWeight: 800,
-                                  color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#C2410C' : '#1D4ED8',
+                                  color: (m.meterType || '').toLowerCase().includes('electric') || (m.meterType || '').toLowerCase().includes('điện') ? '#0284C7' : '#1D4ED8',
                                 }}
                               >
                                 {isEditing && !isNaN(parseFloat(editReadingValue))
@@ -3306,13 +3492,14 @@ export const EwManagement: React.FC = () => {
                                 {isEditing ? (
                                   <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
                                     <button
+                                      type="button"
                                       onClick={() => handleSaveEdit(m)}
                                       disabled={editReadingLoading}
                                       style={{
                                         padding: '3px 8px',
                                         borderRadius: 4,
                                         border: 'none',
-                                        background: '#D97026',
+                                        background: '#0369A1',
                                         color: '#fff',
                                         fontWeight: 600,
                                         fontSize: 11,
@@ -3322,13 +3509,14 @@ export const EwManagement: React.FC = () => {
                                       {editReadingLoading ? '...' : 'Lưu'}
                                     </button>
                                     <button
+                                      type="button"
                                       onClick={handleCancelEdit}
                                       style={{
                                         padding: '3px 6px',
                                         borderRadius: 4,
                                         border: '1px solid #CBD5E1',
                                         background: '#fff',
-                                        color: '#64748B',
+                                        color: '#475569',
                                         fontSize: 11,
                                         cursor: 'pointer',
                                       }}
@@ -3338,6 +3526,7 @@ export const EwManagement: React.FC = () => {
                                   </div>
                                 ) : (
                                   <button
+                                    type="button"
                                     onClick={() => handleStartEdit(m)}
                                     style={{
                                       padding: '3px 10px',
@@ -3350,8 +3539,8 @@ export const EwManagement: React.FC = () => {
                                       cursor: 'pointer',
                                     }}
                                     onMouseOver={(e) => {
-                                      e.currentTarget.style.borderColor = '#D97026';
-                                      e.currentTarget.style.color = '#D97026';
+                                      e.currentTarget.style.borderColor = '#0369A1';
+                                      e.currentTarget.style.color = '#0369A1';
                                     }}
                                     onMouseOut={(e) => {
                                       e.currentTarget.style.borderColor = '#CBD5E1';
@@ -3375,7 +3564,8 @@ export const EwManagement: React.FC = () => {
             {/* Modal Actions */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
               <button
-                className="btn-fud-secondary"
+                type="button"
+                className="btn-UDM-secondary"
                 onClick={() => setDetailGroup(null)}
                 style={{
                   padding: '8px 24px',

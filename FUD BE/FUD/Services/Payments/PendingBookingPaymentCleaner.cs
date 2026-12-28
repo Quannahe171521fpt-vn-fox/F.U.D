@@ -43,7 +43,6 @@ namespace FUD.Services.Payments
                     .AsNoTracking()
                     .Where(i => i.BookingRequestId != null
                                 && candidateSet.Contains(i.BookingRequestId.Value)
-                                && i.DeletedAt == null
                                 && i.Status != InvoiceStatuses.Paid)
                     .Select(i => new { i.Id, BookingId = i.BookingRequestId!.Value })
                     .ToListAsync(ct);
@@ -54,8 +53,7 @@ namespace FUD.Services.Payments
                     var txLinks = await context.TransactionInvoices
                         .AsNoTracking()
                         .Include(ti => ti.Transaction)
-                        .Where(ti => invoiceIds.Contains(ti.InvoiceId)
-                                     && ti.Transaction.DeletedAt == null)
+                        .Where(ti => invoiceIds.Contains(ti.InvoiceId))
                         .Select(ti => new
                         {
                             ti.InvoiceId,
@@ -176,12 +174,10 @@ namespace FUD.Services.Payments
                 if (hasComplaintRef || hasResidencyRef || hasRefundRef)
                 {
                     // Fallback an toàn nếu đã có bản ghi liên quan tham chiếu khóa ngoại.
-                    var now = DateTime.Now;
                     foreach (var inv in targetInvoices)
                     {
                         inv.Status = InvoiceStatuses.Cancelled;
                         inv.CancelReason = reason;
-                        inv.DeletedAt = now;
                     }
 
                     foreach (var booking in targetBookings)

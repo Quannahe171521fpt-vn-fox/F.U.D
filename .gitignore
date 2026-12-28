@@ -1,6 +1,9 @@
 .agents/
 .claude/
 .codegraph/
+.codex/hooks.json
+.impeccable/config.json
+PRODUCT.md
 docs/
 Expertise/
 .env

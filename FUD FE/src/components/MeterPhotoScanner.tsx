@@ -108,7 +108,7 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
+          videoRef.current.play().catch(() => { });
         }
       })
       .catch(() => {
@@ -226,189 +226,193 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
   const webcamModal =
     webcamOpen && typeof document !== 'undefined'
       ? createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="meter-webcam-modal-title"
+          onClick={closeWebcam}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10050,
+            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
           <div
-            onClick={closeWebcam}
+            onClick={(e) => e.stopPropagation()}
             style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 10050,
-              backgroundColor: 'rgba(15, 23, 42, 0.78)',
-              backdropFilter: 'blur(3px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 16,
+              backgroundColor: '#FFFFFF',
+              borderRadius: 14,
+              width: '100%',
+              maxWidth: 560,
+              overflow: 'hidden',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)',
             }}
           >
             <div
-              onClick={(e) => e.stopPropagation()}
               style={{
-                backgroundColor: '#FFFFFF',
-                borderRadius: 14,
-                width: '100%',
-                maxWidth: 560,
-                overflow: 'hidden',
-                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)',
+                padding: '14px 18px',
+                borderBottom: '1px solid #E2E8F0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
               }}
             >
-              <div
+              <div>
+                <div id="meter-webcam-modal-title" style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>
+                  Chụp ảnh công tơ {meterLabel} {label ? `— ${label}` : ''}
+                </div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  Căn chỉnh dãy số công tơ nằm gọn trong khung màu cam
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng camera"
+                onClick={closeWebcam}
                 style={{
-                  padding: '14px 18px',
-                  borderBottom: '1px solid #E2E8F0',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
+                  width: 30,
+                  height: 30,
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#F1F5F9',
+                  color: '#475569',
+                  cursor: 'pointer',
+                  fontSize: 15,
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>
-                    Chụp ảnh công tơ {meterLabel} {label ? `— ${label}` : ''}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
-                    Căn chỉnh dãy số công tơ nằm gọn trong khung màu cam
+                ✕
+              </button>
+            </div>
+
+            <div style={{ padding: 16, background: '#0F172A', position: 'relative' }}>
+              {webcamError ? (
+                <div
+                  style={{
+                    padding: 24,
+                    textAlign: 'center',
+                    color: '#FCA5A5',
+                    fontSize: 13,
+                  }}
+                >
+                  {webcamError}
+                </div>
+              ) : (
+                <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden' }}>
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    style={{ width: '100%', maxHeight: 360, objectFit: 'cover', display: 'block' }}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '12%',
+                      right: '12%',
+                      top: '32%',
+                      bottom: '32%',
+                      border: '2px dashed #FB923C',
+                      borderRadius: 8,
+                      boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.32)',
+                      pointerEvents: 'none',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      justifyContent: 'center',
+                      paddingBottom: 6,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: '#E0F2FE',
+                        background: 'rgba(15, 23, 42, 0.72)',
+                        padding: '2px 8px',
+                        borderRadius: 4,
+                      }}
+                    >
+                      Căn chỉnh dãy số công tơ vào khung
+                    </span>
                   </div>
                 </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: '12px 18px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                borderTop: '1px solid #E2E8F0',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  closeWebcam();
+                  filePickerInputRef.current?.click();
+                }}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  background: '#F8FAFC',
+                  color: '#334155',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Chọn ảnh từ máy
+              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
                   onClick={closeWebcam}
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: '50%',
-                    border: 'none',
-                    background: '#F1F5F9',
-                    color: '#475569',
-                    cursor: 'pointer',
-                    fontSize: 15,
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div style={{ padding: 16, background: '#0F172A', position: 'relative' }}>
-                {webcamError ? (
-                  <div
-                    style={{
-                      padding: 24,
-                      textAlign: 'center',
-                      color: '#FCA5A5',
-                      fontSize: 13,
-                    }}
-                  >
-                    {webcamError}
-                  </div>
-                ) : (
-                  <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden' }}>
-                    <video
-                      ref={videoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      style={{ width: '100%', maxHeight: 360, objectFit: 'cover', display: 'block' }}
-                    />
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: '12%',
-                        right: '12%',
-                        top: '32%',
-                        bottom: '32%',
-                        border: '2px dashed #FB923C',
-                        borderRadius: 8,
-                        boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.32)',
-                        pointerEvents: 'none',
-                        display: 'flex',
-                        alignItems: 'flex-end',
-                        justifyContent: 'center',
-                        paddingBottom: 6,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: '#FFEDD5',
-                          background: 'rgba(15, 23, 42, 0.72)',
-                          padding: '2px 8px',
-                          borderRadius: 4,
-                        }}
-                      >
-                        Căn chỉnh dãy số công tơ vào khung
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div
-                style={{
-                  padding: '12px 18px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 10,
-                  borderTop: '1px solid #E2E8F0',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeWebcam();
-                    filePickerInputRef.current?.click();
-                  }}
-                  style={{
                     padding: '8px 14px',
                     borderRadius: 8,
                     border: '1px solid #CBD5E1',
-                    background: '#F8FAFC',
-                    color: '#334155',
+                    background: '#FFFFFF',
+                    color: '#64748B',
                     fontSize: 13,
-                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
-                  Chọn ảnh từ máy
+                  Hủy
                 </button>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={closeWebcam}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: 8,
-                      border: '1px solid #CBD5E1',
-                      background: '#FFFFFF',
-                      color: '#64748B',
-                      fontSize: 13,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!!webcamError}
-                    onClick={handleCaptureFromWebcam}
-                    style={{
-                      padding: '8px 18px',
-                      borderRadius: 8,
-                      border: 'none',
-                      background: webcamError ? '#94A3B8' : '#D97026',
-                      color: '#FFFFFF',
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: webcamError ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    Chụp &amp; Quét AI
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={!!webcamError}
+                  onClick={handleCaptureFromWebcam}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: webcamError ? '#94A3B8' : '#1DA1F2',
+                    color: '#FFFFFF',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: webcamError ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  Chụp &amp; Quét AI
+                </button>
               </div>
             </div>
-          </div>,
-          document.body
-        )
+          </div>
+        </div>,
+        document.body
+      )
       : null;
 
   if (compact) {
@@ -433,6 +437,7 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
           type="button"
           className="no-print"
           disabled={disabled || scanning}
+          aria-label={`Chụp ảnh công tơ ${meterLabel} bằng AI`}
           title={
             errorMsg
               ? `Lỗi: ${errorMsg}`
@@ -449,23 +454,23 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
             }
           }}
           style={{
-            width: 22,
-            height: 22,
+            width: 34,
+            height: 34,
             padding: 0,
-            borderRadius: 4,
+            borderRadius: 6,
             border: errorMsg ? '1px solid #EF4444' : '1px solid #CBD5E1',
             background: scanning ? '#FEF3C7' : scanResult?.readingValue !== undefined ? '#ECFDF5' : '#F8FAFC',
-            color: errorMsg ? '#DC2626' : scanResult?.readingValue !== undefined ? '#059669' : '#D97026',
+            color: errorMsg ? '#DC2626' : scanResult?.readingValue !== undefined ? '#059669' : '#1DA1F2',
             cursor: disabled || scanning ? 'not-allowed' : 'pointer',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 700,
             flexShrink: 0,
           }}
         >
-          {scanning ? '…' : <CameraIcon size={12} />}
+          {scanning ? '…' : <CameraIcon size={15} />}
         </button>
         {webcamModal}
       </span>
@@ -490,63 +495,49 @@ export const MeterPhotoScanner: React.FC<MeterPhotoScannerProps> = ({
         style={{ display: 'none' }}
       />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <button
           type="button"
           disabled={disabled || scanning}
-          onClick={() => mobileCameraInputRef.current?.click()}
+          onClick={() => {
+            if (supportsWebcam) {
+              setWebcamError(null);
+              setWebcamOpen(true);
+            } else {
+              mobileCameraInputRef.current?.click();
+            }
+          }}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            padding: '6px 11px',
+            minHeight: 36,
+            padding: '7px 12px',
             borderRadius: 7,
             border: 'none',
-            background: disabled || scanning ? '#94A3B8' : '#D97026',
+            background: disabled || scanning ? '#94A3B8' : '#1DA1F2',
             color: '#FFFFFF',
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: 600,
             cursor: disabled || scanning ? 'not-allowed' : 'pointer',
           }}
         >
-          <CameraIcon size={13} />
+          <CameraIcon size={14} />
           {scanning ? 'Đang ghi nhận chỉ số...' : displayImageUrl ? 'Chụp lại' : 'Chụp ảnh'}
         </button>
-
-        {supportsWebcam && (
-          <button
-            type="button"
-            disabled={disabled || scanning}
-            onClick={() => {
-              setWebcamError(null);
-              setWebcamOpen(true);
-            }}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 7,
-              border: '1px solid #CBD5E1',
-              background: '#FFFFFF',
-              color: '#334155',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: disabled || scanning ? 'not-allowed' : 'pointer',
-            }}
-          >
-            Mở Camera
-          </button>
-        )}
 
         <button
           type="button"
           disabled={disabled || scanning}
           onClick={() => filePickerInputRef.current?.click()}
           style={{
-            padding: '6px 10px',
+            minHeight: 36,
+            padding: '7px 12px',
             borderRadius: 7,
             border: '1px solid #CBD5E1',
             background: '#F8FAFC',
             color: '#334155',
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: 600,
             cursor: disabled || scanning ? 'not-allowed' : 'pointer',
           }}

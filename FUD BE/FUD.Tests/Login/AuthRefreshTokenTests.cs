@@ -445,17 +445,17 @@ public class AuthRefreshTokenTests
     public async Task RotateRefreshTokenAsync_InactiveOrDeletedUser_RevokesAllTokensAndThrows()
     {
         var service = CreateAuthService(out _, out var refreshRepo, out _, out var jwtGen);
-        var suspendedUser = CreateActiveManager();
-        suspendedUser.AccountStatus = "Suspended";
+        var inactiveUser = CreateActiveManager();
+        inactiveUser.AccountStatus = "Inactive";
         var now = DateTime.UtcNow;
         var existing = new RefreshToken
         {
             Id = 21,
-            UserId = suspendedUser.Id,
+            UserId = inactiveUser.Id,
             TokenHash = "valid_hash",
             ExpiresAt = now.AddMinutes(20),
             AbsoluteExpiresAt = now.AddHours(10),
-            User = suspendedUser
+            User = inactiveUser
         };
 
         jwtGen.Setup(j => j.HashToken("valid_raw")).Returns("valid_hash");
@@ -465,7 +465,7 @@ public class AuthRefreshTokenTests
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>()
             .WithMessage("Tài khoản đã bị khóa hoặc không còn tồn tại.");
-        refreshRepo.Verify(r => r.RevokeAllUserTokensAsync(suspendedUser.Id, "127.0.0.1"), Times.Once);
+        refreshRepo.Verify(r => r.RevokeAllUserTokensAsync(inactiveUser.Id, "127.0.0.1"), Times.Once);
     }
 
     [Fact]

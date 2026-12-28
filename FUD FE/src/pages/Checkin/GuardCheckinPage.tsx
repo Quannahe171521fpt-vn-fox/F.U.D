@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { InspectionConfirmationPanel } from '../../components/InspectionConfirmationPanel';
 import { Pagination } from '../../components/Pagination';
 import {
   checkinApi,
@@ -52,11 +53,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   // Extra fields on paper form (Section 2 & Other items)
   const [studentTitle, setStudentTitle] = useState<string>('Sinh viên');
   const [otherItems, setOtherItems] = useState<string>('');
-  const [handoverConfirmed, setHandoverConfirmed] = useState<boolean>(false);
+  const [guardConfirmed, setGuardConfirmed] = useState<boolean>(false);
+  const [studentConfirmationToken, setStudentConfirmationToken] = useState<string>('');
 
   // Completed / History states
   const [completedHandover, setCompletedHandover] = useState<CheckinHandoverDetail | null>(null);
   const [historyList, setHistoryList] = useState<CheckinHandoverDetail[]>([]);
+  const [historyPendingOnly, setHistoryPendingOnly] = useState<boolean>(false);
   const [viewingHandover, setViewingHandover] = useState<CheckinHandoverDetail | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
@@ -67,6 +70,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [modalErrorMsg, setModalErrorMsg] = useState<string>('');
   const [successMsg, setSuccessMsg] = useState<string>('');
+  const [confirmCloseCreate, setConfirmCloseCreate] = useState<boolean>(false);
 
   // Load Blocks on mount
   useEffect(() => {
@@ -154,8 +158,29 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setSelectedStudent(null);
     setCompletedHandover(null);
     setEquipItems([]);
-    setHandoverConfirmed(false);
+    setGuardConfirmed(false);
+    setStudentConfirmationToken('');
     setModalErrorMsg('');
+    setConfirmCloseCreate(false);
+  };
+
+  const isCreateDirty =
+    Boolean(selectedStudent && !completedHandover) &&
+    (otherItems.trim() !== '' ||
+      studentTitle.trim() !== 'Sinh viên' ||
+      guardConfirmed ||
+      Boolean(studentConfirmationToken) ||
+      equipItems.some(
+        e => e.itemCondition !== (e.currentCondition || 'Good') || e.handoverNote.trim() !== ''
+      ));
+
+  const requestCloseCreateModal = () => {
+    if (submitting) return;
+    if (isCreateDirty && !confirmCloseCreate) {
+      setConfirmCloseCreate(true);
+      return;
+    }
+    closeCreateModal();
   };
 
   const isCreateModalOpen = mode === 'create' && Boolean(selectedStudent || completedHandover);
@@ -166,23 +191,30 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || submitting) return;
       if (isCreateModalOpen) {
-        setSelectedStudent(null);
-        setCompletedHandover(null);
-        setEquipItems([]);
-        setModalErrorMsg('');
+        if (isCreateDirty && !confirmCloseCreate) {
+          setConfirmCloseCreate(true);
+        } else {
+          setSelectedStudent(null);
+          setCompletedHandover(null);
+          setEquipItems([]);
+          setGuardConfirmed(false);
+          setStudentConfirmationToken('');
+          setModalErrorMsg('');
+          setConfirmCloseCreate(false);
+        }
       } else {
         setViewingHandover(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCreateModalOpen, isHistoryModalOpen, submitting]);
+  }, [isCreateModalOpen, isHistoryModalOpen, submitting, isCreateDirty, confirmCloseCreate]);
 
   const handleSelectStudent = async (student: PendingCheckinStudent) => {
     if (student.canCheckin === false) {
       setErrorMsg(
         student.checkinBlockedReason ||
-          'Bảo vệ cần hoàn tất Check-out phòng cũ cho sinh viên trước khi lập đơn Check-in.'
+        'Bảo vệ cần hoàn tất Check-out phòng cũ cho sinh viên trước khi lập đơn Check-in.'
       );
       return;
     }
@@ -192,8 +224,10 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     setEquipItems([]);
     setStudentTitle('Sinh viên');
     setOtherItems('');
-    setHandoverConfirmed(false);
+    setGuardConfirmed(false);
+    setStudentConfirmationToken('');
     setModalErrorMsg('');
+    setConfirmCloseCreate(false);
     setSuccessMsg('');
     setLoadingEquip(true);
 
@@ -236,14 +270,25 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
     );
   };
 
+  const canCompleteCheckin =
+    Boolean(selectedStudent) &&
+    !submitting &&
+    !loadingEquip &&
+    guardConfirmed &&
+    Boolean(studentConfirmationToken);
+
   const handleCompleteCheckin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStudent) {
       setModalErrorMsg('Vui lòng chọn một sinh viên trong danh sách chờ nhận phòng.');
       return;
     }
-    if (!handoverConfirmed) {
-      setModalErrorMsg('Vui lòng tích xác nhận Bảo vệ và Sinh viên đã kiểm tra thực tế và đồng thuận biên bản bàn giao.');
+    if (!guardConfirmed) {
+      setModalErrorMsg('Vui lòng nhấn nút xác nhận của Bảo vệ trước khi hoàn tất biên bản Check-in.');
+      return;
+    }
+    if (!studentConfirmationToken) {
+      setModalErrorMsg('Vui lòng để Sinh viên nhập đúng mật khẩu để xác nhận trước khi hoàn tất biên bản Check-in.');
       return;
     }
 
@@ -258,6 +303,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         studentId: selectedStudent.studentId,
         roomId: selectedStudent.roomId,
         bedId: selectedStudent.bedId,
+        guardConfirmed,
+        studentConfirmationToken,
         studentTitle: studentTitle.trim() || 'Sinh viên',
         otherItems: otherItems.trim() || undefined,
         items: equipItems.map(i => ({
@@ -271,8 +318,8 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
       setSelectedStudent(null);
       setSuccessMsg(
         result.status === 'Draft'
-          ? `Đã lập biên bản cho SV ${result.studentName} (${result.studentCode}). Do có thiết bị hư hỏng/thiếu nên biên bản đã chuyển cho Ban Quản lý xử lý sự cố (Troubleshooting)!`
-          : `Đã hoàn tất Check-in & kích hoạt giường Occupied cho SV ${result.studentName} (${result.studentCode}). Biên bản đã được lưu và chuyển cho Ban Quản lý kiểm tra hồ sơ (Check record)!`
+          ? `Đã lập biên bản cho SV ${result.studentName} (${result.studentCode}). Do có thiết bị hư hỏng/thiếu nên biên bản đã chuyển Ban Quản lý xử lý sự cố!`
+          : `Đã hoàn tất nhận phòng & kích hoạt giường cho SV ${result.studentName} (${result.studentCode}). Biên bản đã được lưu và chuyển Ban Quản lý kiểm tra hồ sơ!`
       );
       // Cập nhật lại danh sách chờ
       const updatedPending = await checkinApi.getPendingStudents({
@@ -281,7 +328,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         search: searchKeyword.trim() || undefined,
       });
       setPendingStudents(updatedPending);
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setModalErrorMsg(err.message || 'Lỗi khi hoàn tất biên bản Check-in.');
     } finally {
@@ -307,7 +354,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
       setSuccessMsg(
         `Đã xác nhận hoàn tất Check-in (Confirm check-in -> Save record & Bed Occupied) cho sinh viên ${updated.studentName} (${updated.studentCode})! Biên bản đã chuyển cho Ban Quản lý kiểm tra (Check record).`
       );
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi xác nhận hoàn tất Check-in.');
     } finally {
@@ -317,42 +364,37 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
 
   // Render Readonly/Printable Paper View for a completed Handover
   const renderPrintablePaper = (handover: CheckinHandoverDetail) => {
-    const dt = new Date(handover.createdTime);
-    const day = String(dt.getDate()).padStart(2, '0');
-    const month = String(dt.getMonth() + 1).padStart(2, '0');
-    const year = dt.getFullYear();
-
     return (
-      <div className="fpt-handover-paper">
-        <div className="fpt-paper-top">
-          <div className="fpt-paper-top-left">
-            <div className="fpt-logo-text">FPT Education</div>
-            <div className="fpt-org-title">TỔ CHỨC GIÁO DỤC FPT</div>
+      <div className="UDM-handover-paper">
+        <div className="UDM-paper-top">
+          <div className="UDM-paper-top-left">
+            <div className="UDM-logo-text">UDM Education</div>
+            <div className="UDM-org-title">TỔ CHỨC GIÁO DỤC UDM</div>
           </div>
-          <div className="fpt-paper-top-right">
-            <div className="fpt-nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-            <div className="fpt-nation-sub">Độc lập - Tự do - Hạnh phúc</div>
+          <div className="UDM-paper-top-right">
+            <div className="UDM-nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+            <div className="UDM-nation-sub">Độc lập - Tự do - Hạnh phúc</div>
           </div>
         </div>
 
-        <div className="fpt-paper-banner">
+        <div className="UDM-paper-banner">
           BIÊN BẢN BÀN GIAO TÀI SẢN BLOCK: {handover.blockCode || handover.blockName} — PHÒNG {handover.roomNumber} (GIƯỜNG {handover.bedCode})
         </div>
 
-        <div className="fpt-paper-parties">
-          <div className="fpt-party-heading">1 - Bên bàn giao:</div>
+        <div className="UDM-paper-parties">
+          <div className="UDM-party-heading">1 - Bên bàn giao:</div>
           <div>Ông/Bà: <strong>{handover.guardName}</strong> ({handover.guardCode})</div>
           <div>Bộ phận: An ninh - Phòng Quản lý ký túc xá.</div>
 
-          <div className="fpt-party-heading" style={{ marginTop: 6 }}>2 – Bên nhận bàn giao:</div>
+          <div className="UDM-party-heading" style={{ marginTop: 6 }}>2 – Bên nhận bàn giao:</div>
           <div>Anh/Chị: <strong>{handover.studentName}</strong></div>
           <div>MSSV(CBGV): <strong>{handover.studentCode}</strong></div>
           <div>Chức danh: <strong>{handover.studentTitle}</strong> (Phòng {handover.roomNumber} - Giường {handover.bedCode})</div>
 
-          <div className="fpt-party-heading" style={{ marginTop: 6 }}>3 – Loại thiết bị bàn giao:</div>
+          <div className="UDM-party-heading" style={{ marginTop: 6 }}>3 – Loại thiết bị bàn giao:</div>
         </div>
 
-        <table className="fpt-equip-table">
+        <table className="UDM-equip-table">
           <thead>
             <tr>
               <th style={{ width: 44 }}>TT</th>
@@ -402,36 +444,25 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
             </tr>
           </tbody>
         </table>
-
-        <div className="fpt-paper-footer">
-          <div className="fpt-date-line">
-            Hòa Lạc, ngày {day} tháng {month} năm {year}
-          </div>
-          <div className="fpt-signatures-grid">
-            <div>
-              <div>Người nhận bàn giao</div>
-              <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}></div>
-              <div className="fpt-sig-name">{handover.studentName}</div>
-            </div>
-            <div>
-              <div>Người bàn giao</div>
-              <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}></div>
-              <div className="fpt-sig-name">{handover.guardName}</div>
-            </div>
-          </div>
-        </div>
       </div>
     );
   };
 
-  const now = new Date();
   const safePendingPage = Math.min(currentPage, Math.max(1, Math.ceil(pendingStudents.length / PAGE_SIZE)));
   const pagedPendingStudents = pendingStudents.slice(
     (safePendingPage - 1) * PAGE_SIZE,
     safePendingPage * PAGE_SIZE
   );
-  const safeHistoryPage = Math.min(currentPage, Math.max(1, Math.ceil(historyList.length / PAGE_SIZE)));
-  const pagedHistoryList = historyList.slice(
+  const pendingConfirmCount = historyList.filter(
+    h => h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance'
+  ).length;
+  const displayedHistoryList = historyPendingOnly
+    ? historyList.filter(
+      h => h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance'
+    )
+    : historyList;
+  const safeHistoryPage = Math.min(currentPage, Math.max(1, Math.ceil(displayedHistoryList.length / PAGE_SIZE)));
+  const pagedHistoryList = displayedHistoryList.slice(
     (safeHistoryPage - 1) * PAGE_SIZE,
     safeHistoryPage * PAGE_SIZE
   );
@@ -453,17 +484,18 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
         </div>
       </div>
 
-      {errorMsg && <div className="violation-alert violation-alert-error no-print">{errorMsg}</div>}
+      {errorMsg && <div role="alert" className="violation-alert violation-alert-error no-print">{errorMsg}</div>}
       {!isCreateModalOpen && successMsg && (
-        <div className="violation-alert violation-alert-success no-print">{successMsg}</div>
+        <div role="status" className="violation-alert violation-alert-success no-print">{successMsg}</div>
       )}
 
       {/* Bộ lọc tìm kiếm */}
       <div className="checkin-filter-card no-print">
         <div className="checkin-filter-row">
           <div>
-            <label className="violation-label">Block</label>
+            <label htmlFor="checkin-filter-block" className="violation-label">Block</label>
             <select
+              id="checkin-filter-block"
               className="violation-select"
               value={selectedBlockId}
               onChange={e => setSelectedBlockId(e.target.value)}
@@ -478,8 +510,9 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
           </div>
 
           <div>
-            <label className="violation-label">Phòng</label>
+            <label htmlFor="checkin-filter-room" className="violation-label">Phòng</label>
             <select
+              id="checkin-filter-room"
               className="violation-select"
               value={selectedRoomId}
               onChange={e => setSelectedRoomId(e.target.value)}
@@ -495,8 +528,9 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
           </div>
 
           <div>
-            <label className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
+            <label htmlFor="checkin-filter-keyword" className="violation-label">Tìm theo MSSV, Họ tên hoặc Số phòng</label>
             <input
+              id="checkin-filter-keyword"
               type="text"
               className="violation-input"
               placeholder="VD: SE170002, Hoàng Nữ Sinh, 202..."
@@ -511,23 +545,39 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
             />
           </div>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => {
-              setCurrentPage(1);
-              void loadData(true);
-            }}
-          >
-            {loading ? 'Đang tải...' : 'Tìm kiếm'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setCurrentPage(1);
+                void loadData(true);
+              }}
+            >
+              {loading ? 'Đang tải...' : 'Tìm kiếm'}
+            </button>
+            {(selectedBlockId || selectedRoomId || searchKeyword.trim()) && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setSelectedBlockId('');
+                  setSelectedRoomId('');
+                  setSearchKeyword('');
+                  setCurrentPage(1);
+                }}
+              >
+                Đặt lại lọc
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Danh sách sinh viên chờ Check-in (chế độ Create) */}
         {mode === 'create' && (
           <div style={{ marginTop: 16 }}>
             <div className="violation-label">
-              Danh sách sinh viên có đơn Đặt phòng (Booking/Residency) chờ nhận phòng ({pendingStudents.length})
+              Danh sách sinh viên có đơn đặt phòng chờ nhận phòng ({pendingStudents.length})
             </div>
             <div className="checkin-pending-table-wrap">
               <table className="checkin-pending-table">
@@ -542,7 +592,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                   </tr>
                 </thead>
                 <tbody>
-                  {pendingStudents.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', color: '#64748b', padding: '18px' }}>
+                        Đang tải danh sách sinh viên chờ Check-in...
+                      </td>
+                    </tr>
+                  ) : pendingStudents.length === 0 ? (
                     <tr>
                       <td colSpan={6} style={{ textAlign: 'center', color: '#64748b', padding: '18px' }}>
                         Không có sinh viên nào đang chờ Check-in theo bộ lọc hiện tại.
@@ -557,8 +613,15 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         <tr
                           key={`${st.studentId}-${st.bedId}`}
                           className={isSelected ? 'selected-row' : ''}
+                          tabIndex={isBlocked ? undefined : 0}
                           onClick={() => {
                             if (!isBlocked) {
+                              void handleSelectStudent(st);
+                            }
+                          }}
+                          onKeyDown={e => {
+                            if (!isBlocked && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault();
                               void handleSelectStudent(st);
                             }
                           }}
@@ -643,11 +706,17 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
 
       {/* POP-UP CHẾ ĐỘ 1: LẬP / XEM BIÊN BẢN CHECK-IN */}
       {isCreateModalOpen && (
-        <div className="checkin-modal-overlay" onClick={closeCreateModal}>
+        <div
+          className="checkin-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkin-create-modal-title"
+          onClick={requestCloseCreateModal}
+        >
           <div className="checkin-modal-content" onClick={e => e.stopPropagation()}>
             <div className="checkin-modal-header no-print">
               <div>
-                <h2 className="checkin-modal-title">
+                <h2 id="checkin-create-modal-title" className="checkin-modal-title">
                   {completedHandover
                     ? `Biên bản bàn giao tài sản #BB-${String(completedHandover.id).padStart(4, '0')}`
                     : 'Lập Biên bản bàn giao tài sản'}
@@ -663,7 +732,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
               <button
                 type="button"
                 className="checkin-modal-close"
-                onClick={closeCreateModal}
+                onClick={requestCloseCreateModal}
                 disabled={submitting}
                 aria-label="Đóng"
               >
@@ -702,34 +771,34 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
               <form className="checkin-modal-form" onSubmit={handleCompleteCheckin}>
                 <div className="checkin-modal-body">
                   {modalErrorMsg && <div className="violation-alert violation-alert-error no-print">{modalErrorMsg}</div>}
-                  <div className="fpt-handover-paper">
+                  <div className="UDM-handover-paper">
                     {/* Quốc hiệu & Logo */}
-                    <div className="fpt-paper-top">
-                      <div className="fpt-paper-top-left">
-                        <div className="fpt-logo-text">FPT Education</div>
-                        <div className="fpt-org-title">TỔ CHỨC GIÁO DỤC FPT</div>
+                    <div className="UDM-paper-top">
+                      <div className="UDM-paper-top-left">
+                        <div className="UDM-logo-text">UDM Education</div>
+                        <div className="UDM-org-title">TỔ CHỨC GIÁO DỤC UDM</div>
                       </div>
-                      <div className="fpt-paper-top-right">
-                        <div className="fpt-nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                        <div className="fpt-nation-sub">Độc lập - Tự do - Hạnh phúc</div>
+                      <div className="UDM-paper-top-right">
+                        <div className="UDM-nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                        <div className="UDM-nation-sub">Độc lập - Tự do - Hạnh phúc</div>
                       </div>
                     </div>
 
                     {/* Tiêu đề biên bản */}
-                    <div className="fpt-paper-banner">
+                    <div className="UDM-paper-banner">
                       BIÊN BẢN BÀN GIAO TÀI SẢN BLOCK: {selectedStudent.blockCode || selectedStudent.blockName} — PHÒNG{' '}
                       {selectedStudent.roomNumber} (GIƯỜNG {selectedStudent.bedCode})
                     </div>
 
                     {/* Mục 1 & Mục 2 */}
-                    <div className="fpt-paper-parties">
-                      <div className="fpt-party-heading">1 - Bên bàn giao:</div>
+                    <div className="UDM-paper-parties">
+                      <div className="UDM-party-heading">1 - Bên bàn giao:</div>
                       <div>
                         Ông/Bà: <strong>{currentUser?.fullName || 'Cán bộ Bảo vệ'}</strong> ({currentUser?.code || 'GRD01'})
                       </div>
                       <div>Bộ phận: An ninh - Phòng Quản lý ký túc xá.</div>
 
-                      <div className="fpt-party-heading" style={{ marginTop: 8 }}>
+                      <div className="UDM-party-heading" style={{ marginTop: 8 }}>
                         2 – Bên nhận bàn giao:
                       </div>
                       <div>
@@ -738,11 +807,12 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       <div>
                         MSSV(CBGV): <strong>{selectedStudent.studentCode}</strong>
                       </div>
-                      <div className="fpt-party-line">
+                      <div className="UDM-party-line">
                         <span>Chức danh:</span>
                         <input
+                          id="checkin-student-title"
                           type="text"
-                          className="fpt-inline-input"
+                          className="UDM-inline-input"
                           value={studentTitle}
                           onChange={e => setStudentTitle(e.target.value)}
                           placeholder="Sinh viên"
@@ -752,13 +822,13 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         </span>
                       </div>
 
-                      <div className="fpt-party-heading" style={{ marginTop: 8 }}>
+                      <div className="UDM-party-heading" style={{ marginTop: 8 }}>
                         3 – Loại thiết bị bàn giao:
                       </div>
                     </div>
 
                     {/* Bảng thiết bị lấy động từ bảng Equipments của phòng */}
-                    <table className="fpt-equip-table">
+                    <table className="UDM-equip-table">
                       <thead>
                         <tr>
                           <th style={{ width: 44 }}>TT</th>
@@ -795,7 +865,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                               <td style={{ textAlign: 'center', fontWeight: 600 }}>01</td>
                               <td>
                                 <select
-                                  className="fpt-equip-select"
+                                  className="UDM-equip-select"
                                   value={item.itemCondition}
                                   onChange={e =>
                                     handleConditionChange(
@@ -813,7 +883,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                               <td>
                                 <input
                                   type="text"
-                                  className="fpt-equip-note-input"
+                                  className="UDM-equip-note-input"
                                   value={item.handoverNote}
                                   onChange={e => handleNoteChange(item.equipmentId, e.target.value)}
                                   placeholder="Mô tả tình trạng nếu có..."
@@ -828,10 +898,11 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         <tr>
                           <td style={{ textAlign: 'center' }}>{equipItems.length + 1}</td>
                           <td colSpan={4}>
-                            <div style={{ fontWeight: 700, marginBottom: 4 }}>Vật dụng khác:</div>
+                            <label htmlFor="checkin-other-items" style={{ display: 'block', fontWeight: 700, marginBottom: 4 }}>Vật dụng khác:</label>
                             <input
+                              id="checkin-other-items"
                               type="text"
-                              className="fpt-equip-note-input"
+                              className="UDM-equip-note-input"
                               placeholder="Nhập các vật dụng bàn giao thêm (nếu có)..."
                               value={otherItems}
                               onChange={e => setOtherItems(e.target.value)}
@@ -840,73 +911,98 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         </tr>
                       </tbody>
                     </table>
-
-                    {/* Chân trang chữ ký */}
-                    <div className="fpt-paper-footer">
-                      <div className="fpt-date-line">
-                        Hòa Lạc, ngày {String(now.getDate()).padStart(2, '0')} tháng{' '}
-                        {String(now.getMonth() + 1).padStart(2, '0')} năm {now.getFullYear()}
-                      </div>
-                      <div className="fpt-signatures-grid">
-                        <div>
-                          <div>Người nhận bàn giao</div>
-                          <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
-                            (Ký và ghi rõ họ tên)
-                          </div>
-                          <div className="fpt-sig-name">{selectedStudent.studentName}</div>
-                        </div>
-                        <div>
-                          <div>Người bàn giao</div>
-                          <div style={{ fontWeight: 400, fontSize: 12, fontStyle: 'italic' }}>
-                            (Ký và ghi rõ họ tên)
-                          </div>
-                          <div className="fpt-sig-name">{currentUser?.fullName || 'Cán bộ Bảo vệ'}</div>
-                        </div>
-                      </div>
-                    </div>
                   </div>
 
-                  {/* Tích xác nhận đồng thuận bàn giao (không in ra giấy A4) */}
+                  {/* Xác nhận 2 bên: Bảo vệ + Sinh viên nhập mật khẩu (không in ra giấy A4) */}
                   <div
                     className="no-print"
                     style={{
                       marginTop: 14,
                       padding: '12px 14px',
                       borderRadius: 8,
-                      backgroundColor: handoverConfirmed ? '#ECFDF5' : '#FFFBEB',
-                      border: `1px solid ${handoverConfirmed ? '#A7F3D0' : '#FDE68A'}`,
+                      backgroundColor: guardConfirmed && studentConfirmationToken ? '#ECFDF5' : '#FFFBEB',
+                      border: `1px solid ${guardConfirmed && studentConfirmationToken ? '#A7F3D0' : '#FDE68A'}`,
                     }}
                   >
-                    <label
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 10,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: handoverConfirmed ? '#065F46' : '#92400E',
-                        cursor: 'pointer',
-                        lineHeight: 1.5,
+                    <InspectionConfirmationPanel
+                      studentName={selectedStudent.studentName}
+                      studentCode={selectedStudent.studentCode}
+                      guardConfirmed={guardConfirmed}
+                      onToggleGuardConfirmed={() => {
+                        setGuardConfirmed(prev => !prev);
+                        setModalErrorMsg('');
                       }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={handoverConfirmed}
-                        onChange={e => {
-                          setHandoverConfirmed(e.target.checked);
-                          if (e.target.checked) setModalErrorMsg('');
-                        }}
-                        style={{ marginTop: 3, width: 16, height: 16, cursor: 'pointer', accentColor: '#047857' }}
-                      />
-                      <span>
-                        Xác nhận Bảo vệ và Sinh viên đã cùng kiểm tra thực tế tài sản/thiết bị tại phòng và đồng thuận với nội dung biên bản bàn giao (Bắt buộc).
-                      </span>
-                    </label>
+                      studentConfirmationToken={studentConfirmationToken}
+                      onVerifyStudentPassword={async pwd => {
+                        const res = await checkinApi.verifyStudentCheckinConfirmation({
+                          studentId: selectedStudent.studentId,
+                          residencyId: selectedStudent.residencyId,
+                          bookingRequestId: selectedStudent.bookingRequestId,
+                          password: pwd,
+                        });
+                        return res.confirmationToken;
+                      }}
+                      onStudentVerified={token => {
+                        setStudentConfirmationToken(token);
+                        setModalErrorMsg('');
+                      }}
+                      studentRequired={true}
+                      resetKey={`${selectedStudent.studentId}-${selectedStudent.residencyId ?? selectedStudent.bookingRequestId ?? ''}`}
+                    />
                   </div>
                 </div>
 
+                {confirmCloseCreate && (
+                  <div
+                    role="alert"
+                    className="no-print"
+                    style={{
+                      margin: '0 24px 12px',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      backgroundColor: '#FFFBEB',
+                      border: '1px solid #FCD34D',
+                      color: '#92400E',
+                      fontSize: 13,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span>Bạn có thay đổi chưa lưu trong biên bản bàn giao. Đóng ngay sẽ làm mất dữ liệu đã nhập.</span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => setConfirmCloseCreate(false)}
+                        style={{ padding: '5px 12px', fontSize: 12 }}
+                      >
+                        Tiếp tục nhập
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeCreateModal}
+                        style={{
+                          padding: '5px 12px',
+                          borderRadius: 6,
+                          border: 'none',
+                          backgroundColor: '#B91C1C',
+                          color: '#FFFFFF',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Bỏ thay đổi &amp; Đóng
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="checkin-modal-footer no-print">
-                  <button type="button" className="btn-secondary" onClick={closeCreateModal} disabled={submitting}>
+                  <button type="button" className="btn-secondary" onClick={requestCloseCreateModal} disabled={submitting}>
                     Đóng
                   </button>
                   <button
@@ -920,8 +1016,19 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                   <button
                     type="submit"
                     className="btn-submit"
-                    disabled={submitting || loadingEquip || !handoverConfirmed}
-                    title={!handoverConfirmed ? 'Vui lòng tích xác nhận biên bản trước khi hoàn tất' : undefined}
+                    disabled={!canCompleteCheckin}
+                    title={
+                      !canCompleteCheckin
+                        ? 'Cần hoàn tất xác nhận của Bảo vệ và Sinh viên (nhập mật khẩu) trước khi hoàn tất'
+                        : undefined
+                    }
+                    style={{
+                      backgroundColor: canCompleteCheckin ? '#047857' : '#334155',
+                      color: canCompleteCheckin ? '#FFFFFF' : '#CBD5E1',
+                      opacity: canCompleteCheckin ? 1 : 0.65,
+                      cursor: canCompleteCheckin ? 'pointer' : 'not-allowed',
+                      transition: 'background-color 0.15s ease, opacity 0.15s ease',
+                    }}
                   >
                     {submitting
                       ? 'Đang xử lý...'
@@ -940,8 +1047,51 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
       {mode === 'history' && (
         <div>
           <div className="checkin-filter-card no-print">
-            <div className="violation-label" style={{ marginBottom: 10 }}>
-              Danh sách biên bản bàn giao Check-in đã hoàn tất ({historyList.length})
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+                marginBottom: 10,
+              }}
+            >
+              <div className="violation-label" style={{ margin: 0 }}>
+                Danh sách biên bản bàn giao Check-in ({displayedHistoryList.length})
+              </div>
+              {pendingConfirmCount > 0 && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryPendingOnly(false);
+                      setCurrentPage(1);
+                    }}
+                    className={!historyPendingOnly ? 'btn-submit' : 'btn-secondary'}
+                    style={{ padding: '5px 12px', fontSize: 12 }}
+                  >
+                    Tất cả ({historyList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryPendingOnly(true);
+                      setCurrentPage(1);
+                    }}
+                    className={historyPendingOnly ? 'btn-submit' : 'btn-secondary'}
+                    style={{
+                      padding: '5px 12px',
+                      fontSize: 12,
+                      ...(historyPendingOnly
+                        ? {}
+                        : { borderColor: '#4338CA', color: '#3730A3', backgroundColor: '#EEF2FF' }),
+                    }}
+                  >
+                    Chờ Bảo vệ xác nhận ({pendingConfirmCount})
+                  </button>
+                </div>
+              )}
             </div>
             <div className="checkin-pending-table-wrap">
               <table className="checkin-pending-table">
@@ -958,10 +1108,18 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                   </tr>
                 </thead>
                 <tbody>
-                  {historyList.length === 0 ? (
+                  {loading ? (
                     <tr>
                       <td colSpan={8} style={{ textAlign: 'center', color: '#64748b', padding: '18px' }}>
-                        Chưa có biên bản bàn giao Check-in nào.
+                        Đang tải lịch sử biên bản Check-in...
+                      </td>
+                    </tr>
+                  ) : displayedHistoryList.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ textAlign: 'center', color: '#64748b', padding: '18px' }}>
+                        {historyPendingOnly
+                          ? 'Không có biên bản nào đang chờ Bảo vệ xác nhận.'
+                          : 'Chưa có biên bản bàn giao Check-in nào.'}
                       </td>
                     </tr>
                   ) : (
@@ -969,7 +1127,14 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                       <tr
                         key={h.id}
                         className={viewingHandover?.id === h.id ? 'selected-row' : ''}
+                        tabIndex={0}
                         onClick={() => setViewingHandover(h)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setViewingHandover(h);
+                          }
+                        }}
                         style={{ cursor: 'pointer' }}
                       >
                         <td style={{ fontWeight: 700 }}>#BB-{String(h.id).padStart(4, '0')}</td>
@@ -982,49 +1147,51 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                         <td>{new Date(h.createdTime).toLocaleString('vi-VN')}</td>
                         <td>
                           {h.workflowStage === 'PendingManagerTroubleshooting' || h.status === 'Draft' ? (
-                            <span className="checkin-status-badge" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>
-                              🔧 Chờ Quản lý Troubleshooting
+                            <span className="checkin-status-badge" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>
+                              Chờ BQL xử lý sự cố
                             </span>
                           ) : h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance' ? (
-                            <span className="checkin-status-badge" style={{ backgroundColor: '#E0E7FF', color: '#4338CA' }}>
-                              🛡️ QL đã xử lý - Chờ Bảo vệ Confirm Check-in
+                            <span className="checkin-status-badge" style={{ backgroundColor: '#E0E7FF', color: '#3730A3' }}>
+                              BQL đã xử lý — Chờ Bảo vệ xác nhận
                             </span>
                           ) : h.workflowStage === 'PendingManagerCheckRecord' ? (
                             <span className="checkin-status-badge completed">
-                              ✓ Bed Occupied - Chờ QL Check record
+                              Đã nhận phòng — Chờ BQL duyệt hồ sơ
                             </span>
                           ) : (
                             <span className="checkin-status-badge completed">
-                              ✓ Hoàn tất (QL đã Check record)
+                              Hoàn tất
                             </span>
                           )}
                         </td>
-                        <td style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                          {(h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance') && (
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                            {(h.workflowStage === 'PendingGuardConfirm' || h.status === 'Pending Acceptance') && (
+                              <button
+                                type="button"
+                                className="btn-submit"
+                                style={{ padding: '5px 12px', fontSize: 12 }}
+                                disabled={confirmingId === h.id}
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleGuardConfirmCheckin(h.id);
+                                }}
+                              >
+                                {confirmingId === h.id ? 'Đang chốt...' : 'Xác nhận hoàn tất'}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="btn-submit"
+                              className="btn-secondary"
                               style={{ padding: '5px 12px', fontSize: 12 }}
-                              disabled={confirmingId === h.id}
                               onClick={e => {
                                 e.stopPropagation();
-                                handleGuardConfirmCheckin(h.id);
+                                setViewingHandover(h);
                               }}
                             >
-                              {confirmingId === h.id ? 'Đang chốt...' : '✓ Confirm Check-in'}
+                              Xem / In biên bản
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ padding: '5px 12px', fontSize: 12 }}
-                            onClick={e => {
-                              e.stopPropagation();
-                              setViewingHandover(h);
-                            }}
-                          >
-                            Xem / In biên bản
-                          </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1034,7 +1201,7 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
             </div>
             <Pagination
               currentPage={safeHistoryPage}
-              totalItems={historyList.length}
+              totalItems={displayedHistoryList.length}
               pageSize={PAGE_SIZE}
               onPageChange={setCurrentPage}
               itemName="biên bản"
@@ -1042,11 +1209,17 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
           </div>
 
           {viewingHandover && (
-            <div className="checkin-modal-overlay" onClick={() => setViewingHandover(null)}>
+            <div
+              className="checkin-modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="checkin-history-modal-title"
+              onClick={() => setViewingHandover(null)}
+            >
               <div className="checkin-modal-content" onClick={e => e.stopPropagation()}>
                 <div className="checkin-modal-header no-print">
                   <div>
-                    <h2 className="checkin-modal-title">
+                    <h2 id="checkin-history-modal-title" className="checkin-modal-title">
                       Biên bản bàn giao #BB-{String(viewingHandover.id).padStart(4, '0')}
                     </h2>
                     <p className="checkin-modal-subtitle">
@@ -1071,16 +1244,16 @@ export const GuardCheckinPage: React.FC<GuardCheckinPageProps> = ({ mode, onNavi
                   </button>
                   {(viewingHandover.workflowStage === 'PendingGuardConfirm' ||
                     viewingHandover.status === 'Pending Acceptance') && (
-                    <button
-                      type="button"
-                      className="btn-submit"
-                      style={{ backgroundColor: '#16A34A' }}
-                      disabled={confirmingId === viewingHandover.id}
-                      onClick={() => handleGuardConfirmCheckin(viewingHandover.id)}
-                    >
-                      {confirmingId === viewingHandover.id ? 'Đang xác nhận...' : '✓ Confirm Check-in (Save record & Bed Occupied)'}
-                    </button>
-                  )}
+                      <button
+                        type="button"
+                        className="btn-submit"
+                        style={{ backgroundColor: '#16A34A' }}
+                        disabled={confirmingId === viewingHandover.id}
+                        onClick={() => handleGuardConfirmCheckin(viewingHandover.id)}
+                      >
+                        {confirmingId === viewingHandover.id ? 'Đang xác nhận...' : '✓ Confirm Check-in (Save record & Bed Occupied)'}
+                      </button>
+                    )}
                   <button type="button" className="btn-submit" onClick={() => window.print()}>
                     In biên bản bàn giao (A4)
                   </button>

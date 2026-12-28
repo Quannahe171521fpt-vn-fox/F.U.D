@@ -7,9 +7,9 @@ export const DormInfoSection: React.FC = () => {
       {/* Section Header */}
       <div className="section-header">
         <span className="section-kicker">Tổng quan ký túc xá</span>
-        <h2 className="section-title">Ngôi nhà thứ hai của sinh viên FPT</h2>
+        <h2 className="section-title">Ngôi nhà thứ hai của sinh viên UDM</h2>
         <p className="section-description">
-          Ký túc xá Đại học FPT được thiết kế hiện đại, quy hoạch đồng bộ trong khuôn viên xanh
+          Ký túc xá Đại học UDM được thiết kế hiện đại, quy hoạch đồng bộ trong khuôn viên xanh
           với hồ sen sinh thái, đem đến môi trường học tập, sinh hoạt tiện nghi và an toàn bậc nhất.
         </p>
       </div>

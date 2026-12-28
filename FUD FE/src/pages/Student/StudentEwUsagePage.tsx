@@ -87,9 +87,9 @@ export const StudentEwUsagePage: React.FC = () => {
       {/* ── Tiêu đề trang ─────────────────────────────────── */}
       <div style={{ marginBottom: '24px' }}>
         <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span></span> Theo Dõi Điện – Nước & Định Mức
+          Theo Dõi Điện – Nước &amp; Định Mức
         </h1>
-        <p style={{ margin: '6px 0 0', color: '#64748B', fontSize: '14px' }}>
+        <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '14px' }}>
           Tra cứu chỉ số tiêu thụ, đối chiếu định mức cá nhân và phí phụ trội được chia đều cho các thành viên đã nhận phòng.
         </p>
       </div>
@@ -140,10 +140,19 @@ export const StudentEwUsagePage: React.FC = () => {
         </div>
 
         <button
+          type="button"
           onClick={() => {
             if (selectedTermId) {
               setLoading(true);
-              ewApi.getMyUsage(selectedTermId).then(setReport).finally(() => setLoading(false));
+              setError(null);
+              ewApi
+                .getMyUsage(selectedTermId)
+                .then(setReport)
+                .catch((err: unknown) => {
+                  console.error('Lỗi khi làm mới dữ liệu điện nước:', err);
+                  setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu điện nước của học kỳ');
+                })
+                .finally(() => setLoading(false));
             }
           }}
           disabled={loading}
@@ -168,7 +177,7 @@ export const StudentEwUsagePage: React.FC = () => {
       {/* ── Loading & Error states ──────────────────────────── */}
       {loading && (
         <div style={{ textAlign: 'center', padding: '60px 0', color: '#64748B' }}>
-          <div style={{ fontSize: '32px', marginBottom: '12px', animation: 'spin 1s linear infinite' }}>⏳</div>
+          <div style={{ fontSize: '32px', marginBottom: '12px', animation: 'spin 1s linear infinite' }}></div>
           <div style={{ fontSize: '15px', fontWeight: 600 }}>Đang tải dữ liệu điện nước của bạn...</div>
         </div>
       )}
@@ -184,11 +193,58 @@ export const StudentEwUsagePage: React.FC = () => {
             marginBottom: '24px',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
             gap: '12px',
+            flexWrap: 'wrap',
           }}
         >
-          <span style={{ fontSize: '20px' }}>⚠️</span>
           <div style={{ fontSize: '14px' }}>{error}</div>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              if (selectedTermId) {
+                ewApi
+                  .getMyUsage(selectedTermId)
+                  .then(setReport)
+                  .catch((err: unknown) => {
+                    console.error('Lỗi khi tải lại dữ liệu điện nước:', err);
+                    setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu điện nước của học kỳ');
+                  })
+                  .finally(() => setLoading(false));
+              } else {
+                ewApi
+                  .getMyTerms()
+                  .then((data) => {
+                    setTerms(data);
+                    if (data.length > 0) {
+                      const current = data.find((t) => t.isCurrent) || data[0];
+                      setSelectedTermId(current.termId);
+                    } else {
+                      setLoading(false);
+                    }
+                  })
+                  .catch((err: unknown) => {
+                    console.error('Lỗi khi tải lại danh sách học kỳ:', err);
+                    setError(err instanceof Error ? err.message : 'Không thể tải danh sách học kỳ lưu trú');
+                    setLoading(false);
+                  });
+              }
+            }}
+            style={{
+              padding: '6px 12px',
+              backgroundColor: '#FFFFFF',
+              color: '#991B1B',
+              border: '1px solid #FCA5A5',
+              borderRadius: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
@@ -203,7 +259,7 @@ export const StudentEwUsagePage: React.FC = () => {
             color: '#64748B',
           }}
         >
-          <span style={{ fontSize: '48px', display: 'block', marginBottom: '16px' }}>📋</span>
+          <span style={{ fontSize: '48px', display: 'block', marginBottom: '16px' }}></span>
           <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#1E293B', marginBottom: '8px' }}>
             Chưa có dữ liệu điện nước trong kỳ này
           </h3>
@@ -220,12 +276,12 @@ export const StudentEwUsagePage: React.FC = () => {
           {report.isCheckedOut && (
             <div
               style={{
-                backgroundColor: '#FFF7ED',
-                border: '1.5px solid #FDBA74',
+                backgroundColor: '#F0F9FF',
+                border: '1.5px solid #7DD3FC',
                 borderRadius: '12px',
                 padding: '14px 18px',
                 marginBottom: '20px',
-                color: '#9A3412',
+                color: '#0369A1',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -255,7 +311,7 @@ export const StudentEwUsagePage: React.FC = () => {
                   }
                   style={{
                     padding: '9px 16px',
-                    backgroundColor: '#C2410C',
+                    backgroundColor: '#0369A1',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '8px',
@@ -300,8 +356,8 @@ export const StudentEwUsagePage: React.FC = () => {
                     style={{
                       padding: '2px 8px',
                       borderRadius: '9999px',
-                      backgroundColor: '#FED7AA',
-                      color: '#9A3412',
+                      backgroundColor: '#E0F2FE',
+                      color: '#0369A1',
                       fontSize: '11px',
                       fontWeight: 700,
                     }}
@@ -334,7 +390,7 @@ export const StudentEwUsagePage: React.FC = () => {
                 {report.roommates && report.roommates.length > 0 ? (
                   <span>Danh sách: {report.roommates.join(', ')}</span>
                 ) : (
-                  <span>Tiêu thụ từng chặng được chia theo số ngày ở thực tế (person-days) của các thành viên trong phòng.</span>
+                  <span>Tiêu thụ từng chặng được chia theo tổng số ngày ở thực tế của các thành viên trong phòng.</span>
                 )}
               </div>
             </div>
@@ -352,8 +408,8 @@ export const StudentEwUsagePage: React.FC = () => {
                 Định mức miễn phí cá nhân (Gộp kỳ)
               </div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <div> Điện: <span style={{ color: '#D97706' }}>50 kWh / tháng</span> (200 kWh / kỳ 4 tháng)</div>
-                <div> Nước: <span style={{ color: '#0284C7' }}>3 m³ / tháng</span> (12 m³ / kỳ 4 tháng)</div>
+                <div> Điện: <span style={{ color: '#0369A1' }}>50 kWh / tháng</span> (200 kWh / kỳ 4 tháng)</div>
+                <div> Nước: <span style={{ color: '#0369A1' }}>3 m³ / tháng</span> (12 m³ / kỳ 4 tháng)</div>
               </div>
             </div>
           </div>
@@ -385,7 +441,7 @@ export const StudentEwUsagePage: React.FC = () => {
                 <tbody>
                   {groupedByMonth.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ padding: '36px', color: '#94A3B8' }}>
+                      <td colSpan={7} style={{ padding: '36px', color: '#475569' }}>
                         Chưa có chỉ số nào được ghi nhận cho phòng trong học kỳ này.
                       </td>
                     </tr>
@@ -461,7 +517,7 @@ export const StudentEwUsagePage: React.FC = () => {
                                   alignItems: 'center',
                                   gap: '4px',
                                   fontWeight: 600,
-                                  color: isElec ? '#D97706' : '#0284C7',
+                                  color: '#0369A1',
                                 }}
                               >
                                 {isElec ? 'Điện' : 'Nước'}
@@ -529,7 +585,7 @@ export const StudentEwUsagePage: React.FC = () => {
                           style={{
                             padding: '14px 14px',
                             fontSize: '14.5px',
-                            color: report.totalElectricOverUsage > 0 ? '#DC2626' : '#16A34A',
+                            color: report.totalElectricOverUsage > 0 ? '#B91C1C' : '#15803D',
                           }}
                         >
                           {report.totalElectricOverUsage > 0
@@ -559,7 +615,7 @@ export const StudentEwUsagePage: React.FC = () => {
                           style={{
                             padding: '14px 14px',
                             fontSize: '14.5px',
-                            color: report.totalWaterOverUsage > 0 ? '#DC2626' : '#16A34A',
+                            color: report.totalWaterOverUsage > 0 ? '#B91C1C' : '#15803D',
                           }}
                         >
                           {report.totalWaterOverUsage > 0
@@ -600,7 +656,7 @@ export const StudentEwUsagePage: React.FC = () => {
                   }
                   style={{
                     padding: '8px 16px',
-                    backgroundColor: '#EA580C',
+                    backgroundColor: '#0369A1',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '8px',
@@ -624,7 +680,7 @@ export const StudentEwUsagePage: React.FC = () => {
                   style={{
                     fontWeight: 800,
                     fontSize: '18px',
-                    color: report.electricOverUsagePayment > 0 ? '#DC2626' : '#16A34A',
+                    color: report.electricOverUsagePayment > 0 ? '#B91C1C' : '#15803D',
                   }}
                 >
                   {report.electricOverUsagePayment.toLocaleString('vi-VN')} VNĐ
@@ -640,7 +696,7 @@ export const StudentEwUsagePage: React.FC = () => {
                   style={{
                     fontWeight: 800,
                     fontSize: '18px',
-                    color: report.waterOverUsagePayment > 0 ? '#DC2626' : '#16A34A',
+                    color: report.waterOverUsagePayment > 0 ? '#B91C1C' : '#15803D',
                   }}
                 >
                   {report.waterOverUsagePayment.toLocaleString('vi-VN')} VNĐ
@@ -662,7 +718,7 @@ export const StudentEwUsagePage: React.FC = () => {
                 <span style={{ fontWeight: 700, color: '#0F172A' }}>
                   Tổng phí phụ trội vượt định mức cả kỳ:
                 </span>
-                <span style={{ fontWeight: 800, fontSize: '18px', color: grossSurcharge > 0 ? '#DC2626' : '#16A34A' }}>
+                <span style={{ fontWeight: 800, fontSize: '18px', color: grossSurcharge > 0 ? '#B91C1C' : '#15803D' }}>
                   {grossSurcharge.toLocaleString('vi-VN')} VNĐ
                 </span>
               </div>

@@ -168,7 +168,7 @@ export const equipmentApi = {
     });
     const json = await parseJsonSafe(res);
     if (!res.ok || !json.success) {
-      throw new Error(json.message || 'Lỗi khi thanh lý thiết bị');
+      throw new Error(json.message || 'Lỗi khi ẩn thiết bị');
     }
     return json;
   },
@@ -207,6 +207,17 @@ export const equipmentApi = {
     const res = await authFetch(`${BASE_URL}/facilities/equipment/locations`);
     const json = await parseJsonSafe(res);
     return json.data || [];
+  },
+
+  transfer: async (id: number, payload: { targetRoomId: number; targetBedId?: number | null; swapWithEquipmentId?: number | null }) => {
+    const res = await authFetch(`${BASE_URL}/facilities/equipment/${id}/transfer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Không thể chuyển thiết bị');
+    return json.data;
   },
 };
 
@@ -436,7 +447,6 @@ export interface ViolationItem {
   initialLevel?: string;
   finalLevel?: string;
   managerNote?: string;
-  requestDeadline?: string;
   status: string;
   recordedByName?: string;
   evaluatedByName?: string;
@@ -446,7 +456,6 @@ export interface ViolationItem {
   priorViolationsCount?: number;
   studentAccountStatus?: string;
   suspensionReason?: string;
-  linkedRequestId?: number;
 }
 
 // ── Violation API (UC19, UC20, UC21, UC22, UC23) ───────────────
@@ -1175,7 +1184,7 @@ export const bedApi = {
 };
 
 
-// ── Requests API (Booking, BedTransfer, Checkout, Complaint, Others) ───────────
+// ── Requests API (Booking, BedTransfer, Checkout, Others) ───────────
 export interface BedTransferHandoverItemDto {
   id: number;
   equipmentId: number;
@@ -1268,7 +1277,17 @@ export interface TransferInspectionTaskDto {
   meterReadings: BedTransferMeterReadingDto[];
 }
 
+export interface StudentInspectionConfirmationResponseDto {
+  verified: boolean;
+  confirmationToken: string;
+  expiresAtUtc: string;
+  studentName: string;
+  studentCode: string;
+}
+
 export interface SubmitTransferInspectionPayload {
+  guardConfirmed: boolean;
+  studentConfirmationToken?: string;
   currentElectricityReading: number;
   currentWaterReading: number;
   electricityEvidenceImageUrl?: string;
@@ -1438,6 +1457,8 @@ export interface CheckoutInspectionTaskDto {
 
 export interface SubmitCheckoutInspectionPayload {
   belongingsCleared: boolean;
+  guardConfirmed: boolean;
+  studentConfirmationToken?: string;
   witnessConfirmed?: boolean;
   currentElectricityReading: number;
   currentWaterReading: number;
@@ -1624,18 +1645,6 @@ export interface RequestItemDto {
   processedByName?: string;
   studentAccountStatus?: string;
   suspensionReason?: string;
-  complaint?: {
-    targetType: string;
-    violationId?: number;
-    violationCode?: string;
-    violationTypeName?: string;
-    initialLevel?: string;
-    finalLevel?: string;
-    violationStatus?: string;
-    content: string;
-    resolutionNote?: string;
-    evidences: string[];
-  };
   bedTransfer?: BedTransferDetailDto;
   checkout?: CheckoutDetailDto;
 }
@@ -1695,6 +1704,20 @@ export const requestApi = {
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json?.message || 'Không thể tải nhiệm vụ kiểm tra chuyển giường');
     return Array.isArray(json) ? json : json?.data || [];
+  },
+
+  verifyStudentInspectionConfirmation: async (
+    requestId: number,
+    password: string
+  ): Promise<StudentInspectionConfirmationResponseDto> => {
+    const res = await authFetch(`${BASE_URL}/requests/${requestId}/verify-student-confirmation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(json?.message || 'Xác thực mật khẩu sinh viên thất bại');
+    return json?.data || json;
   },
 
   submitTransferInspection: async (
@@ -1863,6 +1886,8 @@ export interface CreateCheckinHandoverPayload {
   studentId: number;
   roomId: number;
   bedId: number;
+  guardConfirmed: boolean;
+  studentConfirmationToken?: string;
   studentTitle?: string;
   otherItems?: string;
   items: CheckinItemInput[];
@@ -1935,6 +1960,24 @@ export const checkinApi = {
       throw new Error(json?.message || 'Không thể tải danh sách thiết bị của phòng');
     }
     return json?.data || [];
+  },
+
+  verifyStudentCheckinConfirmation: async (payload: {
+    studentId: number;
+    residencyId?: number;
+    bookingRequestId?: number;
+    password: string;
+  }): Promise<StudentInspectionConfirmationResponseDto> => {
+    const res = await authFetch(`${BASE_URL}/checkin/verify-student-confirmation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await parseJsonSafe(res);
+    if (!res.ok || (json && json.success === false)) {
+      throw new Error(json?.message || 'Xác thực mật khẩu sinh viên thất bại');
+    }
+    return json?.data || json;
   },
 
   completeCheckin: async (payload: CreateCheckinHandoverPayload): Promise<CheckinHandoverDetail> => {
@@ -3509,7 +3552,7 @@ export function navigateToStudentPayment(params?: PaymentNavigationParams): void
   const qs = search.toString();
   const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
   window.history.pushState({}, '', nextUrl);
-  window.dispatchEvent(new CustomEvent<PaymentNavigationParams>('fud:navigate-payment', { detail: params || {} }));
+  window.dispatchEvent(new CustomEvent<PaymentNavigationParams>('UDM:navigate-payment', { detail: params || {} }));
 }
 
 async function studentPaymentRequest<T>(url: string, init: RequestInit | undefined, defaultError: string): Promise<T> {

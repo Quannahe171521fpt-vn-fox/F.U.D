@@ -9,6 +9,7 @@ import {
 } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { usePopup } from '../../components/PopupDialog';
+import { DormRulesAndHelpModal } from '../../components/DormRulesAndHelpModal';
 import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
 import '../../styles/violation.css';
 
@@ -24,29 +25,39 @@ const REASON_HINTS: Record<string, string> = {
 const formatMoney = (amount: number, currency = 'VND') =>
   `${amount.toLocaleString('vi-VN')} ${currency === 'VND' ? 'đ' : currency}`;
 
+const STAY_STATUS_VI: Record<string, string> = {
+  Active: 'Đang lưu trú',
+  Reserved: 'Đã giữ chỗ',
+  CheckedOut: 'Đã trả phòng',
+  Cancelled: 'Đã hủy',
+  Pending: 'Chờ duyệt',
+  'Pending Payment': 'Chờ thanh toán',
+  Approved: 'Đã duyệt',
+};
+
 const card: React.CSSProperties = {
   backgroundColor: '#FFFFFF',
   borderRadius: '12px',
   border: '1px solid #E2E8F0',
   padding: '20px 24px',
   marginBottom: 16,
-  maxWidth: '760px',
+  boxSizing: 'border-box',
 };
 
 const cardTitle: React.CSSProperties = {
   fontSize: '12px',
   fontWeight: 700,
-  color: '#C2410C',
+  color: '#0369A1',
   textTransform: 'uppercase',
   marginBottom: 10,
 };
 
 const infoGrid: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: '6px 16px',
-  fontSize: '13px',
-  lineHeight: 1.8,
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+  gap: '8px 24px',
+  fontSize: '13.5px',
+  lineHeight: 1.75,
 };
 
 export const StudentKeepingPage: React.FC = () => {
@@ -55,6 +66,7 @@ export const StudentKeepingPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<KeepingRequestResult | null>(null);
 
@@ -132,13 +144,13 @@ export const StudentKeepingPage: React.FC = () => {
   const period = eligibility?.period;
 
   return (
-    <div style={{ padding: '24px 32px' }}>
+    <div style={{ padding: '24px 32px', maxWidth: '1040px', margin: '0 auto' }}>
       {popup}
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 6px', color: '#0F172A' }}>
           Giữ phòng học kỳ kế tiếp
         </h1>
-        <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
+        <p style={{ color: '#475569', fontSize: '13px', margin: 0 }}>
           Giữ lại giường đang ở cho học kỳ tiếp theo trong thời gian kỳ giữ phòng mở
         </p>
       </div>
@@ -146,11 +158,11 @@ export const StudentKeepingPage: React.FC = () => {
       {errorMsg && <div className="violation-alert violation-alert-error">{errorMsg}</div>}
 
       {result && (
-        <div className="violation-alert violation-alert-success" style={{ maxWidth: 760 }}>
+        <div className="violation-alert violation-alert-success">
           <div style={{ fontWeight: 700, marginBottom: 4 }}>
             {result.requiresPayment ? 'Đã tạo yêu cầu giữ phòng - Vui lòng thanh toán!' : 'Giữ phòng thành công!'}
           </div>
-          <div>Mã yêu cầu: #{result.requestId} · Trạng thái: {result.status}</div>
+          <div>Mã yêu cầu: #{result.requestId} · Trạng thái: {STAY_STATUS_VI[result.status] || result.status}</div>
           {result.bed && (
             <div>
               Giường: {result.bed.bedCode} – Phòng {result.bed.roomNumber}, {result.bed.blockName}, {result.bed.dormName}
@@ -204,7 +216,7 @@ export const StudentKeepingPage: React.FC = () => {
       )}
 
       {loading ? (
-        <div style={{ padding: 30, color: '#64748B' }}>Đang kiểm tra điều kiện giữ phòng...</div>
+        <div style={{ padding: 30, color: '#475569' }}>Đang kiểm tra điều kiện giữ phòng...</div>
       ) : eligibility ? (
         <>
           {/* Trạng thái đủ điều kiện */}
@@ -220,16 +232,10 @@ export const StudentKeepingPage: React.FC = () => {
               {eligibility.eligible ? 'Bạn đủ điều kiện giữ phòng' : 'Bạn chưa thể giữ phòng'}
             </div>
             {!eligibility.eligible && (
-              <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+              <div style={{ fontSize: '13.5px', lineHeight: 1.6 }}>
                 {(eligibility.reasonCode && REASON_HINTS[eligibility.reasonCode]) ||
                   eligibility.message ||
                   'Không đủ điều kiện giữ phòng.'}
-                {eligibility.message &&
-                  eligibility.reasonCode &&
-                  REASON_HINTS[eligibility.reasonCode] &&
-                  eligibility.message !== REASON_HINTS[eligibility.reasonCode] && (
-                    <div style={{ marginTop: 4, opacity: 0.85 }}>{eligibility.message}</div>
-                  )}
                 {(eligibility.reasonCode === 'HAS_UNPAID_INVOICE' ||
                   eligibility.reasonCode === 'HAS_OVERDUE_INVOICE') && (
                   <div style={{ marginTop: 10 }}>
@@ -238,7 +244,7 @@ export const StudentKeepingPage: React.FC = () => {
                       onClick={() => navigateToStudentPayment()}
                       style={{
                         padding: '7px 14px',
-                        backgroundColor: '#EA580C',
+                        backgroundColor: '#0369A1',
                         color: '#FFFFFF',
                         border: 'none',
                         borderRadius: '6px',
@@ -247,7 +253,7 @@ export const StudentKeepingPage: React.FC = () => {
                         cursor: 'pointer',
                       }}
                     >
-                      💳 Thanh toán ngay các hóa đơn còn nợ
+                      Thanh toán ngay các hóa đơn còn nợ
                     </button>
                   </div>
                 )}
@@ -255,44 +261,55 @@ export const StudentKeepingPage: React.FC = () => {
             )}
           </div>
 
-          {stay && (
-            <div style={card}>
-              <div style={cardTitle}>Chỗ ở hiện tại</div>
-              <div style={infoGrid}>
-                <div><strong>Ký túc xá:</strong> {stay.dormName}</div>
-                <div><strong>Block:</strong> {stay.blockName}</div>
-                <div><strong>Phòng:</strong> {stay.roomNumber}</div>
-                <div><strong>Giường:</strong> {stay.bedCode}</div>
-                <div><strong>Học kỳ hiện tại:</strong> {stay.currentTerm}</div>
-                <div><strong>Trạng thái:</strong> {stay.status}</div>
-              </div>
-            </div>
-          )}
+          {(stay || next || fee || period) && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
+                gap: 16,
+                marginBottom: 16,
+              }}
+            >
+              {stay && (
+                <div style={{ ...card, marginBottom: 0 }}>
+                  <div style={cardTitle}>Chỗ ở hiện tại</div>
+                  <div style={infoGrid}>
+                    <div><strong>Ký túc xá:</strong> {stay.dormName}</div>
+                    <div><strong>Block:</strong> {stay.blockName}</div>
+                    <div><strong>Phòng:</strong> {stay.roomNumber}</div>
+                    <div><strong>Giường:</strong> {stay.bedCode}</div>
+                    <div><strong>Học kỳ hiện tại:</strong> {stay.currentTerm}</div>
+                    <div><strong>Trạng thái:</strong> {STAY_STATUS_VI[stay.status] || stay.status}</div>
+                  </div>
+                </div>
+              )}
 
-          {(next || fee || period) && (
-            <div style={card}>
-              <div style={cardTitle}>Thông tin kỳ giữ phòng</div>
-              <div style={infoGrid}>
-                {next && (
-                  <>
-                    <div><strong>Học kỳ kế tiếp:</strong> {next.name} ({next.academicYear})</div>
-                    <div><strong>Thời gian học kỳ:</strong> {formatDate(next.startDate)} – {formatDate(next.endDate)}</div>
-                  </>
-                )}
-                {period && (
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <strong>Kỳ giữ phòng mở:</strong> {formatDate(period.start)} – {formatDate(period.end)}
+              {(next || fee || period) && (
+                <div style={{ ...card, marginBottom: 0 }}>
+                  <div style={cardTitle}>Thông tin kỳ giữ phòng</div>
+                  <div style={infoGrid}>
+                    {next && (
+                      <>
+                        <div><strong>Học kỳ kế tiếp:</strong> {next.name} ({next.academicYear})</div>
+                        <div><strong>Thời gian học kỳ:</strong> {formatDate(next.startDate)} – {formatDate(next.endDate)}</div>
+                      </>
+                    )}
+                    {period && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <strong>Kỳ giữ phòng mở:</strong> {formatDate(period.start)} – {formatDate(period.end)}
+                      </div>
+                    )}
+                    {fee && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <strong>Phí giữ phòng:</strong>{' '}
+                        <span style={{ color: '#0369A1', fontWeight: 700 }}>{formatMoney(fee.amount, fee.currency)}</span>
+                        {fee.months > 0 && ` (${fee.months} tháng)`}
+                        {fee.description && <div style={{ color: '#475569', fontSize: '12px', marginTop: 2 }}>{fee.description}</div>}
+                      </div>
+                    )}
                   </div>
-                )}
-                {fee && (
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <strong>Phí giữ phòng:</strong>{' '}
-                    <span style={{ color: '#C2410C', fontWeight: 700 }}>{formatMoney(fee.amount, fee.currency)}</span>
-                    {fee.months > 0 && ` (${fee.months} tháng)`}
-                    {fee.description && <div style={{ color: '#64748B', fontSize: '12px' }}>{fee.description}</div>}
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -301,7 +318,25 @@ export const StudentKeepingPage: React.FC = () => {
               <div style={cardTitle}>Xác nhận giữ phòng</div>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '13px', cursor: 'pointer', marginBottom: 14 }}>
                 <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
-                Tôi đã đọc và đồng ý tuân thủ nội quy ký túc xá trong học kỳ kế tiếp.
+                <span>
+                  Tôi đã đọc và đồng ý tuân thủ nội quy ký túc xá trong học kỳ kế tiếp.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setShowRulesModal(true)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#0369A1',
+                      fontWeight: 700,
+                      fontSize: 'inherit',
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Xem nội quy &amp; quy trình giữ phòng
+                  </button>
+                </span>
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
@@ -310,14 +345,13 @@ export const StudentKeepingPage: React.FC = () => {
                   disabled={submitting || !agreed}
                   style={{
                     padding: '10px 20px',
-                    backgroundColor: '#EA580C',
-                    color: '#FFF',
+                    backgroundColor: submitting || !agreed ? '#CBD5E1' : '#0369A1',
+                    color: submitting || !agreed ? '#334155' : '#FFFFFF',
                     border: 'none',
                     borderRadius: '6px',
                     fontWeight: 600,
                     fontSize: '13px',
                     cursor: submitting || !agreed ? 'not-allowed' : 'pointer',
-                    opacity: submitting || !agreed ? 0.6 : 1,
                   }}
                 >
                   {submitting ? 'Đang xử lý...' : 'Giữ phòng'}
@@ -344,6 +378,11 @@ export const StudentKeepingPage: React.FC = () => {
           )}
         </>
       ) : null}
+      <DormRulesAndHelpModal
+        isOpen={showRulesModal}
+        initialTab="rules"
+        onClose={() => setShowRulesModal(false)}
+      />
     </div>
   );
 };

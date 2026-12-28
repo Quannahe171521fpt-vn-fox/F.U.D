@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { LoginModal } from './components/LoginModal';
@@ -34,7 +34,9 @@ import {
 import { useRealtimeRefresh } from './utils/useRealtimeRefresh';
 import type { NewsItem } from './types/management';
 import {
+  isGuardTab,
   isManagerTab,
+  isStudentTab,
   resolveNotificationTarget,
   type AppView,
   type GuardTab,
@@ -54,11 +56,13 @@ function getDefaultViewForRole(role: UserInfo['primaryRole']): AppView {
 }
 
 function getDefaultPortalTabs(): { guard: GuardTab; management: ManagerTab; student: StudentTab } {
+  const savedGuardTab = typeof localStorage !== 'undefined' ? localStorage.getItem('fud_guardTab') : null;
   const savedManagerTab = typeof localStorage !== 'undefined' ? localStorage.getItem('fud_managerTab') : null;
+  const savedStudentTab = typeof localStorage !== 'undefined' ? localStorage.getItem('fud_studentTab') : null;
   return {
-    guard: 'checkin',
+    guard: savedGuardTab && isGuardTab(savedGuardTab) ? savedGuardTab : 'checkin',
     management: savedManagerTab && isManagerTab(savedManagerTab) ? savedManagerTab : 'terms',
-    student: 'announcements',
+    student: savedStudentTab && isStudentTab(savedStudentTab) ? savedStudentTab : 'profile',
   };
 }
 
@@ -90,6 +94,26 @@ export function App() {
   const [toastSelectedItem, setToastSelectedItem] = useState<NotificationItem | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState('room-4');
   const [portalTabs, setPortalTabs] = useState(getDefaultPortalTabs);
+  const stickyChromeRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = stickyChromeRef.current;
+    if (!el || typeof document === 'undefined') return;
+    const syncHeaderHeight = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--app-header-height', `${h}px`);
+      }
+    };
+    syncHeaderHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncHeaderHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncHeaderHeight);
+    return () => window.removeEventListener('resize', syncHeaderHeight);
+  }, [isImpersonating, currentUser]);
 
   const effectiveNotificationRole: UserInfo['primaryRole'] | undefined = isImpersonating
     ? 'Student'
@@ -143,10 +167,15 @@ export function App() {
   }, [canUseNotificationRealtime]);
 
   const resetPortalTabs = () => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('fud_guardTab');
+      localStorage.removeItem('fud_managerTab');
+      localStorage.removeItem('fud_studentTab');
+    }
     setPortalTabs({
       guard: 'checkin',
       management: 'terms',
-      student: 'announcements',
+      student: 'profile',
     });
   };
 
@@ -213,8 +242,8 @@ export function App() {
       setPreviousView(null);
       resetPortalTabs();
     };
-    window.addEventListener('fud:session-expired', onSessionExpired);
-    return () => window.removeEventListener('fud:session-expired', onSessionExpired);
+    window.addEventListener('UDM:session-expired', onSessionExpired);
+    return () => window.removeEventListener('UDM:session-expired', onSessionExpired);
   }, []);
 
   const scrollToSection = (sectionId: string) => {
@@ -281,6 +310,9 @@ export function App() {
         }
       }
       setCurrentView('student');
+      if (typeof localStorage !== 'undefined' && !isImpersonating) {
+        localStorage.setItem('fud_studentTab', target.tabId);
+      }
       setPortalTabs((prev) => ({ ...prev, student: target.tabId }));
     }
   };
@@ -368,30 +400,32 @@ export function App() {
 
   return (
     <div className="dormitory-page-wrapper">
-      {/* 0. Impersonation Banner cảnh báo khi Manager đang hỗ trợ sinh viên */}
-      <ImpersonationBanner />
+      <div ref={stickyChromeRef} className="app-sticky-chrome">
+        {/* 0. Impersonation Banner cảnh báo khi Manager đang hỗ trợ sinh viên */}
+        <ImpersonationBanner onExit={handleExitImpersonation} />
 
-      {/* 1. Navigation Header */}
-      <Navbar
-        onOpenLogin={() => setIsLoginOpen(true)}
-        onNavigate={scrollToSection}
-        currentRole={isImpersonating ? 'student' : userRole}
-        currentView={isImpersonating ? 'student' : effectiveView}
-        onChangeView={setCurrentView}
-        onLogout={isImpersonating ? handleExitImpersonation : handleLogout}
-        onNavigateNotification={handleNavigateFromNotification}
-        onOpenAllNotifications={handleOpenAllNotifications}
-        notificationSyncKey={bellSyncKey}
-        onNotificationsChanged={() => setPageSyncKey((k) => k + 1)}
-      />
+        {/* 1. Navigation Header */}
+        <Navbar
+          onOpenLogin={() => setIsLoginOpen(true)}
+          onNavigate={scrollToSection}
+          currentRole={isImpersonating ? 'student' : userRole}
+          currentView={isImpersonating ? 'student' : effectiveView}
+          onChangeView={setCurrentView}
+          onLogout={isImpersonating ? handleExitImpersonation : handleLogout}
+          onNavigateNotification={handleNavigateFromNotification}
+          onOpenAllNotifications={handleOpenAllNotifications}
+          notificationSyncKey={bellSyncKey}
+          onNotificationsChanged={() => setPageSyncKey((k) => k + 1)}
+        />
+      </div>
 
       {sessionMessage && !currentUser && !isLoading && (
         <div
           role="alert"
           style={{
-            background: '#FFF7ED',
-            borderBottom: '1px solid #FDBA74',
-            color: '#9A3412',
+            background: '#F0F9FF',
+            borderBottom: '1px solid #7DD3FC',
+            color: '#0369A1',
             padding: '12px 24px',
             display: 'flex',
             alignItems: 'center',
@@ -407,7 +441,7 @@ export function App() {
               type="button"
               onClick={() => setIsLoginOpen(true)}
               style={{
-                background: '#EA580C',
+                background: '#0369A1',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '6px',
@@ -423,8 +457,8 @@ export function App() {
               onClick={clearSessionMessage}
               style={{
                 background: 'transparent',
-                color: '#9A3412',
-                border: '1px solid #FDBA74',
+                color: '#0369A1',
+                border: '1px solid #7DD3FC',
                 borderRadius: '6px',
                 padding: '6px 12px',
                 cursor: 'pointer',
@@ -461,7 +495,12 @@ export function App() {
         <GuardPortal
           onLogout={handleLogout}
           activeTab={portalTabs.guard}
-          onTabChange={(tab) => setPortalTabs((prev) => ({ ...prev, guard: tab }))}
+          onTabChange={(tab) => {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('fud_guardTab', tab);
+            }
+            setPortalTabs((prev) => ({ ...prev, guard: tab }));
+          }}
         />
       )}
 
@@ -482,7 +521,12 @@ export function App() {
             impersonatedUser={isImpersonating ? impersonation?.student : null}
             onOpenAnnouncements={() => setCurrentView('announcements')}
             activeTab={portalTabs.student}
-            onTabChange={(tab) => setPortalTabs((prev) => ({ ...prev, student: tab }))}
+            onTabChange={(tab) => {
+              if (typeof localStorage !== 'undefined' && !isImpersonating) {
+                localStorage.setItem('fud_studentTab', tab);
+              }
+              setPortalTabs((prev) => ({ ...prev, student: tab }));
+            }}
           />
         )}
 

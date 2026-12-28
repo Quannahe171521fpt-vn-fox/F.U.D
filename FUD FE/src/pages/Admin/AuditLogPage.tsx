@@ -227,7 +227,7 @@ export const AuditLogPage: React.FC = () => {
           disabled={loading}
           style={primaryBtn}
         >
-          {loading ? 'Đang tải...' : '🔄 Làm mới'}
+          {loading ? 'Đang tải...' : 'Làm mới'}
         </button>
       </div>
 
@@ -373,7 +373,7 @@ export const AuditLogPage: React.FC = () => {
               ) : logs.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ padding: '48px', textAlign: 'center', color: '#94A3B8' }}>
-                    <div style={{ fontSize: '32px', marginBottom: 8 }}>📋</div>
+                    <div style={{ fontSize: '32px', marginBottom: 8 }}></div>
                     Không tìm thấy bản ghi kiểm toán nào phù hợp với bộ lọc.
                   </td>
                 </tr>
@@ -709,7 +709,7 @@ export const AuditLogPage: React.FC = () => {
                           cursor: 'pointer',
                         }}
                       >
-                        {copied ? '✓ Đã sao chép!' : '📋 Sao chép JSON'}
+                        {copied ? '✓ Đã sao chép!' : 'Sao chép JSON'}
                       </button>
                     </div>
                     <pre

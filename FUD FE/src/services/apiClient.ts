@@ -39,7 +39,7 @@ function dispatchSessionExpired(reason: SessionExpirationReason): void {
   broadcastAuthEvent({ type: 'EXPIRED', reason, at: Date.now() });
   clearSessionStorage();
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('fud:session-expired', { detail: { reason } }));
+    window.dispatchEvent(new CustomEvent('UDM:session-expired', { detail: { reason } }));
   }
 }
 

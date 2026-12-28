@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace FUD.DTOs.Facilities.Equipment
 {
     public class EquipmentDto
@@ -81,5 +83,16 @@ namespace FUD.DTOs.Facilities.Equipment
         public int RoomId { get; set; }
         public int? BedId { get; set; }
         public string Label { get; set; } = string.Empty;
+        public string DormName { get; set; } = string.Empty;
+        public string BlockCode { get; set; } = string.Empty;
+        public bool IsOccupied { get; set; }
+    }
+
+    public class TransferEquipmentDto
+    {
+        [Required]
+        public int TargetRoomId { get; set; }
+        public int? TargetBedId { get; set; }
+        public int? SwapWithEquipmentId { get; set; }
     }
 }

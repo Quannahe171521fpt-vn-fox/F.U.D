@@ -401,7 +401,7 @@ public class AuthServiceLoginTests
     }
 
     [Fact]
-    public async Task GetCurrentUserAsync_WhenAccountStatusSuspended_ThrowsUnauthorizedAccessException()
+    public async Task GetCurrentUserAsync_WhenAccountStatusSuspended_ReturnsUserInfo()
     {
         // Arrange
         var user = new User
@@ -425,11 +425,12 @@ public class AuthServiceLoginTests
         _userRepoMock.Setup(r => r.GetByIdAsync(101)).ReturnsAsync(user);
 
         // Act
-        var act = () => _authService.GetCurrentUserAsync(101);
+        var result = await _authService.GetCurrentUserAsync(101);
 
         // Assert
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
-                 .WithMessage("Người dùng không tồn tại hoặc đã bị khóa.");
+        result.Should().NotBeNull();
+        result.Id.Should().Be(101);
+        result.AccountStatus.Should().Be(AccountConstants.Statuses.Suspended);
     }
 
     [Fact]

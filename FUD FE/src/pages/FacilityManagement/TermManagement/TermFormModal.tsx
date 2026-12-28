@@ -4,6 +4,7 @@ import type {
   CreateTermPayload,
   SaveSchedulePayload,
 } from '../../../types/management';
+import { useModalA11y } from '../../../utils/useModalA11y';
 
 interface TermFormModalProps {
   isOpen: boolean;
@@ -49,6 +50,7 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+  const modalRef = useModalA11y(isOpen, onClose, !saving);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -235,8 +237,16 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
   );
 
   return (
-    <div className="modal-backdrop-custom">
-      <div className="term-modal-card schedule-modal-card">
+    <div className="modal-backdrop-custom" onClick={() => !saving && onClose()}>
+      <div
+        ref={modalRef}
+        className="term-modal-card schedule-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={term ? `Chỉnh sửa học kỳ — ${term.displayName}` : 'Thêm học kỳ mới'}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Header */}
         <div className="modal-header-custom">
           <div className="modal-title-group">
@@ -251,7 +261,7 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
               </p>
             </div>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} disabled={saving}>
+          <button type="button" aria-label="Đóng hộp thoại" className="modal-close-btn" onClick={onClose} disabled={saving}>
             ✕
           </button>
         </div>
@@ -310,6 +320,7 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                   </div>
                   <input
                     type="text"
+                    aria-label="Tên học kỳ"
                     className="form-input-custom"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -319,10 +330,11 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                 </div>
 
                 <div className="form-group-custom">
-                  <label className="form-label-custom">
+                  <label htmlFor="term-academic-year" className="form-label-custom">
                     Năm học <span className="required-star">*</span>
                   </label>
                   <input
+                    id="term-academic-year"
                     type="text"
                     className="form-input-custom"
                     value={academicYear}
@@ -337,10 +349,11 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
 
                 <div className="form-row-2col">
                   <div className="form-group-custom">
-                    <label className="form-label-custom">
+                    <label htmlFor="term-start-date" className="form-label-custom">
                       Ngày bắt đầu học kỳ <span className="required-star">*</span>
                     </label>
                     <input
+                      id="term-start-date"
                       type="date"
                       className="form-input-custom"
                       value={startDate}
@@ -350,10 +363,11 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                   </div>
 
                   <div className="form-group-custom">
-                    <label className="form-label-custom">
+                    <label htmlFor="term-end-date" className="form-label-custom">
                       Ngày kết thúc học kỳ <span className="required-star">*</span>
                     </label>
                     <input
+                      id="term-end-date"
                       type="date"
                       className="form-input-custom"
                       value={endDate}
@@ -417,6 +431,7 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                       <label className="switch-toggle-label">
                         <input
                           type="checkbox"
+                          aria-label="Kích hoạt đợt giữ phòng cũ"
                           className="switch-toggle-input"
                           checked={keepingActive}
                           disabled={!isPricePublished}
@@ -440,8 +455,9 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
 
                   <div className="form-row-2col">
                     <div className="form-group-custom">
-                      <label className="form-label-custom">Ngày bắt đầu giữ phòng</label>
+                      <label htmlFor="term-keeping-start" className="form-label-custom">Ngày bắt đầu giữ phòng</label>
                       <input
+                        id="term-keeping-start"
                         type="date"
                         className="form-input-custom"
                         value={keepingStart}
@@ -450,8 +466,9 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                     </div>
 
                     <div className="form-group-custom">
-                      <label className="form-label-custom">Ngày kết thúc giữ phòng</label>
+                      <label htmlFor="term-keeping-end" className="form-label-custom">Ngày kết thúc giữ phòng</label>
                       <input
+                        id="term-keeping-end"
                         type="date"
                         className="form-input-custom"
                         value={keepingEnd}
@@ -476,6 +493,7 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                       <label className="switch-toggle-label">
                         <input
                           type="checkbox"
+                          aria-label="Kích hoạt đợt đăng ký phòng mới"
                           className="switch-toggle-input"
                           checked={bookingActive}
                           disabled={!isPricePublished}
@@ -499,8 +517,9 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
 
                   <div className="form-row-2col">
                     <div className="form-group-custom">
-                      <label className="form-label-custom">Ngày mở đăng ký mới</label>
+                      <label htmlFor="term-booking-start" className="form-label-custom">Ngày mở đăng ký mới</label>
                       <input
+                        id="term-booking-start"
                         type="date"
                         className="form-input-custom"
                         value={bookingStart}
@@ -509,8 +528,9 @@ export const TermFormModal: React.FC<TermFormModalProps> = ({
                     </div>
 
                     <div className="form-group-custom">
-                      <label className="form-label-custom">Ngày đóng đăng ký mới</label>
+                      <label htmlFor="term-booking-end" className="form-label-custom">Ngày đóng đăng ký mới</label>
                       <input
+                        id="term-booking-end"
                         type="date"
                         className="form-input-custom"
                         value={bookingEnd}

@@ -279,7 +279,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                         cache.Set(cacheKey, accountStatus, TimeSpan.FromSeconds(60));
                     }
 
-                    if (!string.Equals(accountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(accountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(accountStatus, AccountConstants.Statuses.Suspended, StringComparison.OrdinalIgnoreCase))
                     {
                         context.Fail("Tài khoản của bạn chưa được kích hoạt, đã bị tạm ngưng hoặc không tồn tại.");
                         return;

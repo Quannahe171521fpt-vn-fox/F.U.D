@@ -38,7 +38,7 @@ export const FaqSection: React.FC = () => {
         <h2 className="section-title">Các câu hỏi thường gặp (FAQ)</h2>
         <p className="section-description">
           Tổng hợp những câu hỏi phổ biến nhất của sinh viên về quy chế lưu trú,
-          thủ tục đăng ký và đời sống sinh hoạt tại KTX Đại học FPT.
+          thủ tục đăng ký và đời sống sinh hoạt tại KTX Đại học UDM.
         </p>
       </div>
 

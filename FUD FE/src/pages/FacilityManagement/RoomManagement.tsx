@@ -10,6 +10,7 @@ import {
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Pagination } from '../../components/Pagination';
+import { useModalA11y } from '../../utils/useModalA11y';
 import '../../styles/facilities.css';
 
 interface RoomFormData {
@@ -424,6 +425,21 @@ export const RoomManagement: React.FC = () => {
     void loadLookups();
   };
 
+  const roomDetailModalRef = useModalA11y<HTMLDivElement>(
+    detailTargetId !== null,
+    closeRoomDetail
+  );
+  const roomFormModalRef = useModalA11y<HTMLDivElement>(
+    !isGuardOnly && showModal,
+    () => setShowModal(false),
+    !isSaving
+  );
+  const roomStatusModalRef = useModalA11y<HTMLDivElement>(
+    !isGuardOnly && Boolean(statusModalTarget),
+    () => setStatusModalTarget(null),
+    !isChangingStatus
+  );
+
   const guardDormLabel = assignedBlocks[0]?.dormName || currentUser?.dormName || '';
   const blockDropdownItems = useMemo(() => {
     if (assignedBlocks.length > 0) return assignedBlocks;
@@ -447,14 +463,16 @@ export const RoomManagement: React.FC = () => {
         <div className="facilities-title-group">
           <span className="facilities-sub">
             {isGuardOnly
-              ? `An ninh KTX FUD${guardDormLabel ? ` · Khu phụ trách: ${guardDormLabel}` : ''}`
-              : 'Ban Quản lý KTX FUD'}
+              ? `An ninh KTX UDM${guardDormLabel ? ` · Khu phụ trách: ${guardDormLabel}` : ''}`
+              : 'Ban Quản lý KTX UDM'}
           </span>
-          <h1 className="facilities-title">Quản lý Phòng (Room)</h1>
+          <h1 className="facilities-title">
+            {isGuardOnly ? 'Tra cứu Phòng & Sinh viên' : 'Quản lý Phòng'}
+          </h1>
         </div>
         {!isGuardOnly && (
           <div>
-            <button type="button" className="btn-fud-primary" onClick={openCreate}>
+            <button type="button" className="btn-UDM-primary" onClick={openCreate}>
               + Thêm phòng mới
             </button>
           </div>
@@ -463,15 +481,15 @@ export const RoomManagement: React.FC = () => {
 
       {/* Notifications */}
       {successMsg && (
-        <div className="facilities-alert-success">
+        <div role="status" className="facilities-alert-success">
           {successMsg}
         </div>
       )}
 
       {error && (
-        <div className="facilities-alert-error">
+        <div role="alert" className="facilities-alert-error">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)}>✕</button>
+          <button type="button" aria-label="Đóng thông báo lỗi" onClick={() => setError(null)}>✕</button>
         </div>
       )}
 
@@ -499,20 +517,22 @@ export const RoomManagement: React.FC = () => {
             onChange={e => { setSearchRoomNumber(e.target.value); setPage(1); }}
           />
 
-          {/* Lọc theo tên phòng */}
-          <select
-            className="facilities-select"
-            aria-label="Lọc theo tên phòng"
-            value={filterExactRoom}
-            onChange={e => { setFilterExactRoom(e.target.value); setPage(1); }}
-          >
-            <option value="All">Lọc tên phòng: Tất cả</option>
-            {availableRoomNames.map(roomName => (
-              <option key={roomName} value={roomName}>
-                Phòng {roomName}
-              </option>
-            ))}
-          </select>
+          {/* Lọc theo tên phòng (chỉ hiển thị cho Ban Quản lý để tránh trùng ô tìm kiếm ở góc nhìn Bảo vệ) */}
+          {!isGuardOnly && (
+            <select
+              className="facilities-select"
+              aria-label="Lọc theo tên phòng"
+              value={filterExactRoom}
+              onChange={e => { setFilterExactRoom(e.target.value); setPage(1); }}
+            >
+              <option value="All">Lọc tên phòng: Tất cả</option>
+              {availableRoomNames.map(roomName => (
+                <option key={roomName} value={roomName}>
+                  Phòng {roomName}
+                </option>
+              ))}
+            </select>
+          )}
 
           {/* Lọc theo tầng */}
           <select
@@ -603,11 +623,11 @@ export const RoomManagement: React.FC = () => {
           )}
 
           {hasActiveFilters && (
-            <button type="button" className="btn-fud-secondary" onClick={resetFilters}>
+            <button type="button" className="btn-UDM-secondary" onClick={resetFilters}>
               Đặt lại lọc
             </button>
           )}
-          <button type="button" className="btn-fud-secondary" onClick={handleRefresh}>
+          <button type="button" className="btn-UDM-secondary" onClick={handleRefresh}>
             Làm mới
           </button>
         </div>
@@ -631,15 +651,15 @@ export const RoomManagement: React.FC = () => {
             <table className="facilities-table">
               <thead>
                 <tr>
-                  <th style={{ width: '10%' }}>Tên phòng</th>
-                  <th style={{ width: '18%' }}>Thuộc Block</th>
-                  <th style={{ width: '10%', textAlign: 'center' }}>Giới tính</th>
-                  <th style={{ width: '9%', textAlign: 'center' }}>Tầng</th>
-                  <th style={{ width: '15%' }}>Loại phòng</th>
-                  <th style={{ width: '13%', textAlign: 'center' }}>SV đã Check-in</th>
-                  <th style={{ width: '11%', textAlign: 'center' }}>Giường trống</th>
-                  <th style={{ width: '10%', textAlign: 'center' }}>Trạng thái</th>
-                  <th style={{ width: '14%', textAlign: 'center' }}>Thao tác</th>
+                  <th scope="col" style={{ width: '9%' }}>Tên phòng</th>
+                  <th scope="col" style={{ width: '16%' }}>Thuộc Block</th>
+                  <th scope="col" style={{ width: '9%', textAlign: 'center' }}>Giới tính</th>
+                  <th scope="col" style={{ width: '8%', textAlign: 'center' }}>Tầng</th>
+                  <th scope="col" style={{ width: '14%' }}>Loại phòng</th>
+                  <th scope="col" style={{ width: '11%', textAlign: 'center' }}>SV đã Check-in</th>
+                  <th scope="col" style={{ width: '10%', textAlign: 'center' }}>Giường trống</th>
+                  <th scope="col" style={{ width: '10%', textAlign: 'center' }}>Trạng thái</th>
+                  <th scope="col" style={{ width: '13%', textAlign: 'center' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -654,7 +674,14 @@ export const RoomManagement: React.FC = () => {
                     <tr
                       key={room.id}
                       className="facilities-clickable-row"
+                      tabIndex={0}
                       onClick={() => openRoomDetail(room)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openRoomDetail(room);
+                        }
+                      }}
                       title="Nhấn để xem chi tiết phòng và danh sách sinh viên đã check-in vào ở"
                     >
                       <td>
@@ -695,13 +722,15 @@ export const RoomManagement: React.FC = () => {
                             {room.status === 'Active' ? 'Hoạt động' : 'Bảo trì'}
                           </span>
                         ) : (
-                          <span
+                          <button
+                            type="button"
                             className={room.status === 'Active' ? 'badge-active' : 'badge-maintenance'}
+                            style={{ border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
                             onClick={e => { e.stopPropagation(); openStatusModal(room); }}
                             title="Nhấn để đổi trạng thái phòng"
                           >
                             {room.status === 'Active' ? 'Hoạt động' : 'Bảo trì'}
-                          </span>
+                          </button>
                         )}
                       </td>
                       <td style={{ textAlign: 'center' }} onClick={e => e.stopPropagation()}>
@@ -750,18 +779,26 @@ export const RoomManagement: React.FC = () => {
 
       {/* ── Room Detail Modal (Danh sách SV đã Check-in vào ở) ── */}
       {detailTargetId !== null && (
-        <div className="facilities-modal-backdrop" onClick={closeRoomDetail}>
+        <div
+          className="facilities-modal-backdrop"
+          onClick={closeRoomDetail}
+        >
           <div
+            ref={roomDetailModalRef}
             className="facilities-modal-card facilities-modal-card-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="room-detail-modal-title"
+            tabIndex={-1}
             onClick={e => e.stopPropagation()}
           >
             <div className="facilities-modal-header">
               <div>
-                <h3 className="facilities-modal-title">
+                <h2 id="room-detail-modal-title" className="facilities-modal-title">
                   {roomDetail
                     ? `Chi tiết Phòng ${roomDetail.roomNumber} — ${roomDetail.blockName}`
                     : 'Chi tiết thông tin phòng'}
-                </h3>
+                </h2>
                 {roomDetail && (
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px', alignItems: 'center' }}>
                     {roomDetail.dormName && (
@@ -782,7 +819,7 @@ export const RoomManagement: React.FC = () => {
                   </div>
                 )}
               </div>
-              <button type="button" className="facilities-modal-close" onClick={closeRoomDetail}>✕</button>
+              <button type="button" className="facilities-modal-close" aria-label="Đóng chi tiết phòng" onClick={closeRoomDetail}>✕</button>
             </div>
 
             <div className="facilities-modal-body room-detail-body">
@@ -808,7 +845,7 @@ export const RoomManagement: React.FC = () => {
                     </div>
                     <div className="room-detail-stat-box" style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }}>
                       <span className="room-detail-stat-label" style={{ color: '#065f46' }}>Giường trống hiện tại</span>
-                      <span className="room-detail-stat-value" style={{ color: '#059669' }}>
+                      <span className="room-detail-stat-value" style={{ color: '#047857' }}>
                         {roomDetail.freeBeds} giường
                       </span>
                     </div>
@@ -817,9 +854,9 @@ export const RoomManagement: React.FC = () => {
                   {/* Danh sách sinh viên đã Check-in vào ở */}
                   <div className="room-detail-section">
                     <div className="room-detail-section-header">
-                      <h4 className="room-detail-section-title">
+                      <h3 className="room-detail-section-title">
                         Danh sách sinh viên đã Check-in vào ở ({roomDetail.checkedInStudents.length})
-                      </h4>
+                      </h3>
                     </div>
 
                     {roomDetail.checkedInStudents.length === 0 ? (
@@ -844,13 +881,13 @@ export const RoomManagement: React.FC = () => {
                         <table className="facilities-table">
                           <thead>
                             <tr>
-                              <th>MSSV</th>
-                              <th>Họ và tên</th>
-                              <th>Giường ở</th>
-                              <th>Ngành / Khóa</th>
-                              <th>Liên hệ</th>
-                              <th>Học kỳ</th>
-                              <th style={{ textAlign: 'center' }}>Ngày Check-in</th>
+                              <th scope="col">MSSV</th>
+                              <th scope="col">Họ và tên</th>
+                              <th scope="col">Giường ở</th>
+                              <th scope="col">Ngành / Khóa</th>
+                              <th scope="col">Liên hệ</th>
+                              <th scope="col">Học kỳ</th>
+                              <th scope="col" style={{ textAlign: 'center' }}>Ngày Check-in</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -942,7 +979,7 @@ export const RoomManagement: React.FC = () => {
                 <>
                   <button
                     type="button"
-                    className="btn-fud-secondary"
+                    className="btn-UDM-secondary"
                     onClick={() => {
                       const targetRoom: RoomDto = {
                         id: roomDetail.id,
@@ -971,7 +1008,7 @@ export const RoomManagement: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="btn-fud-primary"
+                    className="btn-UDM-primary"
                     disabled={roomDetail.occupiedBeds > 0}
                     title={
                       roomDetail.occupiedBeds > 0
@@ -1007,7 +1044,7 @@ export const RoomManagement: React.FC = () => {
                   </button>
                 </>
               )}
-              <button type="button" className="btn-fud-secondary" onClick={closeRoomDetail}>
+              <button type="button" className="btn-UDM-secondary" onClick={closeRoomDetail}>
                 Đóng
               </button>
             </div>
@@ -1017,19 +1054,31 @@ export const RoomManagement: React.FC = () => {
 
       {/* ── Create / Edit Modal (Manager/Admin) ────────────── */}
       {!isGuardOnly && showModal && (
-        <div className="facilities-modal-backdrop" onClick={() => !isSaving && setShowModal(false)}>
-          <div className="facilities-modal-card" onClick={e => e.stopPropagation()}>
+        <div
+          className="facilities-modal-backdrop"
+          onClick={() => !isSaving && setShowModal(false)}
+        >
+          <div
+            ref={roomFormModalRef}
+            className="facilities-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="room-form-modal-title"
+            tabIndex={-1}
+            onClick={e => e.stopPropagation()}
+          >
             <div className="facilities-modal-header">
-              <h3 className="facilities-modal-title">{editingRoom ? 'Chỉnh sửa Phòng' : 'Thêm Phòng Mới'}</h3>
-              <button type="button" className="facilities-modal-close" onClick={() => setShowModal(false)} disabled={isSaving}>✕</button>
+              <h2 id="room-form-modal-title" className="facilities-modal-title">{editingRoom ? 'Chỉnh sửa Phòng' : 'Thêm Phòng Mới'}</h2>
+              <button type="button" className="facilities-modal-close" aria-label="Đóng biểu mẫu phòng" onClick={() => setShowModal(false)} disabled={isSaving}>✕</button>
             </div>
             <div className="facilities-modal-body">
               {formError && <div className="facilities-form-error">{formError}</div>}
 
               {!editingRoom && (
                 <div className="facilities-form-group">
-                  <label className="facilities-form-label">Block <span className="required">*</span></label>
+                  <label htmlFor="room-block-select" className="facilities-form-label">Block <span className="required">*</span></label>
                   <select
+                    id="room-block-select"
                     className="facilities-form-input"
                     value={formData.blockId}
                     onChange={e => {
@@ -1054,15 +1103,16 @@ export const RoomManagement: React.FC = () => {
 
               {editingRoom && (
                 <div className="facilities-form-group">
-                  <label className="facilities-form-label">Block</label>
-                  <input className="facilities-form-input" value={editingRoom.blockName} disabled />
+                  <label htmlFor="room-block-readonly" className="facilities-form-label">Block</label>
+                  <input id="room-block-readonly" className="facilities-form-input" value={editingRoom.blockName} disabled />
                   <span className="facilities-form-hint">Không thể chuyển phòng sang Block khác sau khi tạo</span>
                 </div>
               )}
 
               <div className="facilities-form-group">
-                <label className="facilities-form-label">Loại phòng <span className="required">*</span></label>
+                <label htmlFor="room-type-select" className="facilities-form-label">Loại phòng <span className="required">*</span></label>
                 <select
+                  id="room-type-select"
                   className="facilities-form-input"
                   value={formData.roomTypeId}
                   onChange={e => setFormData(f => ({ ...f, roomTypeId: Number(e.target.value) }))}
@@ -1076,8 +1126,9 @@ export const RoomManagement: React.FC = () => {
               </div>
 
               <div className="facilities-form-group">
-                <label className="facilities-form-label">Số phòng / Tên phòng <span className="required">*</span></label>
+                <label htmlFor="room-number-input" className="facilities-form-label">Số phòng / Tên phòng <span className="required">*</span></label>
                 <input
+                  id="room-number-input"
                   className="facilities-form-input"
                   placeholder="Ví dụ: 101, 201"
                   value={formData.roomNumber}
@@ -1096,7 +1147,7 @@ export const RoomManagement: React.FC = () => {
 
                 return (
                   <div className="facilities-form-group">
-                    <label className="facilities-form-label">
+                    <label htmlFor="room-floor-select" className="facilities-form-label">
                       Tầng <span className="required">*</span>
                       {currentBlock?.numberOfFloors ? (
                         <span className="facilities-form-hint" style={{ marginLeft: 8 }}>
@@ -1105,6 +1156,7 @@ export const RoomManagement: React.FC = () => {
                       ) : null}
                     </label>
                     <select
+                      id="room-floor-select"
                       className="facilities-form-input"
                       value={formData.floorLevel || 1}
                       onChange={e => setFormData(f => ({ ...f, floorLevel: Number(e.target.value) }))}
@@ -1120,10 +1172,10 @@ export const RoomManagement: React.FC = () => {
               })()}
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
                 Hủy
               </button>
-              <button type="button" className="btn-fud-primary" onClick={handleSave} disabled={isSaving}>
+              <button type="button" className="btn-UDM-primary" onClick={handleSave} disabled={isSaving}>
                 {isSaving ? 'Đang lưu...' : (editingRoom ? 'Cập nhật' : 'Tạo mới')}
               </button>
             </div>
@@ -1133,14 +1185,25 @@ export const RoomManagement: React.FC = () => {
 
       {/* ── Toggle Status Modal (Manager/Admin) ────────────── */}
       {!isGuardOnly && statusModalTarget && (
-        <div className="facilities-modal-backdrop" onClick={() => !isChangingStatus && setStatusModalTarget(null)}>
-          <div className="facilities-modal-card" onClick={e => e.stopPropagation()}>
+        <div
+          className="facilities-modal-backdrop"
+          onClick={() => !isChangingStatus && setStatusModalTarget(null)}
+        >
+          <div
+            ref={roomStatusModalRef}
+            className="facilities-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="room-status-modal-title"
+            tabIndex={-1}
+            onClick={e => e.stopPropagation()}
+          >
             <div className="facilities-modal-header">
-              <h3 className="facilities-modal-title">Đổi trạng thái phòng</h3>
-              <button type="button" className="facilities-modal-close" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>✕</button>
+              <h2 id="room-status-modal-title" className="facilities-modal-title">Đổi trạng thái phòng</h2>
+              <button type="button" className="facilities-modal-close" aria-label="Đóng đổi trạng thái phòng" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>✕</button>
             </div>
             <div className="facilities-modal-body">
-              {statusError && <div className="facilities-form-error">{statusError}</div>}
+              {statusError && <div role="alert" className="facilities-form-error">{statusError}</div>}
               <p style={{ margin: 0 }}>Bạn có chắc chắn muốn chuyển đổi trạng thái cho phòng:</p>
               <p style={{ fontWeight: 700, color: '#0f172a', margin: '4px 0 10px', fontSize: '15px' }}>
                 Phòng {statusModalTarget.roomNumber} - Block {statusModalTarget.blockName}
@@ -1148,23 +1211,23 @@ export const RoomManagement: React.FC = () => {
               <p style={{ fontSize: '13px', color: '#475569', lineHeight: 1.5, margin: 0 }}>
                 Trạng thái hiện tại: <strong>{statusModalTarget.status === 'Active' ? 'Đang hoạt động' : 'Đang bảo trì'}</strong>
                 <br />
-                Trạng thái mới: <strong style={{ color: statusModalTarget.status === 'Active' ? '#dc2626' : '#059669' }}>
+                Trạng thái mới: <strong style={{ color: statusModalTarget.status === 'Active' ? '#b91c1c' : '#047857' }}>
                   {statusModalTarget.status === 'Active' ? 'Bảo trì (Tạm khóa toàn bộ giường trống)' : 'Hoạt động bình thường'}
                 </strong>
               </p>
               {statusModalTarget.status === 'Active' && (
-                <p style={{ fontSize: '13px', color: '#d97026', margin: 0, backgroundColor: '#fff7ed', padding: '10px', borderRadius: '6px', border: '1px solid #ffedd5' }}>
+                <p style={{ fontSize: '13px', color: '#0369A1', margin: 0, backgroundColor: '#F0F9FF', padding: '10px', borderRadius: '6px', border: '1px solid #BAE6FD' }}>
                   Lưu ý: Khi chuyển phòng sang trạng thái Bảo trì, toàn bộ giường trống trong phòng sẽ tự động chuyển sang Bảo trì.
                 </p>
               )}
             </div>
             <div className="facilities-modal-footer">
-              <button type="button" className="btn-fud-secondary" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>
+              <button type="button" className="btn-UDM-secondary" onClick={() => setStatusModalTarget(null)} disabled={isChangingStatus}>
                 Hủy
               </button>
               <button
                 type="button"
-                className={statusModalTarget.status === 'Active' ? 'btn-fud-danger' : 'btn-fud-primary'}
+                className={statusModalTarget.status === 'Active' ? 'btn-UDM-danger' : 'btn-UDM-primary'}
                 onClick={handleToggleStatus}
                 disabled={isChangingStatus}
               >

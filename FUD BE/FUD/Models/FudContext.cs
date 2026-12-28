@@ -69,8 +69,6 @@ public partial class FudContext : DbContext
 
     public virtual DbSet<News> News { get; set; }
 
-    public virtual DbSet<NewsAttachment> NewsAttachments { get; set; }
-
     public virtual DbSet<Notification> Notifications { get; set; }
 
     public virtual DbSet<PaymentTransaction> PaymentTransactions { get; set; }
@@ -536,6 +534,8 @@ public partial class FudContext : DbContext
 
         modelBuilder.Entity<Equipment>(entity =>
         {
+            entity.ToTable(tb => tb.UseSqlOutputClause(false));
+
             entity.HasKey(e => e.Id).HasName("PK__Equipmen__3214EC070F0F354E");
 
             entity.HasIndex(e => e.RoomId, "IX_Equipments_Room");
@@ -792,7 +792,6 @@ public partial class FudContext : DbContext
             entity.Property(e => e.Amount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.CancelReason).HasMaxLength(500);
             entity.Property(e => e.DueDate).HasColumnType("date");
-            entity.Property(e => e.DeletedAt).HasColumnType("datetime");
             entity.Property(e => e.InvoiceNumber)
                 .HasMaxLength(100)
                 .IsUnicode(false);
@@ -966,26 +965,6 @@ public partial class FudContext : DbContext
                 .HasConstraintName("FK__News__AuthorId__4D94879B");
         });
 
-        modelBuilder.Entity<NewsAttachment>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__News_Att__3214EC0763AE8A27");
-
-            entity.ToTable("News_Attachments");
-
-            entity.Property(e => e.FileType)
-                .HasMaxLength(50)
-                .IsUnicode(false);
-            entity.Property(e => e.FileUrl)
-                .HasMaxLength(500)
-                .IsUnicode(false)
-                .HasColumnName("FileURL");
-
-            entity.HasOne(d => d.News).WithMany(p => p.NewsAttachments)
-                .HasForeignKey(d => d.NewsId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__News_Atta__NewsI__5535A963");
-        });
-
         modelBuilder.Entity<Notification>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Notifica__3214EC07A4672EEA");
@@ -1025,7 +1004,6 @@ public partial class FudContext : DbContext
             entity.HasIndex(e => e.GatewayReference, "UQ__Payment___0D7A2497667E1EAF").IsUnique();
 
             entity.Property(e => e.CallbackTime).HasColumnType("datetime");
-            entity.Property(e => e.DeletedAt).HasColumnType("datetime");
             entity.Property(e => e.CreatedTime)
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnType("datetime");

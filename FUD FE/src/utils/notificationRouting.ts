@@ -49,7 +49,6 @@ export type StudentTab =
   | 'announcements'
   | 'request-list'
   | 'submit-request'
-  | 'notices'
   | 'history';
 
 export type NotificationTarget =
@@ -99,7 +98,6 @@ const STUDENT_TABS: readonly string[] = [
   'announcements',
   'request-list',
   'submit-request',
-  'notices',
   'history',
 ];
 
@@ -134,9 +132,9 @@ export function resolveNotificationTarget(
       case 'Request':
         return { role, tabId: 'request-list', actionLabel: 'Xem Danh sách đơn từ' };
       case 'Violation':
-        return { role, tabId: 'notices', actionLabel: 'Xem Thông báo vi phạm' };
+        return { role, tabId: 'history', actionLabel: 'Xem Lịch sử vi phạm' };
       case 'Checkin':
-        return { role, tabId: 'checkin-records', actionLabel: 'Xem Biên bản nhận phòng' };
+        return { role, tabId: 'checkin-records', actionLabel: 'Xem Biên bản' };
       case 'Utility':
         return { role, tabId: 'student-ew', actionLabel: 'Xem Điện nước & Định mức' };
       case 'Invoice':
@@ -169,7 +167,7 @@ export function resolveNotificationTarget(
 
   switch (referenceType) {
     case 'Request':
-      return { role: 'Guard', tabId: 'bed-transfer', actionLabel: 'Mở Kiểm tra chuyển giường' };
+      return { role: 'Guard', tabId: 'bed-transfer', actionLabel: 'Mở Kiểm tra trả / chuyển giường' };
     case 'Checkin':
       return { role: 'Guard', tabId: 'checkin', actionLabel: 'Mở Check-in nhận phòng' };
     case 'Violation':
@@ -191,7 +189,7 @@ export interface NotificationCategoryMeta {
 
 const CATEGORY_META: Record<string, NotificationCategoryMeta> = {
   News: { label: 'Tin tức KTX', bg: '#EFF6FF', color: '#1D4ED8' },
-  Booking: { label: 'Đặt phòng', bg: '#FFF7ED', color: '#C2410C' },
+  Booking: { label: 'Đặt phòng', bg: '#F0F9FF', color: '#0284C7' },
   Keeping: { label: 'Giữ phòng', bg: '#F5F3FF', color: '#6D28D9' },
   Request: { label: 'Đơn từ', bg: '#F0FDF4', color: '#15803D' },
   Violation: { label: 'Vi phạm', bg: '#FEF2F2', color: '#B91C1C' },

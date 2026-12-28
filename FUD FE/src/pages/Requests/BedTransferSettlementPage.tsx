@@ -92,7 +92,7 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
           ? `Đã phát hành ${issuedCount} hóa đơn và đẩy sang mục Thanh toán hóa đơn của sinh viên; hoàn tất chuyển giường cho đơn ${request.requestCode}.`
           : `Đã hoàn tất chuyển giường cho đơn ${request.requestCode} (không phát sinh hóa đơn công nợ).`;
 
-      window.dispatchEvent(new Event('fud:badges-updated'));
+      window.dispatchEvent(new Event('UDM:badges-updated'));
       onCompleted(msg);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi hoàn tất chuyển giường.');
@@ -131,7 +131,7 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
             ← Quay lại danh sách đơn
           </button>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#EA580C', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#1DA1F2', textTransform: 'uppercase', letterSpacing: 0.5 }}>
               Quyết toán chuyển giường / đổi phòng (Bed Transfer)
             </div>
             <h1 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, color: '#0F172A' }}>
@@ -430,7 +430,7 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#C2410C' }}>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0284C7' }}>
                   2. Chỉ số Điện &amp; Nước chốt phòng cũ (P.{bt.fromRoomNumber})
                 </h3>
                 <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
@@ -443,8 +443,8 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
                   borderRadius: 999,
                   fontSize: 12,
                   fontWeight: 700,
-                  backgroundColor: utilityShareAmount > 0 ? '#FFF7ED' : '#ECFDF5',
-                  color: utilityShareAmount > 0 ? '#C2410C' : '#047857',
+                  backgroundColor: utilityShareAmount > 0 ? '#F0F9FF' : '#ECFDF5',
+                  color: utilityShareAmount > 0 ? '#0284C7' : '#047857',
                   border: `1px solid ${utilityShareAmount > 0 ? '#FED7AA' : '#A7F3D0'}`,
                 }}
               >
@@ -488,10 +488,10 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
                           key={mr.id}
                           style={{
                             borderBottom: '1px solid #F1F5F9',
-                            backgroundColor: isElec ? '#FFF7ED' : '#EFF6FF',
+                            backgroundColor: isElec ? '#F0F9FF' : '#EFF6FF',
                           }}
                         >
-                          <td style={{ padding: '10px 12px', fontWeight: 700, color: isElec ? '#C2410C' : '#1D4ED8' }}>
+                          <td style={{ padding: '10px 12px', fontWeight: 700, color: isElec ? '#0284C7' : '#1D4ED8' }}>
                             {isElec ? 'Điện (kWh)' : 'Nước (m³)'}
                           </td>
                           <td style={{ padding: '10px 12px', textAlign: 'right', color: '#475569' }}>
@@ -500,7 +500,7 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
                           <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>
                             {formatNum(mr.currentValue)}
                           </td>
-                          <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: isElec ? '#C2410C' : '#1D4ED8' }}>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: isElec ? '#0284C7' : '#1D4ED8' }}>
                             {formatNum(mr.consumption)} {unit}
                           </td>
                           <td style={{ padding: '10px 12px', textAlign: 'right', color: '#334155' }}>

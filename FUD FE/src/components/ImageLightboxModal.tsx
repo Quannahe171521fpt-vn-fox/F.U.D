@@ -37,6 +37,9 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
 
   return createPortal(
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || 'Ảnh phóng to'}
       onClick={onClose}
       style={{
         position: 'fixed',

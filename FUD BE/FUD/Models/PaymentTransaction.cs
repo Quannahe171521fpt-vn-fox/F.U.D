@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace FUD.Models;
@@ -30,9 +30,6 @@ public partial class PaymentTransaction
     public DateTime? CallbackTime { get; set; }
 
     public string? GatewayPayload { get; set; }
-
-    /// <summary>Thời điểm xóa mềm (soft delete). NULL = giao dịch còn hiệu lực.</summary>
-    public DateTime? DeletedAt { get; set; }
 
     public virtual ICollection<Refund> Refunds { get; set; } = new List<Refund>();
 

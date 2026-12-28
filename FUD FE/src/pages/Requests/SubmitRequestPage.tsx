@@ -1,26 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  violationApi,
   requestApi,
-  type ViolationItem,
   type BedTransferContextDto,
   type CheckoutContextDto,
 } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatDateTime, formatDate } from '../../utils/dateUtils';
-import { useRealtimeRefresh } from '../../utils/useRealtimeRefresh';
+import { formatDate } from '../../utils/dateUtils';
 import { TransferDatePicker } from '../../components/TransferDatePicker';
 import { ImageLightboxModal } from '../../components/ImageLightboxModal';
 import '../../styles/violation.css';
 
-// ── Mapping chuẩn CHECK CONSTRAINT DB CSDL FUD ──────────────────
-// CONSTRAINT CHK_Request_Type CHECK (RequestType IN ('BedTransfer','Checkout','Complaint','Others'))
-export type DBRequestType = 'BedTransfer' | 'Checkout' | 'Complaint' | 'Others';
+// ── Mapping chuẩn CHECK CONSTRAINT DB CSDL UDM ──────────────────
+// CONSTRAINT CHK_Request_Type CHECK (RequestType IN ('BedTransfer','Checkout','Others'))
+export type DBRequestType = 'BedTransfer' | 'Checkout' | 'Others';
 
 export const REQUEST_TYPE_LABELS: Record<DBRequestType, string> = {
   BedTransfer: 'Yêu cầu chuyển giường / đổi phòng (Bed Transfer)',
   Checkout: 'Yêu cầu trả phòng / rời KTX (Checkout)',
-  Complaint: 'Kháng cáo vi phạm (Complaint)',
   Others: 'Yêu cầu & Kiến nghị khác (Others)',
 };
 
@@ -74,9 +70,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const { currentUser, impersonation } = useAuth();
   const activeUser = impersonation?.student || currentUser;
   const isSuspended = activeUser?.accountStatus === 'Suspended';
-  const [requestType, setRequestType] = useState<DBRequestType>(() => initialRequestType || (isSuspended ? 'Complaint' : 'BedTransfer'));
-  const [violations, setViolations] = useState<ViolationItem[]>([]);
-  const [selectedViolationId, setSelectedViolationId] = useState<number | ''>('');
+  const [requestType, setRequestType] = useState<DBRequestType>(() => initialRequestType || 'BedTransfer');
   const [transferContext, setTransferContext] = useState<BedTransferContextDto | null>(null);
   const [loadingTransferContext, setLoadingTransferContext] = useState(false);
   const [checkoutContext, setCheckoutContext] = useState<CheckoutContextDto | null>(null);
@@ -91,6 +85,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   const [, setRecentCheckoutReq] = useState<{ id: number; requestCode: string; createdTime: string } | null>(null);
   const [fileError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [filePreviews, setFilePreviews] = useState<{ file: File; url: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -99,7 +94,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   useEffect(() => {
     if (requestType === 'BedTransfer' && !isSuspended) {
       loadBedTransferContext();
-    } else if (requestType === 'Checkout' && !isSuspended) {
+    } else if (requestType === 'Checkout') {
       loadCheckoutContext();
     }
   }, [requestType, isSuspended]);
@@ -207,50 +202,17 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
   );
   const isCheckoutWindowInvalid = Boolean(maxCheckOutDateStr && minCheckOutDateStr > maxCheckOutDateStr);
 
-  // Cập nhật tự động loại bỏ biên bản hết hạn mỗi giây
   useEffect(() => {
-    const tick = setInterval(() => {
-      const currentNow = new Date();
-      // Tự động lọc bỏ các biên bản đã hết hạn trong danh sách hiện tại
-      setViolations(prev => {
-        const stillValid = prev.filter(v => !v.requestDeadline || new Date(v.requestDeadline) > currentNow);
-        // Nếu biên bản đang chọn bị hết hạn, reset selection
-        if (stillValid.length !== prev.length) {
-          setSelectedViolationId(stillValid.length > 0 ? stillValid[0].id : '');
-        }
-        return stillValid;
-      });
-    }, 1000);
-    return () => clearInterval(tick);
-  }, []);
-
-  const loadViolationsForAppeal = async () => {
-    try {
-      const data = await violationApi.getStudentNotices();
-      // Chỉ lấy các biên bản đang ở trạng thái 'Recorded', chưa gửi đơn khiếu nại và chưa quá hạn 24h
-      const now = new Date();
-      const validNotices = data.filter(v => {
-        if (v.status !== 'Recorded') return false;
-        if (v.linkedRequestId) return false;
-        if (v.requestDeadline && new Date(v.requestDeadline) < now) return false;
-        return true;
-      });
-      setViolations(validNotices);
-      if (validNotices.length > 0) {
-        setSelectedViolationId(validNotices[0].id);
-      } else {
-        setSelectedViolationId('');
-      }
-    } catch {
-      // Ignore
+    if (files.length === 0) {
+      setFilePreviews([]);
+      return;
     }
-  };
-
-  useRealtimeRefresh(
-    ['Request', 'Violation', 'Invoice'],
-    () => loadViolationsForAppeal(),
-    { enabled: requestType === 'Complaint', fallbackPollingMs: 30000 }
-  );
+    const created = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
+    setFilePreviews(created);
+    return () => {
+      created.forEach((entry) => URL.revokeObjectURL(entry.url));
+    };
+  }, [files]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -298,38 +260,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
       return;
     }
 
-    if (requestType === 'Complaint') {
-      if (!content.trim()) {
-        setErrorMsg('Vui lòng nhập lý do và căn cứ khiếu nại.');
-        return;
-      }
-
-      setSubmitting(true);
-      try {
-        const formData = new FormData();
-        formData.append('requestType', 'Complaint');
-        formData.append('targetType', selectedViolationId ? 'Violation' : 'General');
-        if (selectedViolationId) {
-          formData.append('targetViolationId', selectedViolationId.toString());
-        }
-        formData.append('content', content.trim());
-        formData.append('reason', content.trim());
-        files.forEach(f => formData.append('evidences', f));
-
-        await requestApi.create(formData);
-        setSuccessMsg('Đã tạo đơn khiếu nại (Type: Complaint) thành công!');
-        setContent('');
-        setFiles([]);
-        loadViolationsForAppeal();
-        if (onSubmitted) {
-          setTimeout(() => onSubmitted(), 1200);
-        }
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Lỗi khi gửi đơn khiếu nại');
-      } finally {
-        setSubmitting(false);
-      }
-    } else if (requestType === 'BedTransfer') {
+    if (requestType === 'BedTransfer') {
       if (!transferContext?.eligible) {
         setErrorMsg(transferContext?.ineligibleReason || 'Bạn chưa đủ điều kiện gửi đơn chuyển giường.');
         return;
@@ -374,7 +305,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setFiles([]);
         if (onSubmitted) {
           setRedirecting(true);
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         } else {
           loadBedTransferContext();
         }
@@ -429,7 +360,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setFiles([]);
         if (onSubmitted) {
           setRedirecting(true);
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         } else {
           loadCheckoutContext();
         }
@@ -451,7 +382,7 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
         setContent('');
         setFiles([]);
         if (onSubmitted) {
-          setTimeout(() => onSubmitted(), 1200);
+          setTimeout(() => onSubmitted?.(), 1200);
         }
       } catch (err: any) {
         setErrorMsg(err.message || 'Lỗi khi gửi đơn yêu cầu');
@@ -461,8 +392,6 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
     }
   };
 
-  const selectedViolation = violations.find(v => v.id === selectedViolationId);
-
   return (
     <div style={{ padding: '24px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <div style={{ marginBottom: 20, width: '100%', maxWidth: '750px', textAlign: 'left' }}>
@@ -470,27 +399,24 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
           Tạo đơn / Gửi yêu cầu
         </h1>
         <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
-          Hệ thống tiếp nhận yêu cầu chuyển giường, trả phòng, khiếu nại vi phạm (Complaint) và kiến nghị
+          Hệ thống tiếp nhận yêu cầu chuyển giường, trả phòng và kiến nghị
         </p>
       </div>
 
       {errorMsg && <div className="violation-alert violation-alert-error" style={{ width: '100%', maxWidth: '750px', boxSizing: 'border-box' }}>{errorMsg}</div>}
       {successMsg && <div className="violation-alert violation-alert-success" style={{ width: '100%', maxWidth: '750px', boxSizing: 'border-box' }}>{successMsg}</div>}
 
-      {isSuspended ? (
+      {isSuspended && requestType === 'BedTransfer' ? (
         <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #FCA5A5', padding: '32px', width: '100%', maxWidth: '750px', textAlign: 'center', boxSizing: 'border-box' }}>
-          <div style={{ fontSize: '48px', marginBottom: 12 }}>🚫</div>
+          <div style={{ fontSize: '48px', marginBottom: 12 }}></div>
           <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#991B1B', margin: '0 0 8px' }}>
-            Quyền gửi đơn đã bị khóa
+            Chức năng chuyển giường đã bị khóa
           </h2>
           <p style={{ color: '#475569', fontSize: '14px', lineHeight: 1.6, maxWidth: '580px', margin: '0 auto 16px' }}>
-            Tài khoản của bạn đã có kết luận chính thức <strong>Đình chỉ nội trú / Buộc rời ký túc xá</strong>. Toàn bộ tính năng đặt phòng, giữ phòng và gửi đơn yêu cầu (Request) đã bị tạm khóa.
+            Tài khoản của bạn đang trong diện <strong>Đình chỉ nội trú</strong>. Chức năng đặt phòng, giữ phòng và chuyển giường (Bed Transfer) đã bị tạm khóa. Bạn vẫn có thể gửi đơn trả phòng hoặc kiến nghị khác.
           </p>
           <div style={{ display: 'inline-block', backgroundColor: '#FEF2F2', padding: '10px 18px', borderRadius: '8px', border: '1px solid #FECACA', fontSize: '13px', color: '#B91C1C' }}>
             Lý do: {activeUser?.suspensionReason || 'Vi phạm quy chế kỷ luật nội trú KTX.'}
-          </div>
-          <div style={{ marginTop: 20, fontSize: '13px', color: '#64748B' }}>
-            Vui lòng liên hệ trực tiếp Ban Quản lý ký túc xá để được xem xét mở lại tài khoản.
           </div>
         </div>
       ) : (
@@ -498,15 +424,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
           <form onSubmit={handleSubmit}>
             {/* Loại đơn: Chuẩn theo CHECK CONSTRAINT CSDL */}
             <div style={{ marginBottom: 18 }}>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
-                Chọn loại đơn yêu cầu (Request Type) <span style={{ color: '#DC2626' }}>*</span>
+              <label htmlFor="req-type-select" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
+                Chọn loại đơn yêu cầu <span style={{ color: '#DC2626' }}>*</span>
               </label>
-              {isSuspended && (
-                <div style={{ marginBottom: 14, padding: '10px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#991B1B', fontSize: '13px' }}>
-                  <strong>Tài khoản đang bị đình chỉ:</strong> Chức năng đăng ký giữ phòng, đặt phòng và chuyển phòng đã bị khóa cho đến khi được Ban Quản lý mở lại.
-                </div>
-              )}
               <select
+                id="req-type-select"
                 value={requestType}
                 onChange={e => {
                   setRequestType(e.target.value as DBRequestType);
@@ -523,13 +445,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                   fontWeight: 600,
                 }}
               >
-                {(Object.keys(REQUEST_TYPE_LABELS) as DBRequestType[])
-                  .filter(typeKey => !isSuspended || typeKey !== 'BedTransfer')
-                  .map(typeKey => (
-                    <option key={typeKey} value={typeKey}>
-                      {REQUEST_TYPE_LABELS[typeKey]}
-                    </option>
-                  ))}
+                {(Object.keys(REQUEST_TYPE_LABELS) as DBRequestType[]).map(typeKey => (
+                  <option key={typeKey} value={typeKey}>
+                    {REQUEST_TYPE_LABELS[typeKey]}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -574,10 +494,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                       <>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: 12 }}>
                           <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: 4, color: '#475569' }}>
+                            <label htmlFor="req-dorm-filter" style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: 4, color: '#475569' }}>
                               Lọc theo Tòa (Dorm)
                             </label>
                             <select
+                              id="req-dorm-filter"
                               value={selectedDormFilter}
                               onChange={e => {
                                 setSelectedDormFilter(e.target.value);
@@ -593,10 +514,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                           </div>
 
                           <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: 4, color: '#475569' }}>
+                            <label htmlFor="req-block-filter" style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: 4, color: '#475569' }}>
                               Lọc theo Khu (Block)
                             </label>
                             <select
+                              id="req-block-filter"
                               value={selectedBlockFilter}
                               onChange={e => setSelectedBlockFilter(e.target.value)}
                               style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', backgroundColor: '#FFF' }}
@@ -610,10 +532,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                         </div>
 
                         <div style={{ marginBottom: 12 }}>
-                          <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
+                          <label htmlFor="req-target-bed" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
                             Chọn giường trống muốn chuyển đến <span style={{ color: '#DC2626' }}>*</span>
                           </label>
                           <select
+                            id="req-target-bed"
                             value={selectedToBedId}
                             onChange={e => setSelectedToBedId(Number(e.target.value))}
                             style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', backgroundColor: '#FFF' }}
@@ -746,59 +669,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
               </div>
             )}
 
-            {/* Nếu chọn loại Complaint: Chọn biên bản vi phạm hoặc khiếu nại riêng */}
-            {requestType === 'Complaint' && (
-              <div style={{ marginBottom: 18 }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
-                  Liên kết biên bản vi phạm cần khiếu nại (Không bắt buộc)
-                </label>
-
-                {violations.length === 0 ? (
-                  <div style={{ padding: '14px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px dashed #CBD5E1', fontSize: '13px', color: '#64748B' }}>
-                    Hiện tại bạn không có biên bản vi phạm nào cần liên kết. Đơn khiếu nại sẽ được gửi dưới dạng <strong>Yêu cầu & Kiến nghị khác (Others)</strong>.
-                  </div>
-                ) : (
-                  <>
-                    <select
-                      value={selectedViolationId}
-                      onChange={e => setSelectedViolationId(e.target.value === '' ? '' : Number(e.target.value))}
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid #CBD5E1',
-                        fontSize: '13px',
-                        backgroundColor: '#FFF',
-                      }}
-                    >
-                      <option value="">-- Không liên kết biên bản (Gửi khiếu nại riêng) --</option>
-                      {violations.map(v => (
-                        <option key={v.id} value={v.id}>
-                          {v.code} - {v.violationTypeName} ({formatDate(v.occurrenceTime)})
-                        </option>
-                      ))}
-                    </select>
-
-                    {selectedViolation && (
-                      <div style={{ marginTop: 10, padding: '12px', backgroundColor: '#FFF7ED', borderRadius: '8px', border: '1px solid #FED7AA', fontSize: '12px', lineHeight: 1.6 }}>
-                        <div><strong>Hành vi vi phạm:</strong> {selectedViolation.violationTypeName}</div>
-                        <div><strong>Phòng:</strong> P.{selectedViolation.roomNumber} ({selectedViolation.blockName})</div>
-                        <div>
-                          <strong>Hạn nộp khiếu nại (24h):</strong>{' '}
-                          <span style={{ color: '#C2410C' }}>{selectedViolation.requestDeadline ? formatDateTime(selectedViolation.requestDeadline) : 'Trong vòng 24h'}</span>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
             {/* Lý do / Nội dung đơn */}
             <div style={{ marginBottom: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <label style={{ fontSize: '13px', fontWeight: 700, color: '#1E293B' }}>
-                  {requestType === 'Complaint' ? 'Lý do & Căn cứ khiếu nại vi phạm' : 'Lý do & Nội dung yêu cầu'} <span style={{ color: '#DC2626' }}>*</span>
+                <label htmlFor="req-content-textarea" style={{ fontSize: '13px', fontWeight: 700, color: '#1E293B' }}>
+                  Lý do &amp; Nội dung yêu cầu <span style={{ color: '#DC2626' }}>*</span>
                 </label>
                 <span
                   style={{
@@ -811,12 +686,9 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                 </span>
               </div>
               <textarea
+                id="req-content-textarea"
                 rows={5}
-                placeholder={
-                  requestType === 'Complaint'
-                    ? 'Trình bày chi tiết lý do bạn cho rằng biên bản vi phạm chưa chính xác, chứng minh không tham gia hoặc xin giảm nhẹ (tối đa 200 chữ)...'
-                    : 'Trình bày chi tiết nguyện vọng và thông tin cần thiết (tối đa 200 chữ)...'
-                }
+                placeholder="Trình bày chi tiết nguyện vọng và thông tin cần thiết (tối đa 200 chữ)..."
                 style={{
                   width: '100%',
                   padding: '10px 14px',
@@ -839,10 +711,11 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
 
             {/* Đính kèm ảnh minh chứng */}
             <div style={{ marginBottom: 20 }}>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
+              <label htmlFor="req-evidence-files" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: 6, color: '#1E293B' }}>
                 Ảnh minh chứng đính kèm (tối đa 5 ảnh)
               </label>
               <input
+                id="req-evidence-files"
                 type="file"
                 accept="image/*"
                 multiple
@@ -854,45 +727,49 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                   {fileError}
                 </div>
               )}
-              {files.length > 0 && (
+              {filePreviews.length > 0 && (
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: 10 }}>
-                  {files.map((f, idx) => {
-                    const thumbUrl = URL.createObjectURL(f);
-                    return (
-                      <div key={idx} style={{ position: 'relative', width: 76, height: 76, borderRadius: '8px', overflow: 'hidden', border: '1px solid #CBD5E1', backgroundColor: '#F8FAFC' }}>
+                  {filePreviews.map(({ file: f, url: thumbUrl }, idx) => (
+                    <div key={`${f.name}-${f.size}-${idx}`} style={{ position: 'relative', width: 76, height: 76, borderRadius: '8px', overflow: 'hidden', border: '1px solid #CBD5E1', backgroundColor: '#F8FAFC' }}>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImageUrl(thumbUrl)}
+                        aria-label={`Phóng to ảnh đính kèm: ${f.name}`}
+                        title={`Bấm để xem ảnh: ${f.name}`}
+                        style={{ width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'block' }}
+                      >
                         <img
                           src={thumbUrl}
                           alt={f.name}
-                          onClick={() => setPreviewImageUrl(thumbUrl)}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }}
-                          title={`Bấm để xem ảnh: ${f.name}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                         />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFile(idx)}
-                          style={{
-                            position: 'absolute',
-                            top: 2,
-                            right: 2,
-                            width: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            border: 'none',
-                            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                            color: '#FFFFFF',
-                            cursor: 'pointer',
-                            fontSize: '11px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                          title="Xóa ảnh"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    );
-                  })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFile(idx)}
+                        aria-label={`Xóa ảnh đính kèm: ${f.name}`}
+                        style={{
+                          position: 'absolute',
+                          top: 2,
+                          right: 2,
+                          width: 24,
+                          height: 24,
+                          borderRadius: '50%',
+                          border: 'none',
+                          backgroundColor: 'rgba(15, 23, 42, 0.78)',
+                          color: '#FFFFFF',
+                          cursor: 'pointer',
+                          fontSize: '11px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                        title="Xóa ảnh"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -927,13 +804,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                 disabled={
                   submitting
                   || redirecting
-                  || (requestType === 'Complaint' && violations.length === 0)
                   || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                   || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                 }
                 style={{
                   padding: '10px 24px',
-                  backgroundColor: '#EA580C',
+                  backgroundColor: '#0369A1',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '6px',
@@ -942,14 +818,12 @@ export const SubmitRequestPage: React.FC<SubmitRequestPageProps> = ({ onSubmitte
                   cursor: (
                     submitting
                     || redirecting
-                    || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                     || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 'not-allowed' : 'pointer',
                   opacity: (
                     submitting
                     || redirecting
-                    || (requestType === 'Complaint' && violations.length === 0)
                     || (requestType === 'BedTransfer' && (loadingTransferContext || !transferContext?.eligible || !selectedToBedId))
                     || (requestType === 'Checkout' && (loadingCheckoutContext || !checkoutContext?.eligible || isCheckoutWindowInvalid || !expectedCheckOutDate))
                   ) ? 0.6 : 1,

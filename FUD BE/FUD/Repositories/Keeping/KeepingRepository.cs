@@ -79,14 +79,14 @@ namespace FUD.Repositories.Keeping
         {
             return await _context.Invoices
                 .AsNoTracking()
-                .AnyAsync(i => i.StudentId == studentId && i.DeletedAt == null && i.Status == "Overdue");
+                .AnyAsync(i => i.StudentId == studentId && i.Status == "Overdue");
         }
 
         public async Task<bool> HasUnpaidInvoiceAsync(int studentId)
         {
             return await _context.Invoices
                 .AsNoTracking()
-                .AnyAsync(i => i.StudentId == studentId && i.DeletedAt == null && i.Status == "Unpaid");
+                .AnyAsync(i => i.StudentId == studentId && i.Status == "Unpaid");
         }
 
         /// <summary>

@@ -123,13 +123,13 @@ export const TransferDatePicker: React.FC<TransferDatePickerProps> = ({
             border: '1px solid #CBD5E1',
             fontSize: '13px',
             backgroundColor: '#FFF',
-            color: value ? '#0F172A' : '#94A3B8',
+            color: value ? '#0F172A' : '#475569',
             cursor: 'pointer',
             boxSizing: 'border-box',
           }}
         >
           <span>{value ? formatDate(value) : 'dd/mm/yyyy'}</span>
-          <span aria-hidden="true" style={{ fontSize: 14, color: '#475569' }}>📅</span>
+          <span aria-hidden="true" style={{ fontSize: 14, color: '#475569' }}></span>
         </button>
 
         {value && (
@@ -237,7 +237,7 @@ export const TransferDatePicker: React.FC<TransferDatePickerProps> = ({
                     border: 'none',
                     fontSize: 12.5,
                     fontWeight: isSelected ? 700 : 500,
-                    backgroundColor: isSelected ? '#EA580C' : 'transparent',
+                    backgroundColor: isSelected ? '#1DA1F2' : 'transparent',
                     color: isSelected ? '#FFFFFF' : cell.disabled ? '#CBD5E1' : '#0F172A',
                     cursor: cell.disabled ? 'not-allowed' : 'pointer',
                   }}
