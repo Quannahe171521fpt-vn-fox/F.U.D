@@ -1467,5 +1467,252 @@ public class StudentPaymentServiceTests
             true), Times.Once);
     }
 
+    [Fact]
+    public async Task CancelTransactionAsync_WhenPendingPaymentBooking_DeletesBookingAndInvoiceAndFreesHoldingBed()
+    {
+        await using var context = CreateInMemoryContext();
+        context.Terms.Add(CreateTerm());
+        context.Students.Add(new Student { UserId = StudentId });
+        context.Beds.Add(new Bed { Id = 15, RoomId = 1, BedCode = "101L-B1", Status = "Holding" });
+        context.BookingRequests.Add(new BookingRequest
+        {
+            Id = 501,
+            StudentId = StudentId,
+            TermId = 1,
+            BedId = 15,
+            BookingKind = BookingKindConstants.Booking,
+            AgreementToRegulations = true,
+            PaymentDeadline = DateTime.UtcNow.AddHours(7).AddMinutes(20),
+            Status = BookingStatusConstants.PendingPayment,
+            CreatedTime = DateTime.UtcNow.AddHours(7)
+        });
+        var invoice = CreateInvoice(
+            501,
+            StudentId,
+            "INV-ROOM-B26-501",
+            InvoiceTypes.RoomFee,
+            4_000_000m,
+            InvoiceStatuses.Unpaid,
+            DateOnly.FromDateTime(DateTime.Now).AddDays(1),
+            bookingRequestId: 501);
+        context.Invoices.Add(invoice);
+        context.InvoiceItems.Add(new InvoiceItem
+        {
+            Id = 501,
+            InvoiceId = 501,
+            Description = "Phí phòng 101L-B1",
+            Quantity = 1,
+            UnitPrice = 4_000_000m,
+            Amount = 4_000_000m
+        });
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context);
+        var created = await sut.CreateTransactionAsync(StudentId, new CreatePaymentTransactionDto
+        {
+            InvoiceIds = new List<int> { 501 }
+        });
+
+        var result = await sut.CancelTransactionAsync(StudentId, created.Id, new CancelPaymentDto
+        {
+            Reason = "Sinh viên hủy đặt phòng tại màn hình QR",
+            CancelBookingOrder = true
+        });
+
+        result.BookingPurged.Should().BeTrue();
+        result.CancelledBookingKind.Should().Be(BookingKindConstants.Booking);
+        (await context.BookingRequests.CountAsync()).Should().Be(0);
+        (await context.Invoices.CountAsync()).Should().Be(0);
+        (await context.InvoiceItems.CountAsync()).Should().Be(0);
+        (await context.TransactionInvoices.CountAsync()).Should().Be(0);
+        (await context.PaymentTransactions.CountAsync()).Should().Be(0);
+
+        var bed = await context.Beds.FirstAsync(b => b.Id == 15);
+        bed.Status.Should().Be("Free");
+    }
+
+    [Fact]
+    public async Task CancelTransactionAsync_WhenPendingPaymentKeeping_DeletesKeepingAndInvoiceAndKeepsOccupiedBed()
+    {
+        await using var context = CreateInMemoryContext();
+        context.Terms.Add(CreateTerm());
+        context.Students.Add(new Student { UserId = StudentId });
+        context.Beds.Add(new Bed { Id = 25, RoomId = 1, BedCode = "201R-B1", Status = "Occupied" });
+        context.BookingRequests.Add(new BookingRequest
+        {
+            Id = 502,
+            StudentId = StudentId,
+            TermId = 1,
+            BedId = 25,
+            BookingKind = BookingKindConstants.Keeping,
+            AgreementToRegulations = true,
+            PaymentDeadline = DateTime.UtcNow.AddHours(7).AddMinutes(20),
+            Status = BookingStatusConstants.PendingPayment,
+            CreatedTime = DateTime.UtcNow.AddHours(7)
+        });
+        context.Invoices.Add(CreateInvoice(
+            502,
+            StudentId,
+            "INV-ROOM-K26-502",
+            InvoiceTypes.RoomFee,
+            4_000_000m,
+            InvoiceStatuses.Unpaid,
+            DateOnly.FromDateTime(DateTime.Now).AddDays(1),
+            bookingRequestId: 502));
+        context.InvoiceItems.Add(new InvoiceItem
+        {
+            Id = 502,
+            InvoiceId = 502,
+            Description = "Phí giữ chỗ 201R-B1",
+            Quantity = 1,
+            UnitPrice = 4_000_000m,
+            Amount = 4_000_000m
+        });
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context);
+        var created = await sut.CreateTransactionAsync(StudentId, new CreatePaymentTransactionDto
+        {
+            InvoiceIds = new List<int> { 502 }
+        });
+
+        var result = await sut.CancelTransactionAsync(StudentId, created.Id, new CancelPaymentDto
+        {
+            Reason = "Sinh viên hủy giữ phòng tại màn hình QR",
+            CancelBookingOrder = true
+        });
+        result.BookingPurged.Should().BeTrue();
+        result.CancelledBookingKind.Should().Be(BookingKindConstants.Keeping);
+        (await context.BookingRequests.CountAsync()).Should().Be(0);
+        (await context.Invoices.CountAsync()).Should().Be(0);
+        (await context.PaymentTransactions.CountAsync()).Should().Be(0);
+
+        var bed = await context.Beds.FirstAsync(b => b.Id == 25);
+        bed.Status.Should().Be("Occupied");
+    }
+
+    [Fact]
+    public async Task CancelTransactionAsync_WhenCancelPaymentOnly_UnlocksInvoiceWithoutDeletingBooking()
+    {
+        await using var context = CreateInMemoryContext();
+        context.Terms.Add(CreateTerm());
+        context.Students.Add(new Student { UserId = StudentId });
+        context.BookingRequests.Add(new BookingRequest
+        {
+            Id = 504,
+            StudentId = StudentId,
+            TermId = 1,
+            BedId = 45,
+            BookingKind = BookingKindConstants.Booking,
+            AgreementToRegulations = true,
+            PaymentDeadline = DateTime.UtcNow.AddHours(7).AddMinutes(20),
+            Status = BookingStatusConstants.PendingPayment,
+            CreatedTime = DateTime.UtcNow.AddHours(7)
+        });
+        context.Invoices.Add(CreateInvoice(
+            504,
+            StudentId,
+            "INV-ROOM-B26-504",
+            InvoiceTypes.RoomFee,
+            4_000_000m,
+            InvoiceStatuses.Unpaid,
+            DateOnly.FromDateTime(DateTime.Now).AddDays(1),
+            bookingRequestId: 504));
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context);
+        var created = await sut.CreateTransactionAsync(StudentId, new CreatePaymentTransactionDto
+        {
+            InvoiceIds = new List<int> { 504 }
+        });
+
+        var result = await sut.CancelTransactionAsync(StudentId, created.Id, new CancelPaymentDto
+        {
+            Reason = "Sinh viên hủy phiên thanh toán QR",
+            CancelBookingOrder = false
+        });
+
+        result.BookingPurged.Should().BeFalse();
+        (await context.BookingRequests.CountAsync()).Should().Be(1);
+        var inv = await context.Invoices.FirstAsync(i => i.Id == 504);
+        inv.Status.Should().Be(InvoiceStatuses.Unpaid);
+    }
+
+    [Fact]
+    public async Task GetTransactionStatusAsync_WhenBookingQrExpired_PurgesBookingAndInvoiceAndReturnsExpired()
+    {
+        await using var context = CreateInMemoryContext();
+        context.Terms.Add(CreateTerm());
+        context.Students.Add(new Student { UserId = StudentId });
+        context.Beds.Add(new Bed { Id = 35, RoomId = 1, BedCode = "301L-B1", Status = "Holding" });
+        context.BookingRequests.Add(new BookingRequest
+        {
+            Id = 503,
+            StudentId = StudentId,
+            TermId = 1,
+            BedId = 35,
+            BookingKind = BookingKindConstants.Booking,
+            AgreementToRegulations = true,
+            PaymentDeadline = DateTime.UtcNow.AddHours(7).AddMinutes(-5),
+            Status = BookingStatusConstants.PendingPayment,
+            CreatedTime = DateTime.UtcNow.AddHours(7).AddMinutes(-25)
+        });
+        var invoice = CreateInvoice(
+            503,
+            StudentId,
+            "INV-ROOM-B26-503",
+            InvoiceTypes.RoomFee,
+            4_000_000m,
+            InvoiceStatuses.Processing,
+            DateOnly.FromDateTime(DateTime.Now).AddDays(1),
+            bookingRequestId: 503);
+        context.Invoices.Add(invoice);
+        context.InvoiceItems.Add(new InvoiceItem
+        {
+            Id = 503,
+            InvoiceId = 503,
+            Description = "Phí phòng 301L-B1",
+            Quantity = 1,
+            UnitPrice = 4_000_000m,
+            Amount = 4_000_000m
+        });
+        var tx = new PaymentTransaction
+        {
+            Id = 503,
+            StudentId = StudentId,
+            Method = "VietQR",
+            GatewayReference = "VQR-20260101000000-0503",
+            TotalAmount = 4_000_000m,
+            Status = PaymentTransactionStatuses.Processing,
+            CreatedTime = DateTime.Now.AddMinutes(-25),
+            ExpiryTime = DateTime.Now.AddMinutes(-5)
+        };
+        context.PaymentTransactions.Add(tx);
+        context.TransactionInvoices.Add(new TransactionInvoice
+        {
+            TransactionId = 503,
+            InvoiceId = 503,
+            AllocatedAmount = 4_000_000m
+        });
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context);
+        var statusRes = await sut.GetTransactionStatusAsync(StudentId, 503);
+
+        statusRes.Status.Should().Be(PaymentTransactionStatuses.Expired);
+        statusRes.RemainingSeconds.Should().Be(0);
+        statusRes.BookingPurged.Should().BeTrue();
+        statusRes.CancelledBookingKind.Should().Be(BookingKindConstants.Booking);
+
+        (await context.BookingRequests.CountAsync()).Should().Be(0);
+        (await context.Invoices.CountAsync()).Should().Be(0);
+        (await context.InvoiceItems.CountAsync()).Should().Be(0);
+        (await context.TransactionInvoices.CountAsync()).Should().Be(0);
+        (await context.PaymentTransactions.CountAsync()).Should().Be(0);
+
+        var bed = await context.Beds.FirstAsync(b => b.Id == 35);
+        bed.Status.Should().Be("Free");
+    }
+
     #endregion
 }

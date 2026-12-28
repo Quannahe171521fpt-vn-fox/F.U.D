@@ -3431,6 +3431,7 @@ export interface StudentInvoiceDto {
   activeTransactionId?: number | null;
   activeTransactionExpiryTime?: string | null;
   activeTransactionNotExpired: boolean;
+  activeTransactionRemainingSeconds?: number | null;
 }
 
 export interface StudentInvoiceListResponseDto {
@@ -3444,6 +3445,8 @@ export interface TransactionInvoiceDto {
   invoiceId: number;
   invoiceNumber: string;
   invoiceType: InvoiceType;
+  sourceType?: PaymentSourceType | string | null;
+  sourceId?: number | null;
   allocatedAmount: number;
   dueDate: string;
   status: InvoiceStatus;
@@ -3476,6 +3479,8 @@ export interface PaymentTransactionStatusDto {
   status: string;
   remainingSeconds: number;
   receipt?: PaymentSuccessDto | null;
+  cancelledBookingKind?: 'Booking' | 'Keeping' | string | null;
+  bookingPurged?: boolean;
 }
 
 export interface PaymentHistoryItemDto {
@@ -3512,6 +3517,8 @@ export interface PaymentCancelResultDto {
   status: string;
   cancelledTime: string;
   unlockedInvoices: UnlockedInvoiceDto[];
+  cancelledBookingKind?: 'Booking' | 'Keeping' | string | null;
+  bookingPurged?: boolean;
 }
 
 export interface PaymentNavigationParams {
@@ -3592,13 +3599,20 @@ export const paymentApi = {
       'Không thể khởi tạo giao dịch VietQR'
     ),
 
-  cancelTransaction: (transactionId: number, reason?: string): Promise<PaymentCancelResultDto> =>
+  cancelTransaction: (
+    transactionId: number,
+    reason?: string,
+    cancelBookingOrder = false
+  ): Promise<PaymentCancelResultDto> =>
     studentPaymentRequest<PaymentCancelResultDto>(
       `${BASE_URL}/student/payments/${transactionId}/cancel`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reason ? { reason } : {}),
+        body: JSON.stringify({
+          ...(reason ? { reason } : {}),
+          cancelBookingOrder,
+        }),
       },
       'Không thể hủy giao dịch thanh toán'
     ),

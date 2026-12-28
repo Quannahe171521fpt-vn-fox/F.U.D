@@ -293,7 +293,7 @@ public class BookingService : IBookingService
         }
 
         var now = DateTime.UtcNow.AddHours(7);
-        var paymentDeadline = now.AddHours(24);
+        var paymentDeadline = now.AddMinutes(20);
 
         // Đơn đặt phòng được tạo ở trạng thái 'Pending Payment':
         // sinh viên phải thanh toán phí phòng trước, sau đó đơn mới chuyển

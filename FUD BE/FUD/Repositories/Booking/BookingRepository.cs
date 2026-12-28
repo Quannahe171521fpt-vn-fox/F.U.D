@@ -46,11 +46,18 @@ public class BookingRepository : IBookingRepository
 
     public async Task<BookingRequest?> GetStudentBookingForTermAsync(int studentId, int termId)
     {
+        await FUD.Services.Payments.PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+            _context, DateTime.Now, DateTime.UtcNow.AddHours(7));
+
         return await _context.BookingRequests
             .AsNoTracking()
             .Include(b => b.Bed).ThenInclude(b => b.Room).ThenInclude(rm => rm.Block).ThenInclude(blk => blk.Dorm)
             .Include(b => b.Term)
-            .Where(b => b.StudentId == studentId && b.TermId == termId && b.Status != "Cancelled" && b.Status != "Rejected")
+            .Where(b => b.StudentId == studentId
+                        && b.TermId == termId
+                        && b.Status != "Cancelled"
+                        && b.Status != "Rejected"
+                        && b.Status != "Expired")
             .OrderByDescending(b => b.CreatedTime)
             .FirstOrDefaultAsync();
     }
@@ -76,6 +83,9 @@ public class BookingRepository : IBookingRepository
 
     public async Task<bool> IsBedAvailableForTermAsync(int bedId, int termId, int? excludeBookingId = null)
     {
+        await FUD.Services.Payments.PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+            _context, DateTime.Now, DateTime.UtcNow.AddHours(7));
+
         var bed = await _context.Beds.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bedId);
         if (bed == null || bed.Status != "Free") return false;
 
@@ -399,6 +409,9 @@ public class BookingRepository : IBookingRepository
 
     public async Task<List<BookingRequest>> GetAllForManagerAsync(string? status)
     {
+        await FUD.Services.Payments.PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+            _context, DateTime.Now, DateTime.UtcNow.AddHours(7));
+
         var query = _context.BookingRequests
             .AsNoTracking()
             .Include(b => b.Bed).ThenInclude(b => b.Room).ThenInclude(r => r.Block).ThenInclude(blk => blk.Dorm)
@@ -493,6 +506,9 @@ public class BookingRepository : IBookingRepository
 
     private async Task<List<int>> GetUnavailableBedIdsAsync(int termId)
     {
+        await FUD.Services.Payments.PendingBookingPaymentCleaner.PurgeExpiredPendingBookingsAsync(
+            _context, DateTime.Now, DateTime.UtcNow.AddHours(7));
+
         var residencyBeds = await _context.Residencies
             .AsNoTracking()
             .Where(r => r.TermId == termId && (r.Status == "Active" || r.Status == "Reserved"))

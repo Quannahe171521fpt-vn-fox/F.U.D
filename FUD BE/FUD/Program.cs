@@ -459,6 +459,8 @@ builder.Services.AddScoped<FUD.Services.Interfaces.Payments.IRoomFeeInvoiceServi
 builder.Services.AddScoped<FUD.Services.Interfaces.Payments.IStudentPaymentService, FUD.Services.Payments.StudentPaymentService>();
 // Job quét định kỳ hóa đơn sắp đến hạn (trong vòng 3 ngày) để gửi email + thông báo nhắc nhở sinh viên
 builder.Services.AddHostedService<FUD.Services.Payments.InvoiceDueReminderHostedService>();
+// Job quét định kỳ các đơn Booking / Keeping 'Pending Payment' quá hạn QR để xóa và trả phòng về trống
+builder.Services.AddHostedService<FUD.Services.Payments.PendingBookingCleanupHostedService>();
 
 // ── Booking Room DI ──
 builder.Services.AddScoped<FUD.Repositories.Interfaces.Booking.IBookingRepository, FUD.Repositories.Booking.BookingRepository>();

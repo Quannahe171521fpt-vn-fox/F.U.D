@@ -409,6 +409,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
   // Nếu sinh viên đã có booking hoặc không đủ điều kiện (nhưng kỳ đang mở)
   if (!eligibility.eligible && eligibility.currentBooking) {
     const booking = eligibility.currentBooking;
+    const isUnpaidBooking = booking.status === 'Pending Payment' && booking.requiresPayment !== false;
     return (
       <div className="booking-page-container">
         <div className="booking-header">
@@ -430,7 +431,9 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
                 ? 'Đã phê duyệt'
                 : booking.status === 'Rejected'
                 ? 'Đã từ chối'
-                : 'Đang chờ Ban Quản lý duyệt'}
+                : booking.status === 'Pending Payment'
+                ? 'Chờ thanh toán'
+                : 'Đã thanh toán — Đang chờ Ban Quản lý duyệt'}
             </span>
           </div>
 
@@ -450,29 +453,34 @@ export const BookingPage: React.FC<BookingPageProps> = ({ onGoToRequests }) => {
           </div>
 
           <div style={{ marginTop: 24, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            {(booking.status === 'Pending Payment' || booking.status === 'Pending') && (
+            {(booking.status === 'Pending Payment' || booking.status === 'Pending' || booking.status === 'Approved') && (
               <button
                 type="button"
-                onClick={() =>
-                  navigateToStudentPayment({
-                    sourceType: 'Booking',
-                    sourceId: booking.requestId,
-                    tabFilter: 'RoomFee',
-                    autoOpenQr: true,
-                  })
+                disabled={!isUnpaidBooking}
+                onClick={
+                  isUnpaidBooking
+                    ? () =>
+                        navigateToStudentPayment({
+                          sourceType: 'Booking',
+                          sourceId: booking.requestId,
+                          tabFilter: 'RoomFee',
+                          autoOpenQr: true,
+                        })
+                    : undefined
                 }
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#15803D',
-                  color: '#FFFFFF',
+                  backgroundColor: isUnpaidBooking ? '#16A34A' : '#CBD5E1',
+                  color: isUnpaidBooking ? '#FFFFFF' : '#64748B',
                   border: 'none',
                   borderRadius: '8px',
                   fontWeight: 700,
                   fontSize: '13px',
-                  cursor: 'pointer',
+                  cursor: isUnpaidBooking ? 'pointer' : 'not-allowed',
+                  opacity: isUnpaidBooking ? 1 : 0.75,
                 }}
               >
-                Thanh toán ngay
+                {isUnpaidBooking ? '💳 Thanh toán ngay' : '✓ Đã thanh toán'}
               </button>
             )}
             {onGoToRequests && (

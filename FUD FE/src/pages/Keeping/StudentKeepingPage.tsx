@@ -184,27 +184,32 @@ export const StudentKeepingPage: React.FC = () => {
           <div style={{ marginTop: 10 }}>
             <button
               type="button"
-              onClick={() =>
-                navigateToStudentPayment({
-                  invoiceId: result.invoiceId,
-                  sourceType: 'Keeping',
-                  sourceId: result.requestId,
-                  tabFilter: 'RoomFee',
-                  autoOpenQr: true,
-                })
+              disabled={!result.requiresPayment}
+              onClick={
+                result.requiresPayment
+                  ? () =>
+                      navigateToStudentPayment({
+                        invoiceId: result.invoiceId,
+                        sourceType: 'Keeping',
+                        sourceId: result.requestId,
+                        tabFilter: 'RoomFee',
+                        autoOpenQr: true,
+                      })
+                  : undefined
               }
               style={{
                 padding: '7px 14px',
-                backgroundColor: '#0369A1',
-                color: '#FFFFFF',
+                backgroundColor: result.requiresPayment ? '#EA580C' : '#CBD5E1',
+                color: result.requiresPayment ? '#FFFFFF' : '#64748B',
                 border: 'none',
                 borderRadius: '6px',
                 fontSize: '12px',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: result.requiresPayment ? 'pointer' : 'not-allowed',
+                opacity: result.requiresPayment ? 1 : 0.75,
               }}
             >
-              Thanh toán ngay
+              {result.requiresPayment ? '💳 Thanh toán ngay' : '✓ Đã thanh toán'}
             </button>
           </div>
         </div>
