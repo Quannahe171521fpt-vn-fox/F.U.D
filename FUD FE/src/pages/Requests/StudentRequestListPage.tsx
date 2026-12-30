@@ -505,12 +505,21 @@ export const StudentRequestListPage: React.FC<StudentRequestListPageProps> = ({
                       {bt.meterReadings && bt.meterReadings.length > 0 && (
                         <div style={{ marginTop: 6 }}>
                           <strong>Điện &amp; Nước chốt phòng cũ:</strong>
-                          {bt.meterReadings.map((mr) => (
-                            <div key={mr.id} style={{ marginTop: 2 }}>
-                              • {mr.meterType === 'Electricity' ? 'Điện' : 'Nước'}: {mr.previousValue} → <strong>{mr.currentValue}</strong> (Dùng {mr.consumption}, chia {mr.residentCount} SV:{' '}
-                              <strong>{mr.studentShareCost.toLocaleString('vi-VN')} đ</strong>)
-                            </div>
-                          ))}
+                          {bt.meterReadings.map((mr) => {
+                            const unit = mr.meterType === 'Electricity' ? 'kWh' : 'm³';
+                            const hasQuota = mr.freeQuota !== undefined;
+                            return (
+                              <div key={mr.id} style={{ marginTop: 2 }}>
+                                • {mr.meterType === 'Electricity' ? 'Điện' : 'Nước'}: {mr.previousValue} → <strong>{mr.currentValue}</strong> (Dùng {mr.consumption} {unit}, chia {mr.residentCount} SV
+                                {hasQuota && (
+                                  <>
+                                    , miễn ĐM {mr.freeQuota} {unit}/SV, tính tiền {mr.billableConsumption ?? 0} {unit}/SV
+                                  </>
+                                )}
+                                : <strong>{mr.studentShareCost.toLocaleString('vi-VN')} đ</strong>)
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                       <div><strong>Bồi thường thiết bị:</strong> {(bt.equipmentCompensationAmount ?? bt.handover.totalCompensation).toLocaleString('vi-VN')} đ</div>

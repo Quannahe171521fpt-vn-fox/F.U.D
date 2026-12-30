@@ -30,6 +30,7 @@ namespace FUD.Repositories.Interfaces.Requests
         Task<decimal> GetStudentPaidRoomAmountAsync(int studentId, int termId);
         Task<Dictionary<string, decimal>> GetUtilityPricesByTermAsync(int termId);
         Task<Dictionary<string, decimal>> GetLatestRoomMeterReadingsAsync(int roomId);
+        Task<List<MeterReading>> GetRoomMidMonthReadingsAsync(int roomId);
         Task<int> GetActiveRoomResidentCountAsync(int roomId, int termId);
         Task<List<Equipment>> GetRoomAndBedEquipmentsAsync(int roomId, int bedId);
         Task ApproveBedTransferStep1Async(Request request, BedTransferRequest transferRequest, RequestLog log, List<Notification> notifications);

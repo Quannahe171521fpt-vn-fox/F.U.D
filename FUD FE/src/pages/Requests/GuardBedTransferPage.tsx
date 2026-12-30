@@ -457,11 +457,22 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
     ? Math.max(0, (Number(currWater) || 0) - selectedTask.previousWaterReading)
     : 0;
   const residentDivisor = Math.max(1, selectedTask?.activeResidentCount || 1);
+  const isTransferTask = selectedTask?.taskType === 'BedTransfer';
+  const elecFreeQuota = isTransferTask ? (selectedTask?.electricityFreeQuota ?? 50) : 0;
+  const waterFreeQuota = isTransferTask ? (selectedTask?.waterFreeQuota ?? 3) : 0;
+  const elecPerStudent = elecDelta / residentDivisor;
+  const waterPerStudent = waterDelta / residentDivisor;
+  const elecBillable = isTransferTask
+    ? Math.max(0, Math.round((elecPerStudent - elecFreeQuota) * 100) / 100)
+    : elecPerStudent;
+  const waterBillable = isTransferTask
+    ? Math.max(0, Math.round((waterPerStudent - waterFreeQuota) * 100) / 100)
+    : waterPerStudent;
   const estElecShare = selectedTask
-    ? Math.round((elecDelta * (selectedTask.electricityUnitPrice || 0)) / residentDivisor)
+    ? Math.round(elecBillable * (selectedTask.electricityUnitPrice || 0))
     : 0;
   const estWaterShare = selectedTask
-    ? Math.round((waterDelta * (selectedTask.waterUnitPrice || 0)) / residentDivisor)
+    ? Math.round(waterBillable * (selectedTask.waterUnitPrice || 0))
     : 0;
   const damagedOrMissingCount = equipments.filter((item) => item.itemCondition !== 'Good').length;
 
@@ -863,18 +874,32 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                             <th>Chỉ số cũ</th>
                             <th>Chỉ số chốt</th>
                             <th>Tiêu thụ phòng</th>
+                            {selectedTask.taskType === 'BedTransfer' && (
+                              <>
+                                <th>Định mức/SV</th>
+                                <th>Tính tiền/SV</th>
+                              </>
+                            )}
                             <th>Đơn giá</th>
                             <th>Chia {selectedTask.activeResidentCount} SV trong phòng</th>
                             <th>Ảnh công tơ</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {selectedTask.meterReadings.map((mr) => (
+                          {selectedTask.meterReadings.map((mr) => {
+                            const unit = mr.meterType === 'Electricity' ? 'kWh' : 'm³';
+                            return (
                             <tr key={mr.id}>
                               <td style={{ fontWeight: 600 }}>{mr.meterType === 'Electricity' ? 'Điện (kWh)' : 'Nước (m³)'}</td>
                               <td>{mr.previousValue}</td>
                               <td style={{ fontWeight: 600 }}>{mr.currentValue}</td>
                               <td>{mr.consumption}</td>
+                              {selectedTask.taskType === 'BedTransfer' && (
+                                <>
+                                  <td style={{ color: '#047857', fontWeight: 600 }}>{mr.freeQuota ?? 0} {unit}</td>
+                                  <td>{mr.billableConsumption ?? 0} {unit}</td>
+                                </>
+                              )}
                               <td>{formatVnd(mr.unitPrice)}</td>
                               <td style={{ fontWeight: 700, color: '#0369A1' }}>{formatVnd(mr.studentShareCost)}</td>
                               <td>
@@ -906,7 +931,8 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                                 )}
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -1018,7 +1044,16 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                         style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1' }}
                       />
                       <div style={{ fontSize: 12, marginTop: 8, color: '#0369A1' }}>
-                        Tiêu thụ: <strong>{elecDelta.toFixed(2)} kWh</strong> · Chia {residentDivisor} SV: <strong>{formatVnd(estElecShare)}</strong>
+                        Tiêu thụ: <strong>{elecDelta.toFixed(2)} kWh</strong>
+                        {isTransferTask ? (
+                          <>
+                            {' '}· ĐM còn lại: <strong>{elecFreeQuota} kWh/SV</strong> · Tính tiền: <strong>{elecBillable.toFixed(2)} kWh/SV</strong> · Tạm tính: <strong>{formatVnd(estElecShare)}</strong>
+                          </>
+                        ) : (
+                          <>
+                            {' '}· Chia {residentDivisor} SV: <strong>{formatVnd(estElecShare)}</strong>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -1060,7 +1095,16 @@ export const GuardBedTransferPage: React.FC<GuardBedTransferPageProps> = ({ mode
                         style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1' }}
                       />
                       <div style={{ fontSize: 12, marginTop: 8, color: '#0369A1' }}>
-                        Tiêu thụ: <strong>{waterDelta.toFixed(2)} m³</strong> · Chia {residentDivisor} SV: <strong>{formatVnd(estWaterShare)}</strong>
+                        Tiêu thụ: <strong>{waterDelta.toFixed(2)} m³</strong>
+                        {isTransferTask ? (
+                          <>
+                            {' '}· ĐM còn lại: <strong>{waterFreeQuota} m³/SV</strong> · Tính tiền: <strong>{waterBillable.toFixed(2)} m³/SV</strong> · Tạm tính: <strong>{formatVnd(estWaterShare)}</strong>
+                          </>
+                        ) : (
+                          <>
+                            {' '}· Chia {residentDivisor} SV: <strong>{formatVnd(estWaterShare)}</strong>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

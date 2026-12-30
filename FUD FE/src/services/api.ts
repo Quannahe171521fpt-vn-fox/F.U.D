@@ -1215,6 +1215,8 @@ export interface BedTransferMeterReadingDto {
   previousValue: number;
   currentValue: number;
   consumption: number;
+  freeQuota?: number;
+  billableConsumption?: number;
   unitPrice: number;
   totalCost: number;
   studentShareCost: number;
@@ -1271,6 +1273,8 @@ export interface TransferInspectionTaskDto {
   previousWaterReading: number;
   electricityUnitPrice: number;
   waterUnitPrice: number;
+  electricityFreeQuota?: number;
+  waterFreeQuota?: number;
   activeResidentCount: number;
   handoverCompleted: boolean;
   handover?: BedTransferHandoverInfoDto;

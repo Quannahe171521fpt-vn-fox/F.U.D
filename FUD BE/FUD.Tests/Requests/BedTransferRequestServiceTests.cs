@@ -858,7 +858,7 @@ public class BedTransferRequestServiceTests
 
         capturedInvoices.Should().NotBeNull();
         capturedInvoices.Should().HaveCount(2);
-        capturedInvoices!.Should().Contain(i => i.InvoiceType == "BedTransfer" && i.TransferRequestId == 77 && i.HandoverId == null && i.Amount == 660000m);
+        capturedInvoices!.Should().Contain(i => i.InvoiceType == "BedTransfer" && i.TransferRequestId == 77 && i.HandoverId == null && i.Amount == 600000m);
         capturedInvoices.Should().Contain(i => i.InvoiceType == "Compensation" && i.HandoverId == 300 && i.TransferRequestId == null && i.Amount == 120000m);
         capturedNoti.Should().NotBeNull();
         capturedInvoiceNotis.Should().NotBeNull();
@@ -1079,5 +1079,257 @@ public class BedTransferRequestServiceTests
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*xác nhận bằng mật khẩu hợp lệ của sinh viên*");
+    }
+
+    [Fact]
+    public async Task ProcessRequestAsync_BedTransfer_CompleteStep2_DeductsFreeQuotaWhenOverQuota()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        var bt = req.BedTransferRequest!;
+        bt.OldBedDailyRate = 30000m;
+        bt.NewBedDailyRate = 40000m;
+        bt.DaysStayed = 61;
+        bt.DaysRemaining = 60;
+        bt.AmountAlreadyPaid = 3630000m; // Prorate diff = +600,000
+        var nowUtc = DateTime.UtcNow;
+        bt.MeterReadings.Add(new MeterReading
+        {
+            Id = 1,
+            RoomId = 1,
+            TransferRequestId = 77,
+            MeterType = "Electricity",
+            PreviousValue = 100m,
+            CurrentValue = 180m, // 80 kWh / 1 SV - 50 kWh quota = 30 kWh * 3000 = 90,000
+            Source = "Handover",
+            Status = "Recorded",
+            RecordedTime = nowUtc
+        });
+        bt.MeterReadings.Add(new MeterReading
+        {
+            Id = 2,
+            RoomId = 1,
+            TransferRequestId = 77,
+            MeterType = "Water",
+            PreviousValue = 10m,
+            CurrentValue = 15m, // 5 m3 / 1 SV - 3 m3 quota = 2 m3 * 15000 = 30,000
+            Source = "Handover",
+            Status = "Recorded",
+            RecordedTime = nowUtc
+        });
+        req.Handover = new Handover
+        {
+            Id = 301,
+            HandoverType = "BedTransfer",
+            RequestId = 77,
+            RoomId = 1,
+            GuardId = 201,
+            Status = "Completed",
+            StudentAcceptedFlag = true,
+            StudentAcceptedTime = nowUtc
+        };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(req);
+        List<Invoice>? capturedInvoices = null;
+        _requestRepoMock.Setup(r => r.CompleteBedTransferAsync(
+                It.IsAny<Request>(),
+                It.IsAny<BedTransferRequest>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<DateOnly>(),
+                It.IsAny<Residency>(),
+                It.IsAny<List<Invoice>>(),
+                It.IsAny<int?>(),
+                It.IsAny<int>(),
+                It.IsAny<string?>(),
+                It.IsAny<RequestLog>(),
+                It.IsAny<Notification>(),
+                It.IsAny<List<Notification>?>()))
+            .Callback<Request, BedTransferRequest, int, int, int, DateOnly, Residency, List<Invoice>, int?, int, string?, RequestLog, Notification, List<Notification>?>(
+                (_, _, _, _, _, _, _, invoices, _, _, _, _, _, _) => capturedInvoices = invoices)
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateSut();
+        var result = await sut.ProcessRequestAsync(77, 99, new ProcessRequestDto { Decision = "Completed" });
+
+        var elecMr = result.BedTransfer!.MeterReadings.Find(m => m.MeterType == "Electricity")!;
+        elecMr.FreeQuota.Should().Be(50m);
+        elecMr.BillableConsumption.Should().Be(30m);
+        elecMr.StudentShareCost.Should().Be(90000m);
+
+        var waterMr = result.BedTransfer.MeterReadings.Find(m => m.MeterType == "Water")!;
+        waterMr.FreeQuota.Should().Be(3m);
+        waterMr.BillableConsumption.Should().Be(2m);
+        waterMr.StudentShareCost.Should().Be(30000m);
+
+        capturedInvoices.Should().NotBeNull();
+        var inv = capturedInvoices!.Find(i => i.InvoiceType == "BedTransfer")!;
+        inv.Amount.Should().Be(720000m); // 600,000 + 90,000 + 30,000
+        inv.InvoiceItems.Should().Contain(it => it.Description.Contains("ĐM 50 kWh") && it.Quantity == 30m && it.Amount == 90000m);
+        inv.InvoiceItems.Should().Contain(it => it.Description.Contains("ĐM 3 m³") && it.Quantity == 2m && it.Amount == 30000m);
+    }
+
+    [Fact]
+    public async Task GetAllRequestsAsync_BedTransfer_WithPriorMidMonthReading_DeductsOnlyRemainingQuota()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        var bt = req.BedTransferRequest!;
+        var earlierUtc = new DateTime(2026, 12, 10, 3, 0, 0, DateTimeKind.Utc);
+        var currentUtc = new DateTime(2026, 12, 20, 3, 0, 0, DateTimeKind.Utc);
+
+        bt.MeterReadings.Add(new MeterReading
+        {
+            Id = 20,
+            RoomId = 1,
+            TransferRequestId = 77,
+            MeterType = "Electricity",
+            PreviousValue = 220m,
+            CurrentValue = 270m, // 50 kWh / 1 SV
+            Source = "Handover",
+            Status = "Recorded",
+            RecordedTime = currentUtc
+        });
+
+        // Prior transfer on day 10 used 30 kWh/SV -> remaining quota = 20 kWh/SV -> billable = 30 kWh
+        var priorReadings = new List<MeterReading>
+        {
+            new()
+            {
+                Id = 10,
+                RoomId = 1,
+                TransferRequestId = 66,
+                BillingPeriodId = null,
+                MeterType = "Electricity",
+                PreviousValue = 100m,
+                CurrentValue = 220m, // 120 kWh / 4 SV = 30 kWh/SV
+                Source = "Handover",
+                Status = "Recorded",
+                RecordedTime = earlierUtc
+            }
+        };
+        var residencies = new List<Residency>
+        {
+            new() { Id = 1, StudentId = 1, TermId = 1, CheckInDate = new DateOnly(2026, 9, 1), ActualCheckOutDate = new DateOnly(2026, 12, 10), Status = "Ended" },
+            new() { Id = 2, StudentId = 2, TermId = 1, CheckInDate = new DateOnly(2026, 9, 1), Status = "Active" },
+            new() { Id = 3, StudentId = 3, TermId = 1, CheckInDate = new DateOnly(2026, 9, 1), Status = "Active" },
+            new() { Id = 4, StudentId = 4, TermId = 1, CheckInDate = new DateOnly(2026, 9, 1), Status = "Active" },
+        };
+
+        _requestRepoMock.Setup(r => r.GetAllRequestsAsync("BedTransfer", null)).ReturnsAsync(new List<Request> { req });
+        _requestRepoMock.Setup(r => r.GetRoomMidMonthReadingsAsync(1)).ReturnsAsync(priorReadings);
+        _requestRepoMock.Setup(r => r.GetRoomTermResidenciesAsync(1, 1)).ReturnsAsync(residencies);
+
+        var sut = CreateSut();
+        var list = await sut.GetAllRequestsAsync("BedTransfer", null);
+
+        var mr = list[0].BedTransfer!.MeterReadings.Find(m => m.MeterType == "Electricity")!;
+        mr.FreeQuota.Should().Be(20m);
+        mr.BillableConsumption.Should().Be(30m);
+        mr.StudentShareCost.Should().Be(90000m); // 30 * 3000
+    }
+
+    [Fact]
+    public async Task GetGuardTransferInspectionsAsync_WhenPriorMidMonthExceededQuota_ReturnsZeroRemainingQuota()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        req.BedTransferRequest!.AssignedGuardId = 201;
+        var nowUtc = DateTime.UtcNow;
+        var earlierUtc = nowUtc.AddMinutes(-30);
+        if (earlierUtc.AddHours(7).Month != nowUtc.AddHours(7).Month)
+        {
+            earlierUtc = nowUtc.AddSeconds(-5);
+        }
+
+        _requestRepoMock.Setup(r => r.GetTransferInspectionTasksForGuardAsync(201)).ReturnsAsync(new List<Request> { req });
+        _requestRepoMock.Setup(r => r.GetLatestRoomMeterReadingsAsync(1))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["Electricity"] = 300m, ["Water"] = 20m });
+        _requestRepoMock.Setup(r => r.GetRoomMidMonthReadingsAsync(1)).ReturnsAsync(new List<MeterReading>
+        {
+            new()
+            {
+                Id = 10,
+                RoomId = 1,
+                CheckoutRequestId = 55,
+                BillingPeriodId = null,
+                MeterType = "Electricity",
+                PreviousValue = 200m,
+                CurrentValue = 300m, // 100 kWh / 1 SV > 50 kWh quota
+                Source = "Handover",
+                Status = "Recorded",
+                RecordedTime = earlierUtc
+            }
+        });
+        _requestRepoMock.Setup(r => r.GetRoomTermResidenciesAsync(1, 1)).ReturnsAsync(new List<Residency>
+        {
+            new() { Id = 1, StudentId = 10, TermId = 1, CheckInDate = new DateOnly(2026, 9, 1), Status = "Active" }
+        });
+
+        var sut = CreateSut();
+        var tasks = await sut.GetGuardTransferInspectionsAsync(201);
+
+        tasks.Should().HaveCount(1);
+        tasks[0].ElectricityFreeQuota.Should().Be(0m);
+        tasks[0].WaterFreeQuota.Should().Be(3m);
+    }
+
+    [Fact]
+    public async Task SubmitTransferInspectionAsync_WhenValid_ReportsRemainingQuotaAndDeductedAmountInLog()
+    {
+        var req = CreateBedTransferRequestGraph("Approved");
+        req.ProcessedById = 99;
+        var guardUser = new User { Id = 201, Code = "GRD01", FullName = "Tran Bao Ve", Gender = "Male", AccountStatus = "Active" };
+        req.BedTransferRequest!.AssignedGuardId = 201;
+        req.BedTransferRequest.AssignedGuard = new Guard { UserId = 201, DormId = 1, User = guardUser };
+
+        _requestRepoMock.Setup(r => r.GetRequestByIdAsync(77)).ReturnsAsync(req);
+        _requestRepoMock.Setup(r => r.GetLatestRoomMeterReadingsAsync(1))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["Electricity"] = 1000m, ["Water"] = 40m });
+        _requestRepoMock.Setup(r => r.GetRoomAndBedEquipmentsAsync(1, 1)).ReturnsAsync(new List<Equipment>());
+        _requestRepoMock.Setup(r => r.GetUtilityPricesByTermAsync(1))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["Electricity"] = 3000m, ["Water"] = 15000m });
+        _requestRepoMock.Setup(r => r.GetActiveRoomResidentCountAsync(1, 1)).ReturnsAsync(1);
+        _requestRepoMock.Setup(r => r.GetRoomMidMonthReadingsAsync(1)).ReturnsAsync(new List<MeterReading>());
+
+        RequestLog? capturedLog = null;
+        _requestRepoMock.Setup(r => r.SubmitTransferInspectionAsync(
+                It.IsAny<Request>(),
+                It.IsAny<Handover>(),
+                It.IsAny<List<HandoverItem>>(),
+                It.IsAny<List<MeterReading>>(),
+                It.IsAny<List<(int EquipmentId, string Condition, string? Note)>>(),
+                It.IsAny<RequestLog>(),
+                It.IsAny<List<Notification>>()))
+            .Callback<Request, Handover, List<HandoverItem>, List<MeterReading>, List<(int, string, string?)>, RequestLog, List<Notification>>(
+                (_, h, _, _, _, log, _) =>
+                {
+                    h.Id = 302;
+                    capturedLog = log;
+                })
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateSut();
+        var confirm = await sut.VerifyStudentInspectionConfirmationAsync(77, 201, "Student@123");
+        var result = await sut.SubmitTransferInspectionAsync(77, 201, new SubmitTransferInspectionDto
+        {
+            GuardConfirmed = true,
+            StudentConfirmationToken = confirm.ConfirmationToken,
+            CurrentElectricityReading = 1070m, // 70 - 50 = 20 * 3000 = 60,000
+            CurrentWaterReading = 42m // 2 - 3 => 0
+        });
+
+        capturedLog.Should().NotBeNull();
+        capturedLog!.Note.Should().Contain("miễn 50 kWh/SV, tính tiền 20 kWh/SV");
+        capturedLog.Note.Should().Contain("miễn 3 m³/SV, tính tiền 0 m³/SV");
+        capturedLog.Note.Should().Contain("60,000đ");
+
+        var elecMr = result.MeterReadings.Find(m => m.MeterType == "Electricity")!;
+        elecMr.FreeQuota.Should().Be(50m);
+        elecMr.BillableConsumption.Should().Be(20m);
+        elecMr.StudentShareCost.Should().Be(60000m);
+
+        var waterMr = result.MeterReadings.Find(m => m.MeterType == "Water")!;
+        waterMr.FreeQuota.Should().Be(3m);
+        waterMr.BillableConsumption.Should().Be(0m);
+        waterMr.StudentShareCost.Should().Be(0m);
     }
 }
