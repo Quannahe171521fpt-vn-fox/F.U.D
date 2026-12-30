@@ -489,20 +489,30 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
     }
   };
 
+  const isStudentOnlyCreate =
+    createForm.roles.includes('Student') &&
+    !createForm.roles.some(r => r !== 'Student');
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const f = createForm;
-    if (!f.username.trim() || !f.fullName.trim() || !f.email.trim() || !f.password) {
-      setModalError('Vui lòng nhập đầy đủ Username, Họ tên, Email và Mật khẩu.');
-      return;
-    }
-    if (f.password.length < 8 || !/[A-Z]/.test(f.password) || !/[a-z]/.test(f.password) || !/[0-9]/.test(f.password)) {
-      setModalError('Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số.');
+    if (!f.username.trim() || !f.fullName.trim() || !f.email.trim()) {
+      setModalError('Vui lòng nhập đầy đủ Username, Họ tên và Email.');
       return;
     }
     if (f.roles.length === 0) {
       setModalError('Cần chọn ít nhất một vai trò ban đầu.');
       return;
+    }
+    if (!isStudentOnlyCreate) {
+      if (!f.password) {
+        setModalError('Vui lòng nhập Mật khẩu khởi tạo.');
+        return;
+      }
+      if (f.password.length < 8 || !/[A-Z]/.test(f.password) || !/[a-z]/.test(f.password) || !/[0-9]/.test(f.password)) {
+        setModalError('Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số.');
+        return;
+      }
     }
     runAction(
       () =>
@@ -510,12 +520,14 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
           username: f.username.trim(),
           fullName: f.fullName.trim(),
           email: f.email.trim(),
-          password: f.password,
+          password: isStudentOnlyCreate ? '' : f.password,
           phone: f.phone?.trim() || undefined,
           gender: f.gender || undefined,
           roles: f.roles,
         }),
-      `Đã tạo tài khoản ${f.username.trim()} thành công.`
+      isStudentOnlyCreate
+        ? `Đã tạo tài khoản sinh viên ${f.username.trim()} với mã xác nhận mặc định User@Dev2026! và gửi email thông báo.`
+        : `Đã tạo tài khoản ${f.username.trim()} thành công.`
     );
   };
 
@@ -800,16 +812,18 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                   onChange={e => setCreateForm(f => ({ ...f, email: e.target.value }))}
                 />
               </div>
-              <div>
-                <label style={labelStyle}>Mật khẩu khởi tạo *</label>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  style={inputStyle}
-                  value={createForm.password}
-                  onChange={e => setCreateForm(f => ({ ...f, password: e.target.value }))}
-                />
-              </div>
+              {!isStudentOnlyCreate && (
+                <div>
+                  <label style={labelStyle}>Mật khẩu khởi tạo *</label>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    style={inputStyle}
+                    value={createForm.password}
+                    onChange={e => setCreateForm(f => ({ ...f, password: e.target.value }))}
+                  />
+                </div>
+              )}
               <div>
                 <label style={labelStyle}>Số điện thoại</label>
                 <input
@@ -832,9 +846,26 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                 </select>
               </div>
             </div>
-            <div style={{ fontSize: '11px', color: '#64748B', marginBottom: 12 }}>
-              Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số.
-            </div>
+            {isStudentOnlyCreate ? (
+              <div
+                style={{
+                  fontSize: '12px',
+                  color: '#0369A1',
+                  backgroundColor: '#F0F9FF',
+                  border: '1px solid #BAE6FD',
+                  borderRadius: '8px',
+                  padding: '9px 12px',
+                  marginBottom: 12,
+                  lineHeight: 1.5,
+                }}
+              >
+                Tài khoản Sinh viên tự động sử dụng mã xác nhận mặc định <code>User@Dev2026!</code> và hệ thống sẽ gửi email thông báo kèm hướng dẫn đổi mã xác nhận sau khi đăng nhập Google.
+              </div>
+            ) : (
+              <div style={{ fontSize: '11px', color: '#64748B', marginBottom: 12 }}>
+                Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số.
+              </div>
+            )}
             <div style={{ marginBottom: 20 }}>
               <label style={labelStyle}>Vai trò ban đầu *</label>
               <RolePicker value={createForm.roles} onChange={roles => setCreateForm(f => ({ ...f, roles }))} />
@@ -1065,6 +1096,8 @@ export const AccountManagement: React.FC<AccountManagementProps> = ({ onGoToAudi
                 <div style={{ fontSize: 12.5, color: '#0369A1', lineHeight: 1.5 }}>
                   <strong>File mẫu chuẩn (.xlsx):</strong> Gồm các cột{' '}
                   <code>Username, FullName, Email, Role, Gender, Phone, Password</code>.
+                  <br />
+                  Tài khoản vai trò <code>Student</code> sẽ tự động dùng mã xác nhận mặc định <code>User@Dev2026!</code> và nhận email hướng dẫn.
                 </div>
                 <button
                   type="button"

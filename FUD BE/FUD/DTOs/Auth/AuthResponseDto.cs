@@ -33,4 +33,6 @@ public class UserInfoDto
     public string? SuspensionReason { get; set; }
     public int? DormId { get; set; }
     public string? DormName { get; set; }
+    public bool HasPassword { get; set; }
+    public bool IsUsingDefaultSignature { get; set; }
 }

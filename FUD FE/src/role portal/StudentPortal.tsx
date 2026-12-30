@@ -27,6 +27,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useRealtimeRefresh } from '../utils/useRealtimeRefresh';
 import { isStudentTab, type StudentTab } from '../utils/notificationRouting';
 import { DormRulesAndHelpModal } from '../components/DormRulesAndHelpModal';
+import { ChangeStudentSignatureModal } from '../components/ChangeStudentSignatureModal';
+import { usePopup } from '../components/PopupDialog';
 import '../styles/management.css';
 
 interface StudentPortalProps {
@@ -42,8 +44,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   onTabChange,
   impersonatedUser,
 }) => {
-  const { currentUser: authUser } = useAuth();
+  const { currentUser: authUser, isImpersonating, updateCurrentUserSignatureState } = useAuth();
   const currentUser = impersonatedUser || authUser;
+  const isImpersonatedView = Boolean(impersonatedUser) || isImpersonating;
+  const { showAlert, popup } = usePopup();
   const [internalTab, setInternalTab] = useState<StudentTab>('profile');
   const activeTab = controlledActiveTab ?? internalTab;
   const setActiveTab = (tab: StudentTab) => {
@@ -66,6 +70,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const [paymentNavParams, setPaymentNavParams] = useState<PaymentNavigationParams | null>(null);
   const [submitRequestInitialType, setSubmitRequestInitialType] = useState<'BedTransfer' | 'Checkout' | 'Others' | undefined>(undefined);
   const [helpModalOpen, setHelpModalOpen] = useState<boolean>(false);
+  const [signatureModalOpen, setSignatureModalOpen] = useState<boolean>(false);
 
   // Nếu URL có query param ?invoiceId=... hoặc ?sourceType=...&sourceId=... hoặc sự kiện điều hướng thanh toán -> tự mở tab payment
   useEffect(() => {
@@ -648,6 +653,94 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                 <div><strong>Email UDM:</strong> {currentUser?.email || '—'}</div>
                 <div><strong>Vai trò hệ thống:</strong> Sinh viên</div>
               </div>
+
+              {/* Khối mã xác nhận biên bản */}
+              {(() => {
+                const hasPassword = currentUser?.hasPassword !== false;
+                const isDefaultSig = Boolean(currentUser?.isUsingDefaultSignature);
+                const warningBadge = !hasPassword
+                  ? { bg: '#FEE2E2', color: '#B91C1C', label: 'Chưa thiết lập' }
+                  : isDefaultSig
+                    ? { bg: '#FEF3C7', color: '#92400E', label: 'Đang dùng mặc định' }
+                    : null;
+
+                return (
+                  <div
+                    style={{
+                      marginTop: 16,
+                      paddingTop: 14,
+                      borderTop: '1px solid #F1F5F9',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 14,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ flex: '1 1 320px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                        <strong style={{ fontSize: '13.5px', color: '#0F172A' }}>
+                          Mã xác nhận biên bản:
+                        </strong>
+                        {warningBadge && (
+                          <span
+                            style={{
+                              padding: '2px 9px',
+                              borderRadius: '9999px',
+                              backgroundColor: warningBadge.bg,
+                              color: warningBadge.color,
+                              fontSize: '11px',
+                              fontWeight: 700,
+                            }}
+                          >
+                            {warningBadge.label}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '12.5px', color: '#475569', lineHeight: 1.55 }}>
+                        {isDefaultSig
+                          ? 'Bạn đang sử dụng mã xác nhận mặc định. Khuyến nghị đổi sang mã xác nhận cá nhân để bảo mật khi xác nhận Nhận phòng, Chuyển giường và Trả phòng.'
+                          : !hasPassword
+                            ? 'Tài khoản chưa có mã xác nhận. Hãy thiết lập để xác nhận các biên bản bàn giao với Đội Bảo vệ.'
+                            : 'Dùng để xác nhận biên bản Nhận phòng, Chuyển giường và Trả phòng trực tiếp với Đội Bảo vệ.'}
+                      </div>
+                    </div>
+
+                    {isImpersonatedView ? (
+                      <span
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          backgroundColor: '#F1F5F9',
+                          color: '#64748B',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Không đổi được khi đang hỗ trợ
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSignatureModalOpen(true)}
+                        style={{
+                          padding: '9px 16px',
+                          borderRadius: '8px',
+                          border: isDefaultSig || !hasPassword ? 'none' : '1px solid #0369A1',
+                          backgroundColor: isDefaultSig || !hasPassword ? '#0369A1' : '#FFFFFF',
+                          color: isDefaultSig || !hasPassword ? '#FFFFFF' : '#0369A1',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {hasPassword ? 'Đổi mã xác nhận' : 'Thiết lập mã xác nhận'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {isBookingOpen && (
@@ -1104,6 +1197,21 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         initialTab="rules"
         onClose={() => setHelpModalOpen(false)}
       />
+      <ChangeStudentSignatureModal
+        isOpen={signatureModalOpen && !isImpersonatedView}
+        hasPassword={currentUser?.hasPassword !== false}
+        isUsingDefaultSignature={Boolean(currentUser?.isUsingDefaultSignature)}
+        onClose={() => setSignatureModalOpen(false)}
+        onSuccess={(result) => {
+          setSignatureModalOpen(false);
+          updateCurrentUserSignatureState(result);
+          void showAlert(
+            'Mã xác nhận biên bản của bạn đã được cập nhật thành công.',
+            { title: 'Đổi mã xác nhận thành công', variant: 'success' }
+          );
+        }}
+      />
+      {popup}
     </div>
   );
 };

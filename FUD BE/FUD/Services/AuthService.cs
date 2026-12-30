@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using FUD.Common;
 using FUD.DTOs.Auth;
 using FUD.Infrastructure.Auth;
 using FUD.Models;
@@ -27,9 +29,12 @@ public class AuthService : IAuthService
     private readonly IMemoryCache _cache;
     private readonly ILogger<AuthService> _logger;
     private readonly JwtSettings _jwtSettings;
+    private readonly IInAppNotificationService? _inAppNotificationService;
 
     private const int MaxFailedLoginAttempts = 5;
+    private const int MaxStudentSignatureChangeAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan SignatureChangeCooldown = TimeSpan.FromMinutes(1);
 
     private int AccessTokenMinutes => _jwtSettings.AccessTokenExpirationMinutes > 0 ? _jwtSettings.AccessTokenExpirationMinutes : 15;
     private int IdleTimeoutMinutes => _jwtSettings.IdleTimeoutMinutes > 0 ? _jwtSettings.IdleTimeoutMinutes : 30;
@@ -43,7 +48,8 @@ public class AuthService : IAuthService
         IConfiguration config,
         IMemoryCache cache,
         ILogger<AuthService> logger,
-        IOptions<JwtSettings> jwtOptions)
+        IOptions<JwtSettings> jwtOptions,
+        IInAppNotificationService? inAppNotificationService = null)
     {
         _userRepo = userRepo;
         _refreshRepo = refreshRepo;
@@ -53,6 +59,7 @@ public class AuthService : IAuthService
         _cache = cache;
         _logger = logger;
         _jwtSettings = jwtOptions.Value ?? throw new ArgumentNullException(nameof(jwtOptions));
+        _inAppNotificationService = inAppNotificationService;
     }
 
     public async Task<(AuthResponseDto Response, string RawRefreshToken, DateTime CookieExpiresAt)> LoginWithCredentialsAsync(LoginRequestDto dto, string clientIp)
@@ -293,6 +300,108 @@ public class AuthService : IAuthService
             dormName = guardDorm?.DormName;
         }
 
+        return BuildUserInfoDto(user, roles, dormId, dormName);
+    }
+
+    public async Task<ChangeStudentPasswordResponseDto> ChangeStudentPasswordAsync(int userId, ChangeStudentPasswordDto dto, string clientIp)
+    {
+        if (dto == null)
+            throw new ArgumentException("Dữ liệu yêu cầu không hợp lệ.");
+
+        var user = await _userRepo.GetByIdAsync(userId);
+        if (user == null || (!string.Equals(user.AccountStatus, AccountConstants.Statuses.Active, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(user.AccountStatus, AccountConstants.Statuses.Suspended, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new UnauthorizedAccessException("Người dùng không tồn tại hoặc đã bị khóa.");
+        }
+
+        var roles = user.UserRoleUsers.Select(ur => ur.Role.RoleName).ToList();
+        if (!roles.Contains(AccountConstants.Roles.Student, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Chỉ tài khoản sinh viên mới có thể sử dụng chức năng đổi mã xác nhận.");
+        }
+
+        var throttleKey = $"student_change_pwd_fail:{userId}";
+        if (_cache.TryGetValue<int>(throttleKey, out var failedAttempts) && failedAttempts >= MaxStudentSignatureChangeAttempts)
+        {
+            throw new InvalidOperationException("Bạn đã nhập sai mã xác nhận hiện tại quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.");
+        }
+
+        var hasPassword = !string.IsNullOrWhiteSpace(user.PasswordHash);
+        if (hasPassword)
+        {
+            if (string.IsNullOrWhiteSpace(dto.CurrentPassword))
+                throw new ArgumentException("Vui lòng nhập mã xác nhận hiện tại.");
+
+            if (!_hasher.Verify(dto.CurrentPassword, user.PasswordHash!))
+            {
+                var next = (_cache.TryGetValue<int>(throttleKey, out var cur) ? cur : 0) + 1;
+                _cache.Set(throttleKey, next, SignatureChangeCooldown);
+                throw new ArgumentException("Mã xác nhận hiện tại không chính xác.");
+            }
+
+            _cache.Remove(throttleKey);
+        }
+
+        var newPassword = dto.NewPassword ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(newPassword)
+            || newPassword.Length < 5
+            || newPassword.Length > 128
+            || !Regex.IsMatch(newPassword, "[A-Z]")
+            || !Regex.IsMatch(newPassword, "[a-z]")
+            || !Regex.IsMatch(newPassword, "[0-9]"))
+        {
+            throw new ArgumentException("Mã xác nhận mới phải từ 5 đến 128 ký tự, gồm chữ hoa, chữ thường và chữ số.");
+        }
+
+        if (!string.Equals(newPassword, dto.ConfirmPassword, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Xác nhận mã xác nhận mới không khớp.");
+        }
+
+        if (hasPassword && (string.Equals(newPassword, dto.CurrentPassword, StringComparison.Ordinal) || _hasher.Verify(newPassword, user.PasswordHash!)))
+        {
+            throw new ArgumentException("Mã xác nhận mới phải khác mã xác nhận hiện tại.");
+        }
+
+        var newHash = _hasher.Hash(newPassword);
+        await _userRepo.UpdatePasswordAsync(user.Id, newHash);
+
+        _logger.LogInformation("Sinh viên {UserId} ({Code}) đã đổi mã xác nhận từ IP {Ip}", user.Id, user.Code, clientIp);
+
+        if (_inAppNotificationService != null)
+        {
+            try
+            {
+                await _inAppNotificationService.NotifyUserAsync(
+                    user.Id,
+                    "Đã cập nhật mã xác nhận",
+                    "Mã xác nhận dùng để xác nhận biên bản bàn giao KTX của bạn vừa được thay đổi thành công. Nếu không phải bạn thực hiện, hãy liên hệ ngay Ban Quản lý KTX.",
+                    "Account",
+                    user.Id.ToString());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể gửi thông báo sau khi sinh viên {UserId} đổi mã xác nhận.", user.Id);
+            }
+        }
+
+        var isUsingDefaultAfter = string.Equals(newPassword, AccountConstants.DefaultStudentSignaturePassword, StringComparison.Ordinal);
+
+        return new ChangeStudentPasswordResponseDto
+        {
+            HasPassword = true,
+            IsUsingDefaultSignature = isUsingDefaultAfter
+        };
+    }
+
+    private UserInfoDto BuildUserInfoDto(User user, List<string> roles, int? dormId, string? dormName)
+    {
+        var hasPassword = !string.IsNullOrWhiteSpace(user.PasswordHash);
+        var isUsingDefaultSignature = hasPassword
+            && AccountConstants.IsStudentOnly(roles)
+            && _hasher.Verify(AccountConstants.DefaultStudentSignaturePassword, user.PasswordHash!);
+
         return new UserInfoDto
         {
             Id = user.Id,
@@ -305,7 +414,9 @@ public class AuthService : IAuthService
             AccountStatus = user.AccountStatus,
             SuspensionReason = user.SuspensionReason,
             DormId = dormId,
-            DormName = dormName
+            DormName = dormName,
+            HasPassword = hasPassword,
+            IsUsingDefaultSignature = isUsingDefaultSignature
         };
     }
 
@@ -378,20 +489,7 @@ public class AuthService : IAuthService
             ExpiresIn = AccessTokenMinutes * 60,
             IdleTimeoutMinutes = IdleTimeoutMinutes,
             AbsoluteExpiresAt = absoluteExpiresAt,
-            User = new UserInfoDto
-            {
-                Id = user.Id,
-                Code = user.Code,
-                FullName = user.FullName,
-                Email = user.Email,
-                Gender = user.Gender,
-                PrimaryRole = RoleHelper.ResolvePrimaryRole(roles),
-                Roles = roles,
-                AccountStatus = user.AccountStatus,
-                SuspensionReason = user.SuspensionReason,
-                DormId = dormId,
-                DormName = dormName
-            }
+            User = BuildUserInfoDto(user, roles, dormId, dormName)
         };
 
         return (response, rawRefresh, refreshExpiresAt);

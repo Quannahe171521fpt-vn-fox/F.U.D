@@ -11,4 +11,5 @@ public interface IAuthService
     Task<(RefreshResponseDto Response, string? RawRefreshToken, DateTime? CookieExpiresAt)> RotateRefreshTokenAsync(string rawRefreshToken, string clientIp);
     Task RevokeRefreshTokenAsync(string rawRefreshToken, string clientIp);
     Task<UserInfoDto> GetCurrentUserAsync(int userId);
+    Task<ChangeStudentPasswordResponseDto> ChangeStudentPasswordAsync(int userId, ChangeStudentPasswordDto dto, string clientIp);
 }
