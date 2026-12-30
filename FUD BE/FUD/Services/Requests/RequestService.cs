@@ -27,7 +27,12 @@ namespace FUD.Services.Requests
         private readonly INotificationRealtimeDispatcher? _realtimeDispatcher;
         private readonly IPasswordHasher _passwordHasher;
 
+        private const decimal MonthlyElectricityQuota = 50m;
+        private const decimal MonthlyWaterQuota = 3m;
+
         private static string Enc(string? v) => System.Net.WebUtility.HtmlEncode(v ?? string.Empty);
+
+        private static string TruncDesc(string s) => s.Length > 250 ? s[..250] : s;
 
         private Task PushRealtimeAsync(IEnumerable<Notification> notifications) =>
             _realtimeDispatcher?.PushNotificationsAsync(notifications) ?? Task.CompletedTask;
@@ -57,13 +62,13 @@ namespace FUD.Services.Requests
         public async Task<List<RequestItemDto>> GetAllRequestsAsync(string? requestType = null, string? status = null)
         {
             var requests = await _requestRepo.GetAllRequestsAsync(requestType, status);
-            return requests.Select(MapToDto).ToList();
+            return await MapRequestsToDtosAsync(requests);
         }
 
         public async Task<List<RequestItemDto>> GetStudentRequestsAsync(int studentId)
         {
             var requests = await _requestRepo.GetStudentRequestsAsync(studentId);
-            return requests.Select(MapToDto).ToList();
+            return await MapRequestsToDtosAsync(requests);
         }
 
         public async Task<BedTransferContextDto> GetBedTransferContextAsync(int studentId)
@@ -421,17 +426,23 @@ namespace FUD.Services.Requests
                 .ToList();
 
             var prevReadingsByRoom = new Dictionary<int, Dictionary<string, decimal>>();
+            var midMonthReadingsCache = new Dictionary<int, List<MeterReading>>();
+            var residenciesCache = new Dictionary<(int RoomId, int TermId), List<Residency>>();
             foreach (var roomId in roomIds)
             {
                 prevReadingsByRoom[roomId] = await _requestRepo.GetLatestRoomMeterReadingsAsync(roomId);
+                midMonthReadingsCache[roomId] = await _requestRepo.GetRoomMidMonthReadingsAsync(roomId) ?? new List<MeterReading>();
             }
 
-            return tasks.Select(t =>
+            var result = new List<TransferInspectionTaskDto>(tasks.Count);
+            foreach (var t in tasks)
             {
                 var roomId = t.BedTransferRequest!.FromBed.RoomId;
                 prevReadingsByRoom.TryGetValue(roomId, out var prev);
-                return MapToGuardTaskDto(t, prev);
-            }).ToList();
+                var quotas = await ResolveBedTransferQuotasAsync(t, midMonthReadingsCache, residenciesCache);
+                result.Add(MapToGuardTaskDto(t, prev, quotas));
+            }
+            return result;
         }
 
         public async Task<StudentInspectionConfirmationResponseDto> VerifyStudentInspectionConfirmationAsync(
@@ -662,8 +673,19 @@ namespace FUD.Services.Requests
 
             var utilityPrices = await _requestRepo.GetUtilityPricesByTermAsync(req.TermId);
             var residentCount = await _requestRepo.GetActiveRoomResidentCountAsync(fromRoomId, req.TermId);
-            var elecShare = Math.Round((dto.CurrentElectricityReading - prevElec) * utilityPrices.GetValueOrDefault("Electricity", 0m) / residentCount, 2);
-            var waterShare = Math.Round((dto.CurrentWaterReading - prevWater) * utilityPrices.GetValueOrDefault("Water", 0m) / residentCount, 2);
+            var roomMidMonthReadings = await _requestRepo.GetRoomMidMonthReadingsAsync(fromRoomId) ?? new List<MeterReading>();
+            var roomResidencies = await _requestRepo.GetRoomTermResidenciesAsync(fromRoomId, req.TermId)
+                ?? req.BedTransferRequest?.FromBed?.Room?.Beds?.SelectMany(b => b.Residencies).ToList()
+                ?? new List<Residency>();
+            var nowVnDate = DateOnly.FromDateTime(now.AddHours(7));
+            var elecQuota = CalculateRemainingQuotaPerStudent("Electricity", nowVnDate, null, roomMidMonthReadings, roomResidencies, req.TermId, residentCount);
+            var waterQuota = CalculateRemainingQuotaPerStudent("Water", nowVnDate, null, roomMidMonthReadings, roomResidencies, req.TermId, residentCount);
+            var elecCons = Math.Max(0m, dto.CurrentElectricityReading - prevElec);
+            var waterCons = Math.Max(0m, dto.CurrentWaterReading - prevWater);
+            var elecBillable = Math.Max(0m, Math.Round((elecCons / Math.Max(1, residentCount)) - elecQuota, 2, MidpointRounding.AwayFromZero));
+            var waterBillable = Math.Max(0m, Math.Round((waterCons / Math.Max(1, residentCount)) - waterQuota, 2, MidpointRounding.AwayFromZero));
+            var elecShare = Math.Round(elecBillable * utilityPrices.GetValueOrDefault("Electricity", 0m), 2);
+            var waterShare = Math.Round(waterBillable * utilityPrices.GetValueOrDefault("Water", 0m), 2);
             var requestCode = $"REQ-{req.Id:D6}";
 
             var log = new RequestLog
@@ -671,7 +693,7 @@ namespace FUD.Services.Requests
                 RequestId = req.Id,
                 FromStatus = req.Status,
                 ToStatus = req.Status,
-                Note = $"Bảo vệ và Sinh viên đã xác nhận hoàn tất kiểm tra chuyển giường. Điện: {prevElec:0.##}→{dto.CurrentElectricityReading:0.##}, Nước: {prevWater:0.##}→{dto.CurrentWaterReading:0.##}. Tiền điện/nước chia đầu người ({residentCount} SV): {(elecShare + waterShare):N0}đ. Bồi thường thiết bị: {totalCompensation:N0}đ.",
+                Note = $"Bảo vệ và Sinh viên đã xác nhận hoàn tất kiểm tra chuyển giường. Điện: {prevElec:0.##}→{dto.CurrentElectricityReading:0.##} (miễn {elecQuota:0.##} kWh/SV, tính tiền {elecBillable:0.##} kWh/SV), Nước: {prevWater:0.##}→{dto.CurrentWaterReading:0.##} (miễn {waterQuota:0.##} m³/SV, tính tiền {waterBillable:0.##} m³/SV). Tiền điện/nước sau định mức ({residentCount} SV): {(elecShare + waterShare):N0}đ. Bồi thường thiết bị: {totalCompensation:N0}đ.",
                 ChangeTime = now,
                 ChangedById = guardUserId
             };
@@ -720,7 +742,12 @@ namespace FUD.Services.Requests
                 reloaded.BedTransferRequest.MeterReadings = meterReadings;
             }
 
-            return MapToGuardTaskDto(reloaded, prevReadings);
+            var submittedQuotas = new Dictionary<string, decimal>
+            {
+                ["Electricity"] = elecQuota,
+                ["Water"] = waterQuota
+            };
+            return MapToGuardTaskDto(reloaded, prevReadings, submittedQuotas);
         }
 
         public async Task<RequestItemDto> ProcessRequestAsync(int requestId, int managerId, ProcessRequestDto dto)
@@ -769,7 +796,151 @@ namespace FUD.Services.Requests
             return MapToDto(req);
         }
 
-        private static RequestItemDto MapToDto(Request req)
+        private async Task<List<RequestItemDto>> MapRequestsToDtosAsync(List<Request> requests)
+        {
+            var readingsCache = new Dictionary<int, List<MeterReading>>();
+            var residenciesCache = new Dictionary<(int RoomId, int TermId), List<Residency>>();
+            var result = new List<RequestItemDto>(requests.Count);
+            foreach (var req in requests)
+            {
+                Dictionary<string, decimal>? quotas = null;
+                if (req.BedTransferRequest != null && req.BedTransferRequest.MeterReadings.Count > 0)
+                {
+                    quotas = await ResolveBedTransferQuotasAsync(req, readingsCache, residenciesCache);
+                }
+                result.Add(MapToDto(req, quotas));
+            }
+            return result;
+        }
+
+        private async Task<RequestItemDto> MapRequestToDtoAsync(Request req)
+        {
+            Dictionary<string, decimal>? quotas = null;
+            if (req.BedTransferRequest != null && req.BedTransferRequest.MeterReadings.Count > 0)
+            {
+                quotas = await ResolveBedTransferQuotasAsync(req);
+            }
+            return MapToDto(req, quotas);
+        }
+
+        private async Task<Dictionary<string, decimal>> ResolveBedTransferQuotasAsync(
+            Request req,
+            Dictionary<int, List<MeterReading>>? readingsCache = null,
+            Dictionary<(int RoomId, int TermId), List<Residency>>? residenciesCache = null)
+        {
+            var bt = req.BedTransferRequest!;
+            var roomId = bt.FromBed?.RoomId ?? 0;
+            var residentCount = CountRoomTransferResidents(req);
+            var fallbackResidencies = bt.FromBed?.Room?.Beds?.SelectMany(b => b.Residencies).ToList() ?? new List<Residency>();
+
+            List<MeterReading> roomMidMonthReadings;
+            List<Residency> roomResidencies;
+            if (roomId > 0)
+            {
+                if (readingsCache != null && readingsCache.TryGetValue(roomId, out var cachedReadings))
+                {
+                    roomMidMonthReadings = cachedReadings;
+                }
+                else
+                {
+                    roomMidMonthReadings = await _requestRepo.GetRoomMidMonthReadingsAsync(roomId) ?? new List<MeterReading>();
+                    if (readingsCache != null) readingsCache[roomId] = roomMidMonthReadings;
+                }
+
+                var key = (roomId, req.TermId);
+                if (residenciesCache != null && residenciesCache.TryGetValue(key, out var cachedResidencies))
+                {
+                    roomResidencies = cachedResidencies;
+                }
+                else
+                {
+                    roomResidencies = await _requestRepo.GetRoomTermResidenciesAsync(roomId, req.TermId) ?? fallbackResidencies;
+                    if (residenciesCache != null) residenciesCache[key] = roomResidencies;
+                }
+            }
+            else
+            {
+                roomMidMonthReadings = new List<MeterReading>();
+                roomResidencies = fallbackResidencies;
+            }
+
+            var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+            var elecMr = bt.MeterReadings?.FirstOrDefault(m => string.Equals(m.MeterType, "Electricity", StringComparison.OrdinalIgnoreCase));
+            var waterMr = bt.MeterReadings?.FirstOrDefault(m => string.Equals(m.MeterType, "Water", StringComparison.OrdinalIgnoreCase));
+
+            var elecTargetDate = elecMr != null ? DateOnly.FromDateTime(elecMr.RecordedTime.AddHours(7)) : todayVn;
+            var waterTargetDate = waterMr != null ? DateOnly.FromDateTime(waterMr.RecordedTime.AddHours(7)) : todayVn;
+
+            return new Dictionary<string, decimal>
+            {
+                ["Electricity"] = CalculateRemainingQuotaPerStudent("Electricity", elecTargetDate, elecMr, roomMidMonthReadings, roomResidencies, req.TermId, residentCount),
+                ["Water"] = CalculateRemainingQuotaPerStudent("Water", waterTargetDate, waterMr, roomMidMonthReadings, roomResidencies, req.TermId, residentCount)
+            };
+        }
+
+        private static decimal GetBaseMonthlyQuota(string meterType) =>
+            string.Equals(meterType, "Electricity", StringComparison.OrdinalIgnoreCase)
+                ? MonthlyElectricityQuota
+                : string.Equals(meterType, "Water", StringComparison.OrdinalIgnoreCase)
+                    ? MonthlyWaterQuota
+                    : 0m;
+
+        private static decimal CalculateRemainingQuotaPerStudent(
+            string meterType,
+            DateOnly targetDateVn,
+            MeterReading? currentReading,
+            IEnumerable<MeterReading>? roomMidMonthReadings,
+            IEnumerable<Residency>? roomResidencies,
+            int termId,
+            int fallbackResidentCount)
+        {
+            var baseQuota = GetBaseMonthlyQuota(meterType);
+            if (baseQuota <= 0m || roomMidMonthReadings == null)
+                return baseQuota;
+
+            var priorReadings = roomMidMonthReadings
+                .Where(r =>
+                    string.Equals(r.MeterType, meterType, StringComparison.OrdinalIgnoreCase)
+                    && r.BillingPeriodId == null
+                    && (r.TransferRequestId != null || r.CheckoutRequestId != null)
+                    && r.RecordedTime.AddHours(7).Year == targetDateVn.Year
+                    && r.RecordedTime.AddHours(7).Month == targetDateVn.Month
+                    && (currentReading == null || (
+                        r.Id != currentReading.Id
+                        && (currentReading.TransferRequestId == null || r.TransferRequestId != currentReading.TransferRequestId)
+                        && (r.RecordedTime < currentReading.RecordedTime
+                            || (r.RecordedTime == currentReading.RecordedTime && r.Id < currentReading.Id)))))
+                .OrderBy(r => r.RecordedTime)
+                .ThenBy(r => r.Id)
+                .ToList();
+
+            decimal remaining = baseQuota;
+            var residencyList = roomResidencies?.ToList() ?? new List<Residency>();
+
+            foreach (var prior in priorReadings)
+            {
+                var priorDate = DateOnly.FromDateTime(prior.RecordedTime.AddHours(7));
+                var priorResCount = residencyList.Count(res =>
+                    res.TermId == termId
+                    && (!res.CheckInDate.HasValue || res.CheckInDate.Value <= priorDate)
+                    && (!res.ActualCheckOutDate.HasValue || res.ActualCheckOutDate.Value >= priorDate));
+                if (priorResCount <= 0)
+                {
+                    priorResCount = Math.Max(1, fallbackResidentCount);
+                }
+
+                var priorCons = Math.Max(0m, prior.Consumption ?? (prior.CurrentValue - prior.PreviousValue));
+                var priorPerStudent = priorCons / priorResCount;
+                var usedByPrior = Math.Min(remaining, priorPerStudent);
+                remaining = Math.Max(0m, remaining - usedByPrior);
+            }
+
+            return Math.Round(remaining, 2, MidpointRounding.AwayFromZero);
+        }
+
+        private static RequestItemDto MapToDto(Request req) => MapToDto(req, null);
+
+        private static RequestItemDto MapToDto(Request req, Dictionary<string, decimal>? transferFreeQuotas)
         {
             var res = req.Student?.Residencies?.FirstOrDefault();
             var roomInfo = res?.Bed?.Room != null ? $"P.{res.Bed.Room.RoomNumber} ({res.Bed.Room.Block?.Name})" : "Chưa xếp phòng";
@@ -795,7 +966,7 @@ namespace FUD.Services.Requests
 
             if (req.BedTransferRequest != null)
             {
-                dto.BedTransfer = BuildBedTransferDetailDto(req);
+                dto.BedTransfer = BuildBedTransferDetailDto(req, transferFreeQuotas);
             }
 
             if (req.CheckoutRequest != null)
@@ -1037,7 +1208,8 @@ namespace FUD.Services.Requests
                 throw new InvalidOperationException("Chưa có biên bản kiểm tra phòng cũ & chốt điện nước từ Bảo vệ. Không thể hoàn tất chuyển giường.");
             }
 
-            var detail = BuildBedTransferDetailDto(req);
+            var transferFreeQuotas = await ResolveBedTransferQuotasAsync(req);
+            var detail = BuildBedTransferDetailDto(req, transferFreeQuotas);
             var positiveProrate = detail.PriceDifference.HasValue && detail.PriceDifference.Value > 0m
                 ? Math.Round(detail.PriceDifference.Value, 2)
                 : 0m;
@@ -1083,11 +1255,12 @@ namespace FUD.Services.Requests
                     var label = mr.MeterType == "Electricity" ? "Điện" : "Nước";
                     var unit = mr.MeterType == "Electricity" ? "kWh" : "m³";
                     var share = Math.Round(mr.StudentShareCost, 2);
+                    var perStudent = Math.Round(mr.Consumption / Math.Max(1, mr.ResidentCount), 2, MidpointRounding.AwayFromZero);
                     transferInvoice.InvoiceItems.Add(new InvoiceItem
                     {
-                        Description = $"Tiền {label} chốt khi rời P.{bt.FromBed?.Room?.RoomNumber} ({mr.Consumption:0.##} {unit} / {mr.ResidentCount} SV)",
-                        Quantity = 1m,
-                        UnitPrice = share,
+                        Description = TruncDesc($"Tiền {label} chốt khi rời P.{bt.FromBed?.Room?.RoomNumber} ({mr.Consumption:0.##} {unit} / {mr.ResidentCount} SV = {perStudent:0.##} {unit}/SV - ĐM {mr.FreeQuota:0.##} {unit} = vượt {mr.BillableConsumption:0.##} {unit})"),
+                        Quantity = mr.BillableConsumption > 0m ? mr.BillableConsumption : 1m,
+                        UnitPrice = mr.BillableConsumption > 0m && mr.UnitPrice > 0m ? mr.UnitPrice : share,
                         Amount = share
                     });
                 }
@@ -1245,10 +1418,10 @@ namespace FUD.Services.Requests
                 </div>");
 
             var reloadedComplete = await _requestRepo.GetRequestByIdAsync(req.Id) ?? req;
-            return MapToDto(reloadedComplete);
+            return await MapRequestToDtoAsync(reloadedComplete);
         }
 
-        private static BedTransferDetailDto BuildBedTransferDetailDto(Request req)
+        private static BedTransferDetailDto BuildBedTransferDetailDto(Request req, Dictionary<string, decimal>? freeQuotas = null)
         {
             var bt = req.BedTransferRequest!;
             var oldBedAmount = bt.OldBedAmount ?? (bt.OldBedDailyRate.HasValue && bt.DaysStayed.HasValue
@@ -1270,7 +1443,7 @@ namespace FUD.Services.Requests
                 ?? new Dictionary<string, decimal>();
 
             var activeResidentCount = CountRoomTransferResidents(req);
-            var meterReadings = BuildMeterReadingDtos(bt.MeterReadings, utilityPrices, activeResidentCount);
+            var meterReadings = BuildMeterReadingDtos(bt.MeterReadings, utilityPrices, activeResidentCount, freeQuotas);
             var handoverDto = BuildHandoverInfoDto(req.Handover);
 
             var utilityShare = meterReadings.Count > 0 ? Math.Round(meterReadings.Sum(m => m.StudentShareCost), 2) : (decimal?)null;
@@ -1348,7 +1521,10 @@ namespace FUD.Services.Requests
             };
         }
 
-        private static TransferInspectionTaskDto MapToGuardTaskDto(Request req, Dictionary<string, decimal>? prevReadings)
+        private static TransferInspectionTaskDto MapToGuardTaskDto(
+            Request req,
+            Dictionary<string, decimal>? prevReadings,
+            Dictionary<string, decimal>? freeQuotas = null)
         {
             var bt = req.BedTransferRequest!;
             var utilityPrices = req.Term?.UtilityPrices?
@@ -1356,9 +1532,12 @@ namespace FUD.Services.Requests
                 .ToDictionary(g => g.Key, g => g.First().UnitPrice)
                 ?? new Dictionary<string, decimal>();
             var residentCount = CountRoomTransferResidents(req);
-            var meterReadings = BuildMeterReadingDtos(bt.MeterReadings, utilityPrices, residentCount);
+            var meterReadings = BuildMeterReadingDtos(bt.MeterReadings, utilityPrices, residentCount, freeQuotas);
             var elecMr = meterReadings.FirstOrDefault(m => m.MeterType == "Electricity");
             var waterMr = meterReadings.FirstOrDefault(m => m.MeterType == "Water");
+
+            var elecFreeQuota = elecMr?.FreeQuota ?? (freeQuotas?.GetValueOrDefault("Electricity", MonthlyElectricityQuota) ?? MonthlyElectricityQuota);
+            var waterFreeQuota = waterMr?.FreeQuota ?? (freeQuotas?.GetValueOrDefault("Water", MonthlyWaterQuota) ?? MonthlyWaterQuota);
 
             return new TransferInspectionTaskDto
             {
@@ -1388,6 +1567,8 @@ namespace FUD.Services.Requests
                 PreviousWaterReading = waterMr?.PreviousValue ?? (prevReadings?.GetValueOrDefault("Water", 0m) ?? 0m),
                 ElectricityUnitPrice = utilityPrices.GetValueOrDefault("Electricity", 0m),
                 WaterUnitPrice = utilityPrices.GetValueOrDefault("Water", 0m),
+                ElectricityFreeQuota = elecFreeQuota,
+                WaterFreeQuota = waterFreeQuota,
                 ActiveResidentCount = residentCount,
                 HandoverCompleted = req.Handover != null,
                 Handover = BuildHandoverInfoDto(req.Handover),
@@ -1411,10 +1592,13 @@ namespace FUD.Services.Requests
         private static List<BedTransferMeterReadingDto> BuildMeterReadingDtos(
             IEnumerable<MeterReading>? readings,
             Dictionary<string, decimal> utilityPrices,
-            int residentCount)
+            int residentCount,
+            Dictionary<string, decimal>? freeQuotas = null)
         {
             if (readings == null)
                 return new List<BedTransferMeterReadingDto>();
+
+            var safeResidentCount = Math.Max(1, residentCount);
 
             return readings
                 .OrderBy(m => m.MeterType)
@@ -1422,8 +1606,19 @@ namespace FUD.Services.Requests
                 {
                     var consumption = m.Consumption ?? Math.Max(0m, m.CurrentValue - m.PreviousValue);
                     var unitPrice = utilityPrices.GetValueOrDefault(m.MeterType, 0m);
-                    var totalCost = Math.Round(consumption * unitPrice, 2);
-                    var shareCost = Math.Round(totalCost / Math.Max(1, residentCount), 2);
+                    var freeQuota = freeQuotas != null
+                        ? Math.Max(0m, freeQuotas.GetValueOrDefault(m.MeterType, 0m))
+                        : 0m;
+                    var perStudentConsumption = consumption / safeResidentCount;
+                    var billableConsumption = freeQuotas != null
+                        ? Math.Max(0m, Math.Round(perStudentConsumption - freeQuota, 2, MidpointRounding.AwayFromZero))
+                        : Math.Round(perStudentConsumption, 2, MidpointRounding.AwayFromZero);
+                    var totalCost = freeQuotas != null
+                        ? Math.Round(Math.Max(0m, consumption - freeQuota * safeResidentCount) * unitPrice, 2)
+                        : Math.Round(consumption * unitPrice, 2);
+                    var shareCost = freeQuotas != null
+                        ? Math.Round(billableConsumption * unitPrice, 2)
+                        : Math.Round(totalCost / safeResidentCount, 2);
                     return new BedTransferMeterReadingDto
                     {
                         Id = m.Id,
@@ -1431,10 +1626,12 @@ namespace FUD.Services.Requests
                         PreviousValue = m.PreviousValue,
                         CurrentValue = m.CurrentValue,
                         Consumption = consumption,
+                        FreeQuota = freeQuota,
+                        BillableConsumption = billableConsumption,
                         UnitPrice = unitPrice,
                         TotalCost = totalCost,
                         StudentShareCost = shareCost,
-                        ResidentCount = Math.Max(1, residentCount),
+                        ResidentCount = safeResidentCount,
                         RecordedTime = m.RecordedTime,
                         Note = m.Note,
                         EvidenceImageUrl = m.EvidenceImageUrl
@@ -2350,8 +2547,6 @@ namespace FUD.Services.Requests
             var dueDate = today.AddDays(7);
             var suffix = now.Ticks.ToString()[^6..];
             var invoices = new List<Invoice>();
-
-            static string TruncDesc(string s) => s.Length > 250 ? s[..250] : s;
 
             if (termReadings != null)
             {

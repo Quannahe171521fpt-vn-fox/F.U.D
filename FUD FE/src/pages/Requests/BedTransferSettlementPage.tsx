@@ -475,6 +475,8 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Chỉ số chốt</th>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Tiêu thụ</th>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Số SV chia</th>
+                      <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Định mức/SV</th>
+                      <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Tính tiền/SV</th>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right' }}>Phí chia SV</th>
                       <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'center' }}>Minh chứng</th>
                     </tr>
@@ -505,6 +507,12 @@ export const BedTransferSettlementPage: React.FC<BedTransferSettlementPageProps>
                           </td>
                           <td style={{ padding: '10px 12px', textAlign: 'right', color: '#334155' }}>
                             {mr.residentCount} SV
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', color: '#047857', fontWeight: 600 }}>
+                            {formatNum(mr.freeQuota ?? 0)} {unit}
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', color: '#334155', fontWeight: 600 }}>
+                            {formatNum(mr.billableConsumption ?? mr.consumption / Math.max(1, mr.residentCount))} {unit}
                           </td>
                           <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: '#0369A1' }}>
                             {formatVnd(mr.studentShareCost)}

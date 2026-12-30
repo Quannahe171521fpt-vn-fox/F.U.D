@@ -704,6 +704,19 @@ namespace FUD.Repositories.Requests
             return result;
         }
 
+        public async Task<List<MeterReading>> GetRoomMidMonthReadingsAsync(int roomId)
+        {
+            return await _context.MeterReadings
+                .AsNoTracking()
+                .Where(m => m.RoomId == roomId
+                         && m.BillingPeriodId == null
+                         && (m.TransferRequestId != null || m.CheckoutRequestId != null)
+                         && (m.MeterType == "Electricity" || m.MeterType == "Water"))
+                .OrderBy(m => m.RecordedTime)
+                .ThenBy(m => m.Id)
+                .ToListAsync();
+        }
+
         public async Task<int> GetActiveRoomResidentCountAsync(int roomId, int termId)
         {
             var count = await _context.Residencies

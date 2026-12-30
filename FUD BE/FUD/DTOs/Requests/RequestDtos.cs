@@ -215,6 +215,8 @@ namespace FUD.DTOs.Requests
         public decimal PreviousWaterReading { get; set; }
         public decimal ElectricityUnitPrice { get; set; }
         public decimal WaterUnitPrice { get; set; }
+        public decimal ElectricityFreeQuota { get; set; }
+        public decimal WaterFreeQuota { get; set; }
         public int ActiveResidentCount { get; set; }
         public bool HandoverCompleted { get; set; }
         public BedTransferHandoverInfoDto? Handover { get; set; }
