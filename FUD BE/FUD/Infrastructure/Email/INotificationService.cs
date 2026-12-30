@@ -19,4 +19,7 @@ public interface INotificationService
 
     /// <summary>Gửi email thông báo khôi phục tài khoản.</summary>
     Task<bool> SendAccountRestoredAsync(string toEmail, string fullName, string? reason);
+
+    /// <summary>Gửi email chào mừng tài khoản sinh viên mới kèm mã xác nhận mặc định và hướng dẫn đổi.</summary>
+    Task<bool> SendStudentAccountCreatedAsync(string toEmail, string fullName, string studentCode, string defaultSignaturePassword);
 }

@@ -119,6 +119,42 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<UserInfoDto>.Ok(userInfo));
     }
 
+    [HttpPost("change-student-password")]
+    [Authorize(Policy = "RequireStudent")]
+    public async Task<IActionResult> ChangeStudentPassword([FromBody] ChangeStudentPasswordDto dto)
+    {
+        if (string.Equals(User.FindFirstValue("imp"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponse.Fail("Không thể đổi mã xác nhận khi đang trong phiên đăng nhập hộ sinh viên."));
+        }
+
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? User.FindFirstValue("nameid");
+        if (!int.TryParse(userIdStr, out var userId))
+            return Unauthorized(ApiResponse.Fail("Token không hợp lệ"));
+
+        try
+        {
+            var clientIp = HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "unknown";
+            var result = await _authService.ChangeStudentPasswordAsync(userId, dto, clientIp);
+            return Ok(ApiResponse<ChangeStudentPasswordResponseDto>.Ok(result, "Đổi mã xác nhận thành công."));
+        }
+        catch (ForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(ApiResponse.Fail(ex.Message));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message));
+        }
+    }
+
     private void SetRefreshTokenCookie(string rawRefreshToken, DateTime expiresAt)
     {
         Response.Cookies.Append("fud_refresh_token", rawRefreshToken, GetCookieOptions(expiresAt));

@@ -1,8 +1,28 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace FUD.Models;
 
 /// <summary>Hằng số dùng chung cho module Account Management.</summary>
 public static class AccountConstants
 {
+    /// <summary>Mã xác nhận mặc định khi Admin tạo tài khoản sinh viên.</summary>
+    public const string DefaultStudentSignaturePassword = "User@Dev2026!";
+
+    /// <summary>
+    /// Kiểm tra danh sách vai trò có phải là tài khoản chỉ dành cho Sinh viên (đăng nhập Google) hay không.
+    /// </summary>
+    public static bool IsStudentOnly(IEnumerable<string>? roles)
+    {
+        if (roles == null) return false;
+        var list = roles.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).ToList();
+        return list.Any(r => r.Equals(Roles.Student, StringComparison.OrdinalIgnoreCase))
+            && !list.Any(r =>
+                r.Equals(Roles.Admin, StringComparison.OrdinalIgnoreCase)
+                || r.Equals(Roles.Manager, StringComparison.OrdinalIgnoreCase)
+                || r.Equals(Roles.GuardRole, StringComparison.OrdinalIgnoreCase));
+    }
     /// <summary>Các trạng thái tài khoản hợp lệ.</summary>
     public static class Statuses
     {

@@ -253,7 +253,61 @@ public class AccountServiceTests
         _accountRepoMock
             .Setup(r => r.GetRolesByNamesAsync(It.IsAny<IEnumerable<string>>()))
             .ReturnsAsync(new List<Role> { studentRole });
-        _passwordHasherMock.Setup(h => h.Hash("StrongPass!1")).Returns("hashed");
+        _passwordHasherMock.Setup(h => h.Hash(AccountConstants.DefaultStudentSignaturePassword)).Returns("hashed_default");
+        _accountRepoMock.Setup(r => r.BeginTransactionAsync()).ReturnsAsync(txMock.Object);
+        _accountRepoMock.Setup(r => r.AddAsync(It.IsAny<User>())).ReturnsAsync(new User());
+        _accountRepoMock.Setup(r => r.SaveChangesAsync()).Returns(Task.CompletedTask);
+        _accountRepoMock
+            .Setup(r => r.AddUserRolesAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Role>>(), It.IsAny<int?>()))
+            .Returns(Task.CompletedTask);
+        _historyRepoMock
+            .Setup(r => r.AddRoleChangeHistoryAsync(It.IsAny<RoleChangeHistory>()))
+            .Returns(Task.CompletedTask);
+        _historyRepoMock.Setup(r => r.SaveChangesAsync()).Returns(Task.CompletedTask);
+        _accountRepoMock.Setup(r => r.GetByIdAsync(It.IsAny<int>())).ReturnsAsync(createdUser);
+        _notificationMock
+            .Setup(n => n.SendStudentAccountCreatedAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(true);
+        _cacheMock.Setup(c => c.Remove(It.IsAny<object>()));
+
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.CreateAsync(dto, adminUserId: 1);
+
+        // Assert
+        result.Should().NotBeNull();
+        _passwordHasherMock.Verify(h => h.Hash(AccountConstants.DefaultStudentSignaturePassword), Times.Once);
+        _accountRepoMock.Verify(r => r.AddAsync(It.Is<User>(u => u.PasswordHash == "hashed_default")), Times.Once);
+        _historyRepoMock.Verify(r => r.AddRoleChangeHistoryAsync(It.IsAny<RoleChangeHistory>()), Times.Once);
+        _notificationMock.Verify(
+            n => n.SendStudentAccountCreatedAsync("new@test.com", "New User", "newuser", AccountConstants.DefaultStudentSignaturePassword),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenStaffRole_UsesProvidedPasswordAndSkipsStudentWelcomeEmail()
+    {
+        // Arrange
+        var dto = new CreateAccountDto
+        {
+            Username = "guard01",
+            Email    = "guard01@test.com",
+            FullName = "Guard User",
+            Password = "StaffPass!1",
+            Roles    = new List<string> { "Guard" }
+        };
+        var guardRole = new Role { Id = 11, RoleName = "Guard" };
+        var createdUser = SampleUser(6, "Active", "Guard");
+        var txMock = MockTransaction();
+
+        _accountRepoMock
+            .Setup(r => r.ExistsByUsernameOrEmailAsync("guard01", "guard01@test.com", It.IsAny<int?>()))
+            .ReturnsAsync(false);
+        _accountRepoMock
+            .Setup(r => r.GetRolesByNamesAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new List<Role> { guardRole });
+        _passwordHasherMock.Setup(h => h.Hash("StaffPass!1")).Returns("hashed_staff");
         _accountRepoMock.Setup(r => r.BeginTransactionAsync()).ReturnsAsync(txMock.Object);
         _accountRepoMock.Setup(r => r.AddAsync(It.IsAny<User>())).ReturnsAsync(new User());
         _accountRepoMock.Setup(r => r.SaveChangesAsync()).Returns(Task.CompletedTask);
@@ -274,8 +328,11 @@ public class AccountServiceTests
 
         // Assert
         result.Should().NotBeNull();
-        _accountRepoMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Once);
-        _historyRepoMock.Verify(r => r.AddRoleChangeHistoryAsync(It.IsAny<RoleChangeHistory>()), Times.Once);
+        _passwordHasherMock.Verify(h => h.Hash("StaffPass!1"), Times.Once);
+        _accountRepoMock.Verify(r => r.AddAsync(It.Is<User>(u => u.PasswordHash == "hashed_staff")), Times.Once);
+        _notificationMock.Verify(
+            n => n.SendStudentAccountCreatedAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+            Times.Never);
     }
 
     [Fact]

@@ -80,3 +80,31 @@ export async function fetchCurrentUser() {
   const json = await res.json();
   return json.data;
 }
+
+export interface ChangeStudentPasswordPayload {
+  currentPassword?: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export interface ChangeStudentPasswordResult {
+  hasPassword: boolean;
+  isUsingDefaultSignature: boolean;
+}
+
+export async function changeStudentPassword(
+  payload: ChangeStudentPasswordPayload
+): Promise<ChangeStudentPasswordResult> {
+  const res = await authFetch(`${env.apiBaseUrl}/auth/change-student-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  const json = await parseAuthResponse(res, 'Không thể cập nhật mã xác nhận');
+  if (!res.ok || !json?.success) {
+    const detail = Array.isArray(json?.errors) && json.errors.length > 0 ? json.errors.join('; ') : '';
+    throw new Error(detail || json?.message || 'Đổi mã xác nhận thất bại.');
+  }
+  return json.data;
+}

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using FUD.Common;
 using FUD.DTOs.Facilities.Block;
 using FUD.Services.Interfaces.Facilities;
@@ -18,9 +19,40 @@ namespace FUD.Controllers.Facilities
             _blockService = blockService;
         }
 
+        private int? GetCurrentUserId()
+        {
+            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? User.FindFirstValue("sub")
+                ?? User.FindFirstValue("nameid");
+
+            return int.TryParse(userIdStr, out var id) ? id : null;
+        }
+
+        private bool IsGuardOnly()
+        {
+            return User.IsInRole("Guard") && !User.IsInRole("Manager") && !User.IsInRole("Admin");
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] BlockQueryDto query)
         {
+            if (IsGuardOnly())
+            {
+                var guardUserId = GetCurrentUserId();
+                if (!guardUserId.HasValue)
+                    return Unauthorized(ApiResponse.Fail("Không xác định được danh tính cán bộ bảo vệ từ Token."));
+
+                try
+                {
+                    var guardResult = await _blockService.GetAllForGuardAsync(query, guardUserId.Value);
+                    return Ok(ApiResponse<object>.Ok(guardResult));
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message));
+                }
+            }
+
             var result = await _blockService.GetAllAsync(query);
             return Ok(ApiResponse<object>.Ok(result));
         }
@@ -28,6 +60,25 @@ namespace FUD.Controllers.Facilities
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {
+            if (IsGuardOnly())
+            {
+                var guardUserId = GetCurrentUserId();
+                if (!guardUserId.HasValue)
+                    return Unauthorized(ApiResponse.Fail("Không xác định được danh tính cán bộ bảo vệ từ Token."));
+
+                try
+                {
+                    var guardBlock = await _blockService.GetByIdForGuardAsync(id, guardUserId.Value);
+                    if (guardBlock == null)
+                        return NotFound(ApiResponse.Fail($"Block {id} không tồn tại"));
+                    return Ok(ApiResponse<object>.Ok(guardBlock));
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message));
+                }
+            }
+
             var block = await _blockService.GetByIdAsync(id);
             if (block == null)
                 return NotFound(ApiResponse.Fail($"Block {id} không tồn tại"));
@@ -39,12 +90,26 @@ namespace FUD.Controllers.Facilities
         {
             try
             {
+                if (IsGuardOnly())
+                {
+                    var guardUserId = GetCurrentUserId();
+                    if (!guardUserId.HasValue)
+                        return Unauthorized(ApiResponse.Fail("Không xác định được danh tính cán bộ bảo vệ từ Token."));
+
+                    var guardRooms = await _blockService.GetRoomsByBlockIdForGuardAsync(id, guardUserId.Value);
+                    return Ok(ApiResponse<object>.Ok(guardRooms));
+                }
+
                 var rooms = await _blockService.GetRoomsByBlockIdAsync(id);
                 return Ok(ApiResponse<object>.Ok(rooms));
             }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(ApiResponse.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message));
             }
         }
 

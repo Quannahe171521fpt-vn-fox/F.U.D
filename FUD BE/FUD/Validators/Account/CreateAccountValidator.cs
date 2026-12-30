@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using FUD.DTOs.Account;
+using FUD.Models;
 using FluentValidation;
 
 namespace FUD.Validators.Account;
@@ -33,9 +34,11 @@ public class CreateAccountValidator : AbstractValidator<CreateAccountDto>
         RuleFor(x => x.Password)
             .NotEmpty().WithMessage("Mật khẩu là bắt buộc")
             .MinimumLength(8).WithMessage("Mật khẩu phải có tối thiểu 8 ký tự")
+            .MaximumLength(128).WithMessage("Mật khẩu không vượt quá 128 ký tự")
             .Matches(@"[A-Z]").WithMessage("Mật khẩu phải có ít nhất 1 chữ hoa")
             .Matches(@"[a-z]").WithMessage("Mật khẩu phải có ít nhất 1 chữ thường")
-            .Matches(@"[0-9]").WithMessage("Mật khẩu phải có ít nhất 1 chữ số");
+            .Matches(@"[0-9]").WithMessage("Mật khẩu phải có ít nhất 1 chữ số")
+            .When(x => !AccountConstants.IsStudentOnly(x.Roles));
 
         RuleFor(x => x.Phone)
             .MaximumLength(20).WithMessage("Số điện thoại không vượt quá 20 ký tự")

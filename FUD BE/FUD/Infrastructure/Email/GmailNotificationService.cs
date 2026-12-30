@@ -106,4 +106,33 @@ public class GmailNotificationService : INotificationService
 
         return SendEmailAsync(toEmail, "[KTX] Tài khoản của bạn đã được khôi phục", body);
     }
+
+    public Task<bool> SendStudentAccountCreatedAsync(string toEmail, string fullName, string studentCode, string defaultSignaturePassword)
+    {
+        var encodedName = System.Net.WebUtility.HtmlEncode(fullName);
+        var encodedCode = System.Net.WebUtility.HtmlEncode(studentCode);
+        var encodedEmail = System.Net.WebUtility.HtmlEncode(toEmail);
+        var encodedPassword = System.Net.WebUtility.HtmlEncode(defaultSignaturePassword);
+
+        var body = $@"
+            <div style=""font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937;line-height:1.6"">
+                <h2 style=""color:#0369a1;margin-bottom:12px"">Chào mừng bạn đến với Hệ thống Quản lý Ký túc xá UDM</h2>
+                <p>Xin chào <strong>{encodedName}</strong>,</p>
+                <p>Tài khoản sinh viên của bạn đã được tạo và kích hoạt trên hệ thống Ký túc xá:</p>
+                <ul>
+                    <li><strong>Mã sinh viên (MSSV):</strong> {encodedCode}</li>
+                    <li><strong>Email đăng nhập Google:</strong> {encodedEmail}</li>
+                    <li><strong>Mã xác nhận mặc định:</strong> <code style=""background:#f1f5f9;padding:2px 6px;border-radius:4px;font-weight:700;color:#0f172a"">{encodedPassword}</code></li>
+                </ul>
+                <p><strong>Lưu ý sử dụng:</strong></p>
+                <ul>
+                    <li>Bạn đăng nhập vào Cổng Sinh Viên bằng <strong>Google Sign-In</strong> với email ở trên.</li>
+                    <li><strong>Mã xác nhận</strong> được dùng để xác nhận các biên bản bàn giao (Nhận phòng, Chuyển giường, Trả phòng) trực tiếp với Đội Bảo vệ.</li>
+                    <li>Để bảo mật, bạn có thể vào mục <strong>Tổng quan &amp; Hồ sơ sinh viên</strong> trong Cổng Sinh Viên và chọn <strong>Đổi mã xác nhận</strong> nếu muốn thay đổi sang mã riêng.</li>
+                </ul>
+                <p style=""margin-top:20px;color:#6b7280;font-size:12px"">Trân trọng,<br/>Ban Quản lý Ký túc xá UDM</p>
+            </div>";
+
+        return SendEmailAsync(toEmail, "[KTX] Tài khoản sinh viên và mã xác nhận mặc định", body);
+    }
 }

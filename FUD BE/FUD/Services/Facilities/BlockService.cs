@@ -28,10 +28,39 @@ namespace FUD.Services.Facilities
             };
         }
 
+        public async Task<PagedResult<BlockDto>> GetAllForGuardAsync(BlockQueryDto query, int guardUserId)
+        {
+            var guardDormId = await ResolveGuardDormIdOrThrowAsync(guardUserId);
+            var scopedQuery = new BlockQueryDto
+            {
+                DormId = guardDormId,
+                DormName = query.DormName,
+                BlockName = query.BlockName,
+                GenderType = query.GenderType,
+                Status = query.Status,
+                Page = query.Page,
+                PageSize = query.PageSize
+            };
+
+            return await GetAllAsync(scopedQuery);
+        }
+
         public async Task<BlockDto?> GetByIdAsync(int id)
         {
             var block = await _blockRepo.GetByIdAsync(id);
             return block == null ? null : MapToDto(block);
+        }
+
+        public async Task<BlockDto?> GetByIdForGuardAsync(int id, int guardUserId)
+        {
+            var guardDormId = await ResolveGuardDormIdOrThrowAsync(guardUserId);
+            var block = await _blockRepo.GetByIdAsync(id);
+            if (block == null) return null;
+
+            if (block.DormId != guardDormId)
+                throw new UnauthorizedAccessException("Bạn chỉ được xem thông tin Block thuộc khu KTX đang được phân công quản lý.");
+
+            return MapToDto(block);
         }
 
         public async Task<IEnumerable<RoomDto>> GetRoomsByBlockIdAsync(int blockId)
@@ -39,7 +68,32 @@ namespace FUD.Services.Facilities
             var block = await _blockRepo.GetByIdWithRoomsAsync(blockId);
             if (block == null) throw new KeyNotFoundException($"Block {blockId} không tồn tại");
 
-            return block.Rooms.Select(r => new RoomDto
+            return MapRooms(block);
+        }
+
+        public async Task<IEnumerable<RoomDto>> GetRoomsByBlockIdForGuardAsync(int blockId, int guardUserId)
+        {
+            var guardDormId = await ResolveGuardDormIdOrThrowAsync(guardUserId);
+            var block = await _blockRepo.GetByIdWithRoomsAsync(blockId);
+            if (block == null) throw new KeyNotFoundException($"Block {blockId} không tồn tại");
+
+            if (block.DormId != guardDormId)
+                throw new UnauthorizedAccessException("Bạn chỉ được xem danh sách phòng thuộc khu KTX đang được phân công quản lý.");
+
+            return MapRooms(block);
+        }
+
+        private async Task<int> ResolveGuardDormIdOrThrowAsync(int guardUserId)
+        {
+            var dormId = await _blockRepo.GetGuardDormIdAsync(guardUserId);
+            if (!dormId.HasValue || dormId.Value <= 0)
+                throw new UnauthorizedAccessException("Tài khoản bảo vệ chưa được phân công khu KTX / Block quản lý.");
+
+            return dormId.Value;
+        }
+
+        private static IEnumerable<RoomDto> MapRooms(Block block) =>
+            block.Rooms.Select(r => new RoomDto
             {
                 Id = r.Id,
                 BlockId = r.BlockId,
@@ -54,7 +108,6 @@ namespace FUD.Services.Facilities
                 TotalBeds = r.Beds.Count,
                 FreeBeds = r.Beds.Count(b => b.Status == "Free")
             });
-        }
 
         public async Task<BlockDto> CreateAsync(CreateBlockDto dto)
         {

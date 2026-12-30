@@ -17,6 +17,8 @@ namespace FUD.Repositories.Interfaces.Facilities
 
         Task<bool> HasRoomsAsync(int blockId);
 
+        Task<int?> GetGuardDormIdAsync(int guardUserId);
+
         Task<Block> CreateAsync(Block block);
         Task<Block> UpdateAsync(Block block);
     }

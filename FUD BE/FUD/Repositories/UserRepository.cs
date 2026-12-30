@@ -80,7 +80,9 @@ public class UserRepository : IUserRepository
     {
         await _context.Users
             .Where(u => u.Id == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, newPasswordHash));
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.PasswordHash, newPasswordHash)
+                .SetProperty(u => u.UpdatedAt, DateTime.UtcNow));
     }
 
     public async Task<(int DormId, string DormName)?> GetGuardDormInfoAsync(int userId)

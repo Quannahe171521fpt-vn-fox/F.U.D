@@ -137,6 +137,11 @@ public class AccountService : IAccountService
             throw new InvalidOperationException("Một hoặc nhiều vai trò không tồn tại trong hệ thống.");
 
         // 3. Tạo tài khoản — trạng thái mặc định Active
+        var isStudentOnly = AccountConstants.IsStudentOnly(requestedRoles);
+        var effectivePassword = isStudentOnly
+            ? AccountConstants.DefaultStudentSignaturePassword
+            : dto.Password;
+
         var user = new User
         {
             Code = username,
@@ -144,7 +149,7 @@ public class AccountService : IAccountService
             Email = email,
             Phone = string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone.Trim(),
             Gender = string.IsNullOrWhiteSpace(dto.Gender) ? "Male" : dto.Gender.Trim(),
-            PasswordHash = _passwordHasher.Hash(dto.Password),
+            PasswordHash = _passwordHasher.Hash(effectivePassword),
             AccountStatus = AccountConstants.Statuses.Active,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -182,7 +187,31 @@ public class AccountService : IAccountService
 
         InvalidateUserCache(user.Id);
 
-        if (_inAppNotificationService != null
+        if (isStudentOnly)
+        {
+            var emailSent = await _notificationService.SendStudentAccountCreatedAsync(
+                user.Email,
+                user.FullName,
+                user.Code,
+                AccountConstants.DefaultStudentSignaturePassword);
+
+            if (!emailSent)
+            {
+                _logger.LogWarning("Không gửi được email mã xác nhận mặc định cho sinh viên {Username} ({Email})", username, email);
+            }
+
+            if (_inAppNotificationService != null)
+            {
+                await _inAppNotificationService.NotifyUserAsync(
+                    user.Id,
+                    "Chào mừng đến với KTX FUD",
+                    $"Tài khoản sinh viên {username} đã được kích hoạt. Mã xác nhận mặc định của bạn là {AccountConstants.DefaultStudentSignaturePassword}; bạn có thể đổi tại mục Tổng quan & Hồ sơ sinh viên.",
+                    "Account",
+                    user.Id.ToString(),
+                    skipEmail: true);
+            }
+        }
+        else if (_inAppNotificationService != null
             && roles.Any(r => !r.RoleName.Equals(AccountConstants.Roles.Admin, StringComparison.OrdinalIgnoreCase)))
         {
             var rolesStr = string.Join(", ", roles.Select(r => r.RoleName));
@@ -525,7 +554,7 @@ public class AccountService : IAccountService
         ws.Cell(2, 4).Value = "Student";
         ws.Cell(2, 5).Value = "Male";
         ws.Cell(2, 6).Value = "0901234567";
-        ws.Cell(2, 7).Value = "Fpt@2026";
+        ws.Cell(2, 7).Value = AccountConstants.DefaultStudentSignaturePassword;
 
         // Dòng mẫu hợp lệ 2 (Sinh viên Nữ)
         ws.Cell(3, 1).Value = "he180002";
@@ -534,7 +563,7 @@ public class AccountService : IAccountService
         ws.Cell(3, 4).Value = "Student";
         ws.Cell(3, 5).Value = "Female";
         ws.Cell(3, 6).Value = "0912345678";
-        ws.Cell(3, 7).Value = "Fpt@2026";
+        ws.Cell(3, 7).Value = AccountConstants.DefaultStudentSignaturePassword;
 
         // Dòng mẫu hợp lệ 3 (Bảo vệ)
         ws.Cell(4, 1).Value = "guard_dom_a";
@@ -594,7 +623,10 @@ public class AccountService : IAccountService
             var phone = string.IsNullOrWhiteSpace(raw.Phone) ? null : raw.Phone.Trim();
             var normalizedGender = NormalizeGender(raw.Gender, out var genderValid);
             var normalizedRole = NormalizeRole(raw.Role, out var roleValid);
-            var password = string.IsNullOrWhiteSpace(raw.Password) ? "Fpt@2026" : raw.Password.Trim();
+            var isStudentRow = roleValid && string.Equals(normalizedRole, AccountConstants.Roles.Student, StringComparison.OrdinalIgnoreCase);
+            var password = isStudentRow
+                ? AccountConstants.DefaultStudentSignaturePassword
+                : string.IsNullOrWhiteSpace(raw.Password) ? "Fpt@2026" : raw.Password.Trim();
 
             // 1. Validate Username
             if (string.IsNullOrWhiteSpace(username))
@@ -700,7 +732,10 @@ public class AccountService : IAccountService
             var email = (row.Email ?? string.Empty).Trim().ToLowerInvariant();
             var normalizedRole = NormalizeRole(row.Role, out var roleValid);
             var normalizedGender = NormalizeGender(row.Gender, out var genderValid);
-            var password = string.IsNullOrWhiteSpace(row.Password) ? "Fpt@2026" : row.Password.Trim();
+            var isStudentRow = roleValid && string.Equals(normalizedRole, AccountConstants.Roles.Student, StringComparison.OrdinalIgnoreCase);
+            var password = isStudentRow
+                ? AccountConstants.DefaultStudentSignaturePassword
+                : string.IsNullOrWhiteSpace(row.Password) ? "Fpt@2026" : row.Password.Trim();
 
             if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email) || !roleValid || !genderValid)
             {

@@ -34,6 +34,8 @@ export interface UserInfo {
   suspensionReason?: string;
   dormId?: number;
   dormName?: string;
+  hasPassword?: boolean;
+  isUsingDefaultSignature?: boolean;
 }
 
 export interface ImpersonationSession {
@@ -55,6 +57,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   startImpersonation: (session: ImpersonationSession) => void;
   stopImpersonation: () => void;
+  updateCurrentUserSignatureState: (state: { hasPassword: boolean; isUsingDefaultSignature: boolean }) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -89,6 +92,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setImpersonation(null);
     setImpersonationToken(null);
   }, []);
+
+  const updateCurrentUserSignatureState = useCallback(
+    (state: { hasPassword: boolean; isUsingDefaultSignature: boolean }) => {
+      setCurrentUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              hasPassword: state.hasPassword,
+              isUsingDefaultSignature: state.isUsingDefaultSignature,
+            }
+          : prev
+      );
+    },
+    []
+  );
 
   useEffect(() => {
     if (!impersonation) return;
@@ -373,6 +391,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         startImpersonation,
         stopImpersonation,
+        updateCurrentUserSignatureState,
       }}
     >
       {children}
