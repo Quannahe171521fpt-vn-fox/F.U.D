@@ -8,6 +8,7 @@ namespace FUD.DTOs.Facilities.Block
     /// </summary>
     public class BlockQueryDto
     {
+        public int? DormId { get; set; }            // lọc theo KTX (ép tự động cho Guard theo phân công)
         public string? DormName { get; set; }       // ô tìm "Dorm Name" (text search)
         public string? BlockName { get; set; }      // ô tìm "Block Name" (text search)
         public string? GenderType { get; set; }     // dropdown "Tất cả" / "Male" / "Female"

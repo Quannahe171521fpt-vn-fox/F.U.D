@@ -260,6 +260,11 @@ export const EwManagement: React.FC = () => {
   });
 
   useEffect(() => {
+    if (isGuard) {
+      setDormOptions(currentUser?.dormName ? [currentUser.dormName] : []);
+      setUsageFilter((prev) => (prev.dormName ? { ...prev, dormName: '' } : prev));
+      return;
+    }
     dormApi
       .getAll({ status: 'Active', pageSize: 50 })
       .then((res) => {
@@ -269,7 +274,7 @@ export const EwManagement: React.FC = () => {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [isGuard, currentUser?.dormName]);
 
   const availableDorms = React.useMemo(() => {
     const set = new Set<string>(dormOptions);
@@ -1650,30 +1655,32 @@ export const EwManagement: React.FC = () => {
               alignItems: 'flex-end',
             }}
           >
-            {/* 0. Ký túc xá (Dorm) */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label htmlFor="ew-usage-dorm" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Dorm</label>
-              <select
-                id="ew-usage-dorm"
-                value={usageFilter.dormName}
-                onChange={(e) => setUsageFilter((prev) => ({ ...prev, dormName: e.target.value }))}
-                style={{
-                  padding: '8px 12px',
-                  border: '1px solid #CBD5E1',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  minWidth: 145,
-                  background: '#fff',
-                }}
-              >
-                <option value="">Tất cả Dorm</option>
-                {availableDorms.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* 0. Ký túc xá (Dorm) - chỉ hiển thị cho Manager/Admin; Bảo vệ đã được cố định theo KTX phụ trách */}
+            {!isGuard && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label htmlFor="ew-usage-dorm" style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Dorm</label>
+                <select
+                  id="ew-usage-dorm"
+                  value={usageFilter.dormName}
+                  onChange={(e) => setUsageFilter((prev) => ({ ...prev, dormName: e.target.value }))}
+                  style={{
+                    padding: '8px 12px',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: 8,
+                    fontSize: 13,
+                    minWidth: 145,
+                    background: '#fff',
+                  }}
+                >
+                  <option value="">Tất cả Dorm</option>
+                  {availableDorms.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* 1. Học kỳ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

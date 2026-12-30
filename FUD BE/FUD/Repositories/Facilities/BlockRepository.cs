@@ -21,6 +21,9 @@ namespace FUD.Repositories.Facilities
                 .Include(b => b.Rooms)
                 .AsQueryable();
 
+            if (query.DormId.HasValue)
+                q = q.Where(b => b.DormId == query.DormId.Value);
+
             if (!string.IsNullOrWhiteSpace(query.DormName))
                 q = q.Where(b => b.Dorm.Name.Contains(query.DormName));
 
@@ -80,6 +83,15 @@ namespace FUD.Repositories.Facilities
         public async Task<bool> HasRoomsAsync(int blockId)
         {
             return await _context.Rooms.AnyAsync(r => r.BlockId == blockId);
+        }
+
+        public async Task<int?> GetGuardDormIdAsync(int guardUserId)
+        {
+            return await _context.Guards
+                .AsNoTracking()
+                .Where(g => g.UserId == guardUserId)
+                .Select(g => (int?)g.DormId)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<Block> CreateAsync(Block block)
